@@ -13,9 +13,11 @@ export type Notice = {
   id: string;
   level: NoticeLevel;
   title: string;
-  detail: string;
+  detail?: string;
   /** Where the card links; none for read-only notices. */
   href?: string;
+  /** What to do: the link's label when there is an href, else who can act. */
+  action?: string;
   /** When it was posted, for newest-first within a level. Billing notices
    *  describe the state right now, so they have none and sort first. */
   date?: string;
@@ -75,8 +77,9 @@ const MANAGER_NOTICES: readonly BillingNotice[] = [
           id: "credit-stop",
           level: "error",
           title: "Credit balance is empty",
-          detail: "Cases paused · Add credits in Billing",
+          detail: "Cases paused",
           href: BILLING_HREF,
+          action: "Add credits",
         }
       : null,
   ({ pastDue }) =>
@@ -85,8 +88,8 @@ const MANAGER_NOTICES: readonly BillingNotice[] = [
           id: "past-due",
           level: "warning",
           title: "Payment failed",
-          detail: "Update your card in Billing",
           href: BILLING_HREF,
+          action: "Update card",
         }
       : null,
   ({ autoReload }) =>
@@ -95,11 +98,11 @@ const MANAGER_NOTICES: readonly BillingNotice[] = [
           id: "reload-failed",
           level: "warning",
           title: "Auto-reload failed",
-          detail:
-            autoReload.failed.reason === "card_declined"
-              ? "Card declined · Update in Billing"
-              : "Update your card in Billing",
+          ...(autoReload.failed.reason === "card_declined"
+            ? { detail: "Card declined" }
+            : {}),
           href: BILLING_HREF,
+          action: "Update card",
         }
       : null,
   ({ credits, autoReload }) => {
@@ -110,8 +113,9 @@ const MANAGER_NOTICES: readonly BillingNotice[] = [
           id: "low-balance",
           level: "warning",
           title: "Low credit balance",
-          detail: `${dollars(credits.remaining)} left · Top up in Billing`,
+          detail: `${dollars(credits.remaining)} left`,
           href: BILLING_HREF,
+          action: "Top up",
         }
       : null;
   },
@@ -121,8 +125,9 @@ const MANAGER_NOTICES: readonly BillingNotice[] = [
           id: "reload-cap",
           level: "warning",
           title: "Auto-reload cap reached",
-          detail: `Resumes ${monthDay(autoReload.capReachedUntil)} · Edit in Billing`,
+          detail: `Resumes ${monthDay(autoReload.capReachedUntil)}`,
           href: BILLING_HREF,
+          action: "Edit cap",
         }
       : null,
   ({ change }) =>
@@ -131,8 +136,8 @@ const MANAGER_NOTICES: readonly BillingNotice[] = [
           id: "team-ending",
           level: "warning",
           title: `Team ends ${monthDay(change.at)}`,
-          detail: "Review changes or keep Team",
           href: BILLING_HREF,
+          action: "Review",
         }
       : null,
 ];
@@ -145,7 +150,8 @@ const MEMBER_NOTICES: readonly BillingNotice[] = [
           id: "credit-stop",
           level: "error",
           title: "Cases are paused",
-          detail: "Credits ran out · Ask an Owner",
+          detail: "Credits ran out",
+          action: "Ask an Owner",
         }
       : null,
 ];
@@ -158,34 +164,35 @@ const licenseNotice = (license: License): Notice | null => {
         id: "license-grace",
         level: "warning",
         title: "License expired",
-        detail: license.graceEndsAt
-          ? `Grace ends ${monthDay(license.graceEndsAt)} · See License`
-          : "See License",
+        ...(license.graceEndsAt
+          ? { detail: `Grace ends ${monthDay(license.graceEndsAt)}` }
+          : {}),
         href: LICENSE_HREF,
+        action: "Renew",
       };
     case "expired":
       return {
         id: "license-expired",
         level: "error",
         title: "License expired",
-        detail: "Features off · Renew in License",
+        detail: "Features off",
         href: LICENSE_HREF,
+        action: "Renew",
       };
     case "invalid":
       return {
         id: "license-invalid",
         level: "warning",
         title: "License key isn't valid",
-        detail: "Features off · Check in License",
+        detail: "Features off",
         href: LICENSE_HREF,
+        action: "Check key",
       };
     case "active":
     case "none":
       return null;
   }
 };
-
-const DIRECTORY_SYNC_HREF = "/settings/organization/directory-sync";
 
 /**
  * A dismissal id for a removed group. Dismissal ids allow only lowercase
@@ -198,15 +205,27 @@ export const removedGroupNoticeId = (groupId: string) =>
   );
 
 // Owners, Admins and the Developers group, when the identity provider removed
-// a synced group; the API answers nobody else.
+// a synced group; the API answers nobody else. The group's page, which all
+// three can open, shows the agents that still name it.
 const removedGroupNotice = (group: RemovedGroup): Notice => ({
   id: removedGroupNoticeId(group.id),
   level: "warning",
   title: `${group.name} was removed`,
-  detail: `Removed from directory · ${group.agents} ${group.agents === 1 ? "agent names" : "agents name"} it`,
-  href: DIRECTORY_SYNC_HREF,
+  detail: `${group.agents} ${group.agents === 1 ? "agent names" : "agents name"} it`,
+  href: `/settings/organization/groups/${encodeURIComponent(group.id)}`,
+  action: "Review",
   date: group.removedAt,
   dismissible: true,
+});
+
+// Billing and the license key are the Owner's: an Admin can't open Billing,
+// and License is read-only for them, so their notices say who can act.
+const askOwner = ({ id, level, title, detail }: Notice): Notice => ({
+  id,
+  level,
+  title,
+  ...(detail ? { detail } : {}),
+  action: "Ask an Owner",
 });
 
 const LEVELS: readonly NoticeLevel[] = ["error", "warning", "announcement"];
@@ -219,6 +238,7 @@ export function buildNotices({
   billing,
   license = null,
   administers,
+  owns = administers,
   dismissed,
   announcements = true,
   removedGroups = [],
@@ -227,6 +247,8 @@ export function buildNotices({
   /** Self-hosted only; null on our cloud and for Members. */
   license?: License | null;
   administers: boolean;
+  /** Whether they are the Owner; Admins administer but don't own. */
+  owns?: boolean;
   dismissed: ReadonlySet<string>;
   announcements?: boolean;
   /** Synced groups the identity provider removed. */
@@ -236,10 +258,13 @@ export function buildNotices({
     ? (administers ? MANAGER_NOTICES : MEMBER_NOTICES)
         .map((notice) => notice(billing))
         .filter((notice) => notice !== null)
+        .map((notice) => (administers && !owns ? askOwner(notice) : notice))
     : [];
   const fromLicense =
     administers && license
-      ? [licenseNotice(license)].filter((n) => n !== null)
+      ? [licenseNotice(license)]
+          .filter((n) => n !== null)
+          .map((notice) => (owns ? notice : askOwner(notice)))
       : [];
   const fromAnnouncements = announcements
     ? ANNOUNCEMENTS.filter(({ id }) => !dismissed.has(id)).map(
@@ -274,6 +299,8 @@ type Seeded = {
   billing: Billing | null;
   license: License | null;
   administers: boolean;
+  /** Defaults to administers; false for an Admin. */
+  owns?: boolean;
   announcements: boolean;
 };
 
@@ -381,6 +408,18 @@ export function seededNotices(state: ScenarioState<"notices">): Seeded | null {
               : "invalid",
         ),
         administers: true,
+        announcements: false,
+      };
+    case "admin":
+      return {
+        billing: seededBilling({
+          credits: { remaining: 0, owed: 0 },
+          pastDue: true,
+          change: teamEnding,
+        }),
+        license: seededLicense("grace"),
+        administers: true,
+        owns: false,
         announcements: false,
       };
     case "member":

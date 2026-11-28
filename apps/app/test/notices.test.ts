@@ -52,8 +52,9 @@ describe("auto-reload notices", () => {
         id: "reload-failed",
         level: "warning",
         title: "Auto-reload failed",
-        detail: "Card declined · Update in Billing",
+        detail: "Card declined",
         href: "/settings/organization/billing",
+        action: "Update card",
       },
     ]);
   });
@@ -64,9 +65,12 @@ describe("auto-reload notices", () => {
         autoReload: { ...RELOAD, failed: { ...DECLINED, reason: null } },
       }),
     );
-    expect(notice).toMatchObject({
+    expect(notice).toEqual({
       id: "reload-failed",
-      detail: "Update your card in Billing",
+      level: "warning",
+      title: "Auto-reload failed",
+      href: "/settings/organization/billing",
+      action: "Update card",
     });
   });
 
@@ -85,8 +89,9 @@ describe("auto-reload notices", () => {
         id: "reload-cap",
         level: "warning",
         title: "Auto-reload cap reached",
-        detail: "Resumes Dec 1 · Edit in Billing",
+        detail: "Resumes Dec 1",
         href: "/settings/organization/billing",
+        action: "Edit cap",
       },
     ]);
   });
@@ -137,15 +142,70 @@ describe("auto-reload notices", () => {
   });
 });
 
+describe("billing notices by role", () => {
+  const empty = billing({ credits: { remaining: 0, owed: 0 } });
+
+  it("leads the Owner to Billing to add credits", () => {
+    expect(notices(empty)).toEqual([
+      {
+        id: "credit-stop",
+        level: "error",
+        title: "Credit balance is empty",
+        detail: "Cases paused",
+        href: "/settings/organization/billing",
+        action: "Add credits",
+      },
+    ]);
+  });
+
+  it("asks an Admin, who can't open Billing, to ask an Owner", () => {
+    const admin = buildNotices({
+      billing: billing({
+        credits: { remaining: 0, owed: 0 },
+        pastDue: true,
+        change: { plan: "free", at: "2026-12-01T00:00:00.000Z" },
+      }),
+      administers: true,
+      owns: false,
+      dismissed: new Set(),
+      announcements: false,
+    });
+    expect(admin.map((n) => n.id)).toEqual([
+      "credit-stop",
+      "past-due",
+      "team-ending",
+    ]);
+    for (const notice of admin) {
+      expect(notice.href).toBeUndefined();
+      expect(notice.action).toBe("Ask an Owner");
+    }
+    expect(admin[0]?.detail).toBe("Cases paused");
+  });
+
+  it("tells a Member cases are paused without a link", () => {
+    expect(notices(empty, false)).toEqual([
+      {
+        id: "credit-stop",
+        level: "error",
+        title: "Cases are paused",
+        detail: "Credits ran out",
+        action: "Ask an Owner",
+      },
+    ]);
+  });
+});
+
 describe("license notices", () => {
   const withLicense = (
     state: "active" | "grace" | "expired" | "invalid" | "none",
     administers = true,
+    owns = administers,
   ) =>
     buildNotices({
       billing: null,
       license: seededLicense(state),
       administers,
+      owns,
       dismissed: new Set(),
       announcements: false,
     });
@@ -156,8 +216,21 @@ describe("license notices", () => {
         id: "license-grace",
         level: "warning",
         title: "License expired",
-        detail: "Grace ends Dec 15 · See License",
+        detail: "Grace ends Dec 15",
         href: "/settings/organization/license",
+        action: "Renew",
+      },
+    ]);
+  });
+
+  it("asks an Admin, for whom License is read-only, to ask an Owner", () => {
+    expect(withLicense("grace", true, false)).toEqual([
+      {
+        id: "license-grace",
+        level: "warning",
+        title: "License expired",
+        detail: "Grace ends Dec 15",
+        action: "Ask an Owner",
       },
     ]);
   });
@@ -167,11 +240,12 @@ describe("license notices", () => {
       {
         id: "license-expired",
         level: "error",
-        detail: "Features off · Renew in License",
+        detail: "Features off",
+        action: "Renew",
       },
     ]);
     expect(withLicense("invalid")).toMatchObject([
-      { id: "license-invalid", level: "warning" },
+      { id: "license-invalid", level: "warning", action: "Check key" },
     ]);
   });
 
@@ -203,20 +277,21 @@ describe("removed group notices", () => {
       removedGroups,
     });
 
-  it("warns that the identity provider removed a group, linking to Directory sync", () => {
+  it("warns that the identity provider removed a group, linking to the group", () => {
     expect(withGroups([contractors])).toEqual([
       {
         id: "group-removed-grp-01m8-contractors",
         level: "warning",
         title: "Contractors was removed",
-        detail: "Removed from directory · 2 agents name it",
-        href: "/settings/organization/directory-sync",
+        detail: "2 agents name it",
+        href: "/settings/organization/groups/grp_01m8_contractors",
+        action: "Review",
         date: contractors.removedAt,
         dismissible: true,
       },
     ]);
     expect(withGroups([{ ...contractors, agents: 1 }])[0]?.detail).toBe(
-      "Removed from directory · 1 agent names it",
+      "1 agent names it",
     );
   });
 

@@ -6,7 +6,7 @@ import { ApiError, apiFetch, orgApi } from "../auth/client";
 import { seededRemovedGroups } from "../settings/directory-sync-api";
 import type { RemovedGroup } from "../settings/directory-sync-seed";
 import type { License } from "../settings/license-seed";
-import { useAdministers } from "../settings/use-role";
+import { useAdministers, useOwns } from "../settings/use-role";
 import { buildNotices, seededNotices, type Billing } from "./notices";
 
 const DISMISSED = ["notice-dismissals"];
@@ -19,6 +19,7 @@ export function useNotices() {
   const queryClient = useQueryClient();
   const seeded = seededNotices(currentScenario().notices);
   const administers = useAdministers();
+  const owner = useOwns();
   const billing = useQuery({
     queryKey: ["billing", organizationId],
     enabled: !seeded,
@@ -73,16 +74,19 @@ export function useNotices() {
     billing: billing.data ?? null,
     license: license.data ?? null,
     administers,
+    owns: owner,
   };
   const {
     billing: source,
     license: installLicense,
     administers: manager,
+    owns,
   } = seeded ?? live;
   const notices = buildNotices({
     billing: manager === undefined ? null : source,
     license: manager === true ? installLicense : null,
     administers: manager === true,
+    owns: owns ?? manager === true,
     dismissed: new Set(dismissed.data?.ids),
     announcements: Boolean(dismissed.data) && (seeded?.announcements ?? true),
     removedGroups: removedGroups.data ?? [],

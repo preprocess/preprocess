@@ -6,7 +6,9 @@ import {
   CardTitle,
 } from "@preprocess/ui/components/card";
 import { useSidebar } from "@preprocess/ui/components/sidebar";
+import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import {
+  ArrowRight,
   Bell,
   CircleAlert,
   Megaphone,
@@ -52,7 +54,11 @@ function NoticeCard({
       dismissOnHover={false}
       dismissible={notice.dismissible}
       href={notice.href}
-      label={notice.href ? notice.title : undefined}
+      label={
+        notice.href
+          ? [notice.title, notice.action].filter(Boolean).join(": ")
+          : undefined
+      }
       onDismiss={() => onDismiss(notice.id)}
       size="compact"
     >
@@ -71,9 +77,36 @@ function NoticeCard({
           />
           <CardTitle className="truncate">{notice.title}</CardTitle>
         </div>
-        <CardDescription className="truncate text-caption">
-          {notice.detail}
-        </CardDescription>
+        {notice.detail || notice.action ? (
+          <div className="flex min-w-0 items-center gap-2">
+            {notice.detail ? (
+              <CardDescription className="min-w-0 flex-1 truncate text-caption">
+                {notice.detail}
+              </CardDescription>
+            ) : null}
+            {notice.action ? (
+              <span
+                className={cn(
+                  "flex shrink-0 items-center gap-0.5 text-caption",
+                  notice.href
+                    ? "text-foreground underline-offset-2 group-hover/card:underline"
+                    : "text-muted-foreground",
+                  !notice.detail && "flex-1",
+                )}
+                style={
+                  notice.href
+                    ? { fontVariationSettings: fontWeights.medium }
+                    : undefined
+                }
+              >
+                {notice.action}
+                {notice.href ? (
+                  <ArrowRight aria-hidden="true" size={12} strokeWidth={1.5} />
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </Card>
   );
