@@ -183,6 +183,7 @@ export const SCENARIO_SURFACES = {
       "license-grace",
       "license-expired",
       "license-invalid",
+      "admin",
       "member",
       "none",
     ],
