@@ -309,8 +309,8 @@ function ProductSidebar({
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
-          <SidebarHelp />
           <SidebarNoticeStack />
+          <SidebarHelp />
           <UserFooter />
         </SidebarFooter>
       </Sidebar>
