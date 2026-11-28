@@ -112,7 +112,7 @@ function NoticeList({
   );
 }
 
-/** The notice stack in the sidebar footer, above the user card. */
+/** The notice stack in the sidebar footer, above Help and the user card. */
 export function SidebarNoticeStack() {
   const { notices, dismiss } = useNotices();
   return <NoticeList notices={notices} onDismiss={dismiss} />;
