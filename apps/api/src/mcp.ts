@@ -343,33 +343,94 @@ const getJson = async <T>(url: string) => {
   return response.json<T>();
 };
 
-// Finds the server's authorization server and registers Preprocess with it.
-export const registerClient = async (
+// RFC 9728 §3.1 and RFC 8414 §3.1 put a well-known suffix between the host
+// and the path, so an issuer such as https://idp.example/realms/x keeps its
+// path (its trailing slash dropped). OpenID Connect Discovery appends its
+// suffix to the path instead.
+const inserted = (url: URL, suffix: string) =>
+  `${url.origin}/.well-known/${suffix}${url.pathname.replace(/\/$/, "")}`;
+
+const appended = (url: URL, suffix: string) =>
+  `${url.origin}${url.pathname.replace(/\/$/, "")}/.well-known/${suffix}`;
+
+// The first of the candidate documents that answers.
+const firstJson = async <T>(urls: string[]) => {
+  for (const url of new Set(urls)) {
+    const found = await getJson<T>(url).catch(() => undefined);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+type ResourceMetadata = {
+  resource?: string;
+  authorization_servers?: string[];
+  scopes_supported?: string[];
+};
+
+export type AuthorizationServerMetadata = {
+  issuer?: string;
+  authorization_endpoint: string;
+  token_endpoint: string;
+  registration_endpoint?: string;
+  scopes_supported?: string[];
+  token_endpoint_auth_methods_supported?: string[];
+};
+
+// Protected resource metadata: where the server's 401 pointed, else the
+// path-aware well-known URI, else the one at the origin root.
+export const resourceMetadata = async (
   serverUrl: string,
-  resourceMetadata: string | undefined,
-  redirectUri: string,
-): Promise<McpOAuthClient> => {
+  pointer: string | undefined,
+) => {
   const server = new URL(serverUrl);
-  const resource = await getJson<{
-    resource?: string;
-    authorization_servers?: string[];
-    scopes_supported?: string[];
-  }>(
-    resourceMetadata ?? `${server.origin}/.well-known/oauth-protected-resource`,
-  );
-  const issuer = resource.authorization_servers?.[0];
-  if (!issuer)
-    throw new McpError("the MCP server names no authorization server");
-  const metadata = await getJson<{
-    authorization_endpoint: string;
-    token_endpoint: string;
-    registration_endpoint?: string;
-    scopes_supported?: string[];
-  }>(`${new URL(issuer).origin}/.well-known/oauth-authorization-server`);
-  if (!metadata.registration_endpoint)
-    throw new McpError(
-      "the authorization server does not support client registration",
-    );
+  const found = await firstJson<ResourceMetadata>([
+    ...(pointer ? [pointer] : []),
+    inserted(server, "oauth-protected-resource"),
+    `${server.origin}/.well-known/oauth-protected-resource`,
+  ]);
+  if (!found)
+    throw new McpError("the MCP server publishes no OAuth resource metadata");
+  return found;
+};
+
+const sameIssuer = (a: string, b: string) =>
+  a.replace(/\/$/, "") === b.replace(/\/$/, "");
+
+// Authorization server metadata (RFC 8414) with the OpenID Connect fallback,
+// in the order the MCP authorization spec gives. A document whose issuer is
+// another authorization server's is not this one's (RFC 8414 §3.3).
+export const authorizationServerMetadata = async (issuer: string) => {
+  const url = new URL(issuer);
+  const candidates =
+    url.pathname === "/"
+      ? [
+          inserted(url, "oauth-authorization-server"),
+          inserted(url, "openid-configuration"),
+        ]
+      : [
+          inserted(url, "oauth-authorization-server"),
+          inserted(url, "openid-configuration"),
+          appended(url, "openid-configuration"),
+        ];
+  for (const candidate of candidates) {
+    const metadata = await getJson<AuthorizationServerMetadata>(
+      candidate,
+    ).catch(() => undefined);
+    if (
+      metadata?.authorization_endpoint &&
+      metadata.token_endpoint &&
+      (!metadata.issuer || sameIssuer(metadata.issuer, issuer))
+    )
+      return metadata;
+  }
+  return undefined;
+};
+
+const register = async (
+  metadata: AuthorizationServerMetadata & { registration_endpoint: string },
+  redirectUri: string,
+) => {
   const registered = await fetch(metadata.registration_endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -383,17 +444,54 @@ export const registerClient = async (
   });
   if (!registered.ok)
     throw new McpError(`client registration answered ${registered.status}`);
-  const { client_id } = await registered.json<{ client_id: string }>();
-  const scope = (resource.scopes_supported ?? metadata.scopes_supported)?.join(
-    " ",
+  return (await registered.json<{ client_id: string }>()).client_id;
+};
+
+// Finds the server's authorization server and registers Preprocess with it,
+// trying each authorization server the resource names in turn.
+export const registerClient = async (
+  serverUrl: string,
+  pointer: string | undefined,
+  redirectUri: string,
+): Promise<McpOAuthClient> => {
+  const resource = await resourceMetadata(serverUrl, pointer);
+  const issuers = resource.authorization_servers ?? [];
+  if (!issuers.length)
+    throw new McpError("the MCP server names no authorization server");
+  let failure = new McpError(
+    "no authorization server of the MCP server published its metadata",
   );
-  return {
-    clientId: client_id,
-    authorizationEndpoint: metadata.authorization_endpoint,
-    tokenEndpoint: metadata.token_endpoint,
-    resource: resource.resource ?? serverUrl,
-    ...(scope && { scope }),
-  };
+  for (const issuer of issuers) {
+    const metadata = await authorizationServerMetadata(issuer);
+    if (!metadata) continue;
+    const { registration_endpoint } = metadata;
+    if (!registration_endpoint) {
+      failure = new McpError(
+        "the authorization server does not support client registration",
+      );
+      continue;
+    }
+    const clientId = await register(
+      { ...metadata, registration_endpoint },
+      redirectUri,
+    ).catch((error: unknown) => {
+      if (!(error instanceof McpError)) throw error;
+      failure = error;
+      return undefined;
+    });
+    if (!clientId) continue;
+    const scope = (
+      resource.scopes_supported ?? metadata.scopes_supported
+    )?.join(" ");
+    return {
+      clientId,
+      authorizationEndpoint: metadata.authorization_endpoint,
+      tokenEndpoint: metadata.token_endpoint,
+      resource: resource.resource ?? serverUrl,
+      ...(scope && { scope }),
+    };
+  }
+  throw failure;
 };
 
 export const tokenRequest = async (
