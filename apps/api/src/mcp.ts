@@ -723,7 +723,7 @@ export const withServer = async <T>(
     if (!(error instanceof Unauthorized) || server.auth === "none") throw error;
     if (server.auth === "headers")
       throw new McpError(
-        `MCP server ${server.slug} refused the organization's saved headers`,
+        `MCP server ${server.slug} rejected the organization's saved headers`,
       );
     return mcpSession(
       server.url,

@@ -430,7 +430,7 @@ function McpServersSection({
             if (saved.auth === "headers")
               setNotice({
                 tone: "muted",
-                text: `Saved. ${saved.slug} accepted the headers, and agents granted it send them on every request.`,
+                text: `Saved. ${saved.slug} accepted the headers, and agents with access will send them on every request.`,
               });
           }}
           open
@@ -522,7 +522,7 @@ type Method = "detect" | "bearer" | "headers";
 const METHODS: readonly { value: Method; label: string }[] = [
   {
     value: "detect",
-    label: "Detect automatically · No sign-in, or an OAuth sign-in",
+    label: "Detect automatically · No sign-in or OAuth sign-in",
   },
   { value: "bearer", label: "Bearer token · Sent as Authorization: Bearer" },
   { value: "headers", label: "Custom headers · Such as X-API-Key" },
@@ -554,19 +554,19 @@ const RESERVED_HEADERS = new Set([
 
 function validateHeaderName(value: string, others: readonly string[]) {
   const trimmed = value.trim();
-  if (!trimmed) return "Enter the header's name, like X-API-Key.";
+  if (!trimmed) return "Enter a header name, like X-API-Key.";
   if (!HEADER_NAME.test(trimmed))
-    return "Use letters, numbers and dashes, with no spaces.";
+    return "Use letters, numbers and hyphens with no spaces.";
   if (RESERVED_HEADERS.has(trimmed.toLowerCase()))
-    return "Preprocess sets this header itself.";
+    return "Preprocess sets this header automatically.";
   return others.some((other) => other.toLowerCase() === trimmed.toLowerCase())
-    ? "Another header already has this name."
+    ? "Another header already uses this name."
     : null;
 }
 
 function validateHeaderValue(value: string) {
-  if (!value) return "Enter the value.";
-  return /[\r\n]/.test(value) ? "Keep the value on one line." : null;
+  if (!value) return "Enter a value.";
+  return /[\r\n]/.test(value) ? "Keep the value on a single line." : null;
 }
 
 let rowKey = 0;
@@ -688,7 +688,7 @@ function ServerDialog({
     <SettingsDialogShell
       description={
         server
-          ? "A new URL drops the organization's sign-in and saved headers, so the server needs connecting again."
+          ? "Changing the URL clears this server's sign-in and saved headers, so you'll need to reconnect it."
           : "Preprocess checks the server when you save: whether it asks for a sign-in, and which transport it speaks."
       }
       onOpenChange={onOpenChange}
@@ -760,7 +760,7 @@ function ServerDialog({
           ) : (
             <ValidatedField
               autoComplete="off"
-              hint="Preprocess sends it on every request. You can't view it again after you save."
+              hint="Preprocess sends this on every request. You can't view it again after saving."
               id="mcp-token"
               label="Token"
               onChange={setToken}
@@ -843,8 +843,8 @@ function ServerDialog({
               </Button>
             </div>
             <span className="text-caption text-muted-foreground">
-              Preprocess sends these on every request. You can't view the values
-              again after you save.
+              Preprocess sends these on every request. You can't view values
+              again after saving.
             </span>
           </div>
         ) : null}

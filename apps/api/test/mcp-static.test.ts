@@ -90,7 +90,7 @@ describe("static headers", () => {
       },
     );
     expect(refused.status).toBe(422);
-    expect(refused.body.error).toContain("refused these headers");
+    expect(refused.body.error).toContain("rejected these headers");
     expect((await servers(a))[0]).toMatchObject({ auth: "oauth" });
   });
 

@@ -267,11 +267,14 @@ mcpRoutes.openapi(
       });
     if ((chosen === "headers") !== (entries !== undefined))
       throw new HTTPException(400, {
-        message: "headers go with auth headers, and auth headers needs them",
+        message:
+          'headers require auth set to "headers", and auth "headers" requires at least one header',
       });
     const names = (entries ?? []).map((h) => h.name.toLowerCase());
     if (new Set(names).size !== names.length)
-      throw new HTTPException(400, { message: "each header is named once" });
+      throw new HTTPException(400, {
+        message: "each header name can only be used once",
+      });
     const [current] = await withOrg(c.env, c.var.org, (tx) =>
       tx.select().from(mcpServers).where(eq(mcpServers.slug, slug)),
     );
@@ -299,11 +302,11 @@ mcpRoutes.openapi(
     const detected = await detectServer(url, headers).catch(mcpFailure);
     if (chosen === "headers" && detected.auth === "oauth")
       throw new HTTPException(422, {
-        message: "the MCP server refused these headers",
+        message: "the MCP server rejected these headers",
       });
     if (chosen === "none" && detected.auth === "oauth")
       throw new HTTPException(422, {
-        message: "the MCP server asks for credentials",
+        message: "the MCP server requires credentials",
       });
     const auth = chosen ?? detected.auth;
     const { transport } = detected;
@@ -518,7 +521,7 @@ mcpRoutes.openapi(
       throw new HTTPException(409, {
         message:
           server.auth === "headers"
-            ? "this MCP server uses saved headers, not a sign-in"
+            ? "this MCP server uses saved headers rather than OAuth sign-in"
             : "this MCP server needs no sign-in",
       });
     const redirectUri = callbackUrl(c.env);
@@ -631,7 +634,7 @@ mcpRoutes.openapi(
     );
     if (server.auth !== "oauth")
       throw new HTTPException(409, {
-        message: "only OAuth sign-ins refresh",
+        message: "only OAuth connections can be refreshed",
       });
     await refreshConnection(c.env, c.var.org, server).catch(mcpFailure);
     return c.body(null, 204);
