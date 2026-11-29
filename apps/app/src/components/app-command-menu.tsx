@@ -18,14 +18,12 @@ import {
   BadgeCheck,
   OrbitSparkle,
   Folder4,
-  Gauge,
   Globe,
   Inbox,
   Monitor,
   Moon,
   OpenRectArrowOut,
   Plug,
-  Code,
   Plus,
   Search,
   Settings,
@@ -36,6 +34,7 @@ import {
 } from "@preprocess/ui/lib/icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useAuth } from "../features/auth/auth-context";
+import { useAdministers } from "../features/settings/use-role";
 import { useEffect, useMemo, useState } from "react";
 
 import type { OrganizationSwitcher } from "./product-shell";
@@ -52,11 +51,9 @@ type AppPath =
   | "/settings/organization/audit-logs"
   | "/settings/organization/api-keys"
   | "/settings/organization/integrations"
-  | "/settings/organization/github"
   | "/settings/organization/sandboxes"
   | "/settings/organization/secrets"
-  | "/settings/organization/network"
-  | "/developers/observability";
+  | "/settings/organization/network";
 
 const PAGES: readonly {
   to: AppPath;
@@ -64,6 +61,7 @@ const PAGES: readonly {
   group: string;
   icon: CommandMenuItemData["icon"];
   keywords?: readonly string[];
+  adminOnly?: true;
 }[] = [
   {
     to: "/inbox",
@@ -98,22 +96,17 @@ const PAGES: readonly {
   {
     to: "/settings/organization/audit-logs",
     label: "Audit log",
-    group: "Organization",
+    group: "Security",
     icon: Shield,
     keywords: ["audit", "events", "verify"],
-  },
-  {
-    to: "/developers/observability",
-    label: "Observability",
-    group: "Go to",
-    icon: Gauge,
-    keywords: ["logs", "traces", "metrics", "monitoring"],
+    adminOnly: true,
   },
   {
     to: "/settings/organization/api-keys",
-    label: "API keys & webhooks",
+    label: "API & webhooks",
     group: "Developers",
     icon: BadgeCheck,
+    adminOnly: true,
     keywords: [
       "api keys",
       "byok",
@@ -134,33 +127,34 @@ const PAGES: readonly {
       "model context protocol",
       "tools",
       "connectors",
+      "github",
+      "repositories",
+      "repos",
+      "push",
+      "deploy",
+      "app",
     ],
-  },
-  {
-    to: "/settings/organization/github",
-    label: "GitHub",
-    group: "Developers",
-    icon: Code,
-    keywords: ["github", "repositories", "repos", "push", "deploy", "app"],
+    adminOnly: true,
   },
   {
     to: "/settings/organization/secrets",
     label: "Secrets",
-    group: "Developers",
+    group: "Runtime",
     icon: Shield,
+    adminOnly: true,
     keywords: ["environment", "env", "variables"],
   },
   {
     to: "/settings/organization/network",
     label: "Network",
-    group: "Developers",
+    group: "Runtime",
     icon: Globe,
     keywords: ["allowlist", "blocklist", "internet", "urls"],
   },
   {
     to: "/settings/organization/sandboxes",
     label: "Sandboxes",
-    group: "Developers",
+    group: "Runtime",
     icon: Monitor,
     keywords: ["docker", "container", "image"],
   },
@@ -206,19 +200,22 @@ export function AppCommandMenu({
   const { signOut } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
   const dark = resolvedTheme === "dark";
+  const administers = useAdministers() === true;
 
   const items = useMemo((): CommandMenuItemData[] => {
-    const pages = PAGES.map((page): CommandMenuItemData => ({
-      value: page.to,
-      label: page.label,
-      action: `Open ${page.label}`,
-      group: page.group,
-      icon: page.icon,
-      keywords: page.keywords,
-      onSelect: () => {
-        void navigate({ to: page.to });
-      },
-    }));
+    const pages = PAGES.filter((page) => !page.adminOnly || administers).map(
+      (page): CommandMenuItemData => ({
+        value: page.to,
+        label: page.label,
+        action: `Open ${page.label}`,
+        group: page.group,
+        icon: page.icon,
+        keywords: page.keywords,
+        onSelect: () => {
+          void navigate({ to: page.to });
+        },
+      }),
+    );
     const organizations = switcher.organizations
       .filter((candidate) => candidate.id !== switcher.current.id)
       .map((candidate): CommandMenuItemData => ({
@@ -259,7 +256,15 @@ export function AppCommandMenu({
         },
       },
     ];
-  }, [dark, navigate, onCreateOrganization, setTheme, signOut, switcher]);
+  }, [
+    administers,
+    dark,
+    navigate,
+    onCreateOrganization,
+    setTheme,
+    signOut,
+    switcher,
+  ]);
 
   return (
     <CommandMenuDialog

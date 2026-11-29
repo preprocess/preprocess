@@ -227,7 +227,7 @@ function apiCard(card: ApiHomeCard, origin: string): HomeCardView {
         detail: {
           body: deploy?.log.length ? { kind: "log", lines: deploy.log } : null,
           primary: deploys,
-          secondary: link("View logs", "/developers/observability"),
+          secondary: link("View logs", `/agents/${enc(agent)}/observability`),
         },
       };
     }
@@ -375,7 +375,10 @@ function apiCard(card: ApiHomeCard, origin: string): HomeCardView {
         ...base,
         icon: "repository",
         title: "Link a repository",
-        action: link("Connect GitHub", "/settings/organization/github"),
+        action: link(
+          "Connect GitHub",
+          "/settings/organization/integrations#github",
+        ),
       };
     case "open-first-case":
       return {

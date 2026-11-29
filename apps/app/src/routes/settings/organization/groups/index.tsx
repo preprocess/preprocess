@@ -9,6 +9,7 @@ import {
   GroupsList,
   PAGE_FORWARD,
 } from "../../../../features/groups/groups-panel";
+import { PeopleTabs } from "../../../../features/settings/people-tabs";
 
 export const Route = createFileRoute("/settings/organization/groups/")({
   loader: () => groupSummaries(),
@@ -20,17 +21,19 @@ function OrganizationGroupsPage() {
   const organizationId = useOrganizationId();
 
   return (
-    <GroupsList
-      groups={Route.useLoaderData()}
-      onCreate={async (name) => {
-        const group = await createGroup(organizationId, name);
-        await navigate({
-          to: "/settings/organization/groups/$groupId",
-          params: { groupId: group.id },
-          viewTransition: PAGE_FORWARD,
-        });
-        return group;
-      }}
-    />
+    <PeopleTabs selected="Groups">
+      <GroupsList
+        groups={Route.useLoaderData()}
+        onCreate={async (name) => {
+          const group = await createGroup(organizationId, name);
+          await navigate({
+            to: "/settings/organization/groups/$groupId",
+            params: { groupId: group.id },
+            viewTransition: PAGE_FORWARD,
+          });
+          return group;
+        }}
+      />
+    </PeopleTabs>
   );
 }

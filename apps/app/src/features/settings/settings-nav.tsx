@@ -47,7 +47,6 @@ type Page = {
     | "/settings/organization/opentelemetry"
     | "/settings/organization/billing"
     | "/settings/organization/api-keys"
-    | "/settings/organization/github"
     | "/settings/organization/integrations"
     | "/settings/organization/secrets"
     | "/settings/organization/network"
@@ -55,6 +54,7 @@ type Page = {
     | "/settings/organization/models"
     | "/settings/organization/license";
   label: string;
+  also?: readonly string[];
   anchors?: readonly { id: string; label: string }[];
 };
 
@@ -75,29 +75,17 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
     label: "Organization",
     pages: [
       { to: "/settings/organization", label: "General" },
-      { to: "/settings/organization/members", label: "Members" },
-      { to: "/settings/organization/groups", label: "Groups" },
-      { to: "/settings/organization/billing", label: "Billing" },
-    ],
-  },
-  {
-    label: "Developers",
-    pages: [
-      { to: "/settings/organization/api-keys", label: "API keys & webhooks" },
-      { to: "/settings/organization/github", label: "GitHub" },
-      { to: "/settings/organization/integrations", label: "Integrations" },
-      { to: "/settings/organization/secrets", label: "Secrets" },
-      { to: "/settings/organization/network", label: "Network" },
-      { to: "/settings/organization/sandboxes", label: "Sandboxes" },
-      { to: "/settings/organization/models", label: "Models" },
       {
-        to: "/settings/organization/opentelemetry",
-        label: "OpenTelemetry export",
+        to: "/settings/organization/members",
+        label: "People",
+        also: ["/settings/organization/groups"],
       },
+      { to: "/settings/organization/billing", label: "Billing" },
+      { to: "/settings/organization/license", label: "License" },
     ],
   },
   {
-    label: "Governance",
+    label: "Runtime",
     pages: [
       { to: "/settings/organization/defaults", label: "Defaults" },
       {
@@ -105,6 +93,26 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
         label: "Guardrails",
         anchors: GUARDRAIL_SECTIONS,
       },
+      { to: "/settings/organization/network", label: "Network" },
+      { to: "/settings/organization/sandboxes", label: "Sandboxes" },
+      { to: "/settings/organization/models", label: "Models" },
+      { to: "/settings/organization/secrets", label: "Secrets" },
+    ],
+  },
+  {
+    label: "Developers",
+    pages: [
+      { to: "/settings/organization/api-keys", label: "API & webhooks" },
+      { to: "/settings/organization/integrations", label: "Integrations" },
+      {
+        to: "/settings/organization/opentelemetry",
+        label: "OpenTelemetry export",
+      },
+    ],
+  },
+  {
+    label: "Security",
+    pages: [
       { to: "/settings/organization/sso", label: "Single sign-on" },
       {
         to: "/settings/organization/directory-sync",
@@ -113,10 +121,6 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
       { to: "/settings/organization/audit-logs", label: "Audit log" },
       { to: "/settings/organization/retention", label: "Retention" },
     ],
-  },
-  {
-    label: "Self-hosted",
-    pages: [{ to: "/settings/organization/license", label: "License" }],
   },
 ];
 
@@ -129,18 +133,27 @@ export function currentSettingsPage(pathname: string) {
   const path = pathname
     .replace(/\/+$/, "")
     .replace("/settings/organization_/", "/settings/organization/");
-  return PAGES.filter(
-    (page) => path === page.to || path.startsWith(`${page.to}/`),
-  ).sort((a, b) => b.to.length - a.to.length)[0];
+  const under = (to: string) => path === to || path.startsWith(`${to}/`);
+  return PAGES.filter((page) => under(page.to) || page.also?.some(under)).sort(
+    (a, b) => b.to.length - a.to.length,
+  )[0];
 }
 
 // Billing shows only to the Owner, on our cloud with billing on, once the plan
-// has started or billing holds for the organization. Retention shows to Owners
-// and Admins, self-hosted included; seeded retention states always show it.
-// Single sign-on and Directory sync show to Owners and Admins, and in seeded
-// states but "member".
-// License shows to Owners and Admins of a self-hosted install, and in seeded
-// license states.
+// has started or billing holds for the organization; License takes its slot on
+// a self-hosted install, for Owners and Admins, and in seeded license states.
+// Retention shows to Owners and Admins, and in seeded retention states. Single
+// sign-on and Directory sync show to Owners and Admins, and in seeded states
+// but "member". Pages the API keeps to Owners and Admins are left out of the
+// nav for everyone else, so no one lands on a page they can't use.
+const ADMIN_ONLY: ReadonlySet<Page["to"]> = new Set([
+  "/settings/organization/secrets",
+  "/settings/organization/api-keys",
+  "/settings/organization/integrations",
+  "/settings/organization/opentelemetry",
+  "/settings/organization/audit-logs",
+]);
+
 function useVisible() {
   const owner = useIsOwner();
   const billing = useBilling();
@@ -157,18 +170,23 @@ function useVisible() {
     syncState === "live" ? administers === true : syncState !== "member";
   const license = useLicense(administers === true);
   const showLicense = Boolean(license.data);
-  return (page: Page) =>
-    page.to === "/settings/organization/billing"
-      ? showBilling
-      : page.to === "/settings/organization/retention"
-        ? showRetention
-        : page.to === "/settings/organization/sso"
-          ? showSso
-          : page.to === "/settings/organization/directory-sync"
-            ? showDirectorySync
-            : page.to === "/settings/organization/license"
-              ? showLicense
-              : true;
+  return (page: Page) => {
+    if (ADMIN_ONLY.has(page.to)) return administers === true;
+    switch (page.to) {
+      case "/settings/organization/billing":
+        return showBilling && !showLicense;
+      case "/settings/organization/license":
+        return showLicense;
+      case "/settings/organization/retention":
+        return showRetention;
+      case "/settings/organization/sso":
+        return showSso;
+      case "/settings/organization/directory-sync":
+        return showDirectorySync;
+      default:
+        return true;
+    }
+  };
 }
 
 function usePathname() {

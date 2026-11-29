@@ -617,7 +617,9 @@ function StartAgent({
         <div className="flex flex-wrap gap-2">
           <Button
             onClick={use("link_repository", 2)}
-            render={<AppLink href="/settings/organization/github" />}
+            render={
+              <AppLink href="/settings/organization/integrations#github" />
+            }
             size="compact"
             variant="secondary"
           >
