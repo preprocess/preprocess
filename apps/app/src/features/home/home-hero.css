@@ -1,0 +1,60 @@
+/*
+ * The Home hero (PRE-180, Design's "Today's orbit"): the sign-in panel's
+ * slate field and grain (.pp-panel in auth-panel.css) under an orbit drawn
+ * from today's counts. A Home-only brand exception: the same field in both
+ * themes, with a hairline edge in dark.
+ */
+
+.home-hero {
+  border-radius: 24px;
+  box-shadow: 0 0 0 1px light-dark(transparent, rgba(251, 247, 240, 0.07));
+  color: #fbf7f0;
+}
+
+.home-hero .pp-panel::after {
+  z-index: 1;
+}
+
+.home-hero-muted {
+  color: rgba(251, 247, 240, 0.64);
+}
+
+.home-hero-divider {
+  border-color: rgba(251, 247, 240, 0.14);
+}
+
+.home-hero-bar {
+  border-radius: 6px;
+  background: rgba(251, 247, 240, 0.12);
+}
+
+.home-hero-button {
+  background: #fbf7f0;
+  color: #1f2925;
+}
+
+.home-hero-live {
+  background: #86efac;
+}
+
+/* The resting pearl's halo breathes on the sign-in panel's 2.4s rhythm. */
+.home-orbit-rest {
+  animation: home-orbit-rest 2.4s ease-in-out infinite;
+}
+
+@keyframes home-orbit-rest {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-orbit-rest {
+    animation: none;
+  }
+}
+
+/* Icon tiles, logs and command rows on Home's cards (Design's tint). */
+.home-tint {
+  background: light-dark(rgb(40 32 16 / 0.08), rgb(255 255 255 / 0.12));
+}

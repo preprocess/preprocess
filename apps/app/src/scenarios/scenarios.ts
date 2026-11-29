@@ -11,7 +11,7 @@ export const SCENARIO_COOKIE_NAME = "preprocess-scenario";
 
 export const SCENARIO_SURFACES = {
   // The home page (PRE-178): "live" reads the API; the rest are seeded
-  // personas, "empty" an Owner and Developer whose every tile is empty, and
+  // personas, "empty" an Owner whose new org is set up but has no agent, and
   // "loading" a read that never settles.
   home: {
     label: "Home",
@@ -21,6 +21,7 @@ export const SCENARIO_SURFACES = {
       "owner",
       "new-developer",
       "developer",
+      "new-org-developer",
       "new-operator",
       "operator",
       "viewer",

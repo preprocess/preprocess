@@ -25,14 +25,20 @@ export const Route = createFileRoute("/")({
       throw redirect({ to: "/inbox" });
     return { load };
   },
-  pendingComponent: HomeSkeleton,
+  pendingComponent: PendingHome,
   component: IndexPage,
 });
 
+const useFirstName = () =>
+  RootRoute.useLoaderData().session?.user.firstName?.trim() || null;
+
+function PendingHome() {
+  return <HomeSkeleton firstName={useFirstName()} />;
+}
+
 function IndexPage() {
   const { load } = Route.useLoaderData();
-  const { session } = RootRoute.useLoaderData();
-  const firstName = session?.user.firstName?.trim() || null;
-  if (!load) return <HomeSkeleton />;
+  const firstName = useFirstName();
+  if (!load) return <HomeSkeleton firstName={firstName} />;
   return <HomePage firstName={firstName} load={load} />;
 }

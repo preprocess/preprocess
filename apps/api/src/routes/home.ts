@@ -23,7 +23,7 @@ import { seatActivity } from "@preprocess/db/schema/billing";
 import { cases } from "@preprocess/db/schema/cases";
 import { deployments } from "@preprocess/db/schema/deployments";
 import { evalRuns } from "@preprocess/db/schema/evals";
-import { githubLinks } from "@preprocess/db/schema/github";
+import { githubBuilds, githubLinks } from "@preprocess/db/schema/github";
 import { homeDismissals } from "@preprocess/db/schema/home";
 import { mcpConnections, mcpServers } from "@preprocess/db/schema/mcp";
 import { runMode } from "@preprocess/runmode";
@@ -100,6 +100,19 @@ const Card = z
     at: z.string().datetime().nullable().openapi({
       description: "When the license expires or expired",
     }),
+    deploy: z
+      .object({
+        commit: z.string().nullable(),
+        branch: z.string().nullable(),
+        by: z.string().nullable().openapi({ description: "Who deployed it" }),
+        at: z.string().datetime(),
+        log: z.array(z.string()).openapi({
+          description:
+            "The last lines of its push build's log, if one built it",
+        }),
+      })
+      .nullable()
+      .openapi({ description: "The failed deployment, on fix-failed-deploy" }),
   })
   .openapi("HomeCard");
 
@@ -138,6 +151,9 @@ const Home = z
             live: z.boolean().openapi({
               description: "A production deployment serves cases",
             }),
+            hours: z.array(z.number().int()).openapi({
+              description: "Cases started in each of the last 24 hours",
+            }),
           }),
         ),
       })
@@ -159,6 +175,27 @@ const Home = z
       .openapi({
         description:
           "The newest production cases, for anyone who can see an agent's cases",
+      }),
+    deployed: z.boolean().openapi({
+      description: "A production deployment of some agent serves cases",
+    }),
+    today: z
+      .object({
+        running: z.number().int(),
+        waiting: z.number().int(),
+        done: z.number().int().openapi({ description: "In the last 24 hours" }),
+        failed: z
+          .number()
+          .int()
+          .openapi({ description: "In the last 24 hours" }),
+        deploys: z.number().int().nullable().openapi({
+          description:
+            "Deployments in the last 24 hours; Developers, Owners and Admins",
+        }),
+      })
+      .nullable()
+      .openapi({
+        description: "Case counts across the agents the person can see",
       }),
     activity: z
       .object({
@@ -184,6 +221,9 @@ const Home = z
           used: z.number().int(),
           limit: z.number().int().nullable(),
         }),
+        sso: z
+          .boolean()
+          .openapi({ description: "The plan includes single sign-on" }),
         people: z.array(
           z.object({
             id: z.string(),
@@ -201,7 +241,9 @@ type HomeCard = z.infer<typeof Card>;
 
 const card = (
   name: SetupCard | BrokenCard,
-  fields: Partial<Pick<HomeCard, "agent" | "name" | "count" | "at">> = {},
+  fields: Partial<
+    Pick<HomeCard, "agent" | "name" | "count" | "at" | "deploy">
+  > = {},
   key?: string,
 ): HomeCard => ({
   id: key ? `${name}:${key}` : name,
@@ -211,6 +253,7 @@ const card = (
   name: null,
   count: null,
   at: null,
+  deploy: null,
   ...fields,
 });
 
@@ -229,9 +272,13 @@ const DAY = 24 * HOUR;
 const latestDeployments = (tx: Tx) =>
   tx
     .selectDistinctOn([deployments.agentId], {
+      id: deployments.id,
       agentId: deployments.agentId,
       slug: agents.slug,
       status: deployments.status,
+      gitCommit: deployments.gitCommit,
+      gitBranch: deployments.gitBranch,
+      createdBy: deployments.createdBy,
       waitingFor: deployments.waitingFor,
       createdAt: deployments.createdAt,
       live: sql<boolean>`exists (select 1 from deployments served where served.agent_id = ${deployments.agentId} and served.promoted_at is not null)`,
@@ -319,16 +366,49 @@ const developerCards = async (tx: Tx, userId: string, now: Date) => {
     .from(githubLinks)
     .limit(1);
 
+  const failedDeploys = latest.filter((d) => d.status === "failed");
+  const ids = failedDeploys.map((d) => d.id);
+  const authors = ids.length
+    ? await tx
+        .selectDistinct({ id: user.id, name: user.name })
+        .from(user)
+        .where(
+          inArray(
+            user.id,
+            failedDeploys.map((d) => d.createdBy),
+          ),
+        )
+    : [];
+  const logs = ids.length
+    ? await tx
+        .select({
+          deploymentId: githubBuilds.deploymentId,
+          log: githubBuilds.log,
+        })
+        .from(githubBuilds)
+        .where(inArray(githubBuilds.deploymentId, ids))
+    : [];
   const broken = [
-    ...latest
-      .filter((d) => d.status === "failed")
-      .map((d) =>
-        card(
-          "fix-failed-deploy",
-          { agent: { id: d.agentId, slug: d.slug } },
-          d.agentId,
-        ),
+    ...failedDeploys.map((d) =>
+      card(
+        "fix-failed-deploy",
+        {
+          agent: { id: d.agentId, slug: d.slug },
+          deploy: {
+            commit: d.gitCommit,
+            branch: d.gitBranch,
+            by: authors.find((a) => a.id === d.createdBy)?.name ?? null,
+            at: d.createdAt.toISOString(),
+            log: (logs.find((l) => l.deploymentId === d.id)?.log ?? "")
+              .split("\n")
+              .map((line) => line.trimEnd())
+              .filter(Boolean)
+              .slice(-3),
+          },
+        },
+        d.agentId,
       ),
+    ),
     ...reauth.map((s) => card("reconnect-mcp", { name: s.slug }, s.slug)),
     ...latest.flatMap((d) => {
       const secret =
@@ -562,10 +642,74 @@ export const homeRoutes = new OpenAPIHono<{
                   ),
                 )
                 .orderBy(desc(cases.updatedAt))
-                .limit(4)
+                .limit(5)
             : null;
+        const seen = visible ? inArray(cases.agentId, visible) : undefined;
+        const tally = (where: ReturnType<typeof and>) =>
+          tx
+            .select({ n: count() })
+            .from(cases)
+            .where(and(seen, where))
+            .then((rows) => rows[0]?.n ?? 0);
+        const today = recent && {
+          running: await tally(eq(cases.status, "running")),
+          waiting: await tally(eq(cases.status, "waiting")),
+          done: await tally(
+            and(eq(cases.status, "completed"), gte(cases.updatedAt, since)),
+          ),
+          failed: await tally(
+            and(eq(cases.status, "failed"), gte(cases.updatedAt, since)),
+          ),
+          deploys: builds
+            ? ((
+                await tx
+                  .select({ n: count() })
+                  .from(deployments)
+                  .where(gte(deployments.createdAt, since))
+              )[0]?.n ?? 0)
+            : null,
+        };
+        const [served] = await tx
+          .select({ id: deployments.id })
+          .from(deployments)
+          .innerJoin(agents, eq(agents.id, deployments.agentId))
+          .where(
+            and(isNotNull(deployments.promotedAt), isNull(agents.archivedAt)),
+          )
+          .limit(1);
 
         const latest = builds ? await latestDeployments(tx) : [];
+        const shown = [...latest]
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .slice(0, 4);
+        const started = shown.length
+          ? await tx
+              .select({ agentId: cases.agentId, createdAt: cases.createdAt })
+              .from(cases)
+              .where(
+                and(
+                  inArray(
+                    cases.agentId,
+                    shown.map((d) => d.agentId),
+                  ),
+                  gte(cases.createdAt, since),
+                ),
+              )
+          : [];
+        const hoursOf = (agentId: string) => {
+          const hours = Array.from({ length: 24 }, () => 0);
+          for (const row of started)
+            if (row.agentId === agentId)
+              hours[
+                Math.min(
+                  23,
+                  Math.floor(
+                    (row.createdAt.getTime() - since.getTime()) / HOUR,
+                  ),
+                )
+              ]! += 1;
+          return hours;
+        };
         const members = manager
           ? {
               count:
@@ -586,6 +730,7 @@ export const homeRoutes = new OpenAPIHono<{
                 used: await countSeats(tx),
                 limit: plan?.limits.seats ?? null,
               },
+              sso: plan?.has("sso") ?? false,
               people: await tx
                 .select({ id: user.id, name: user.name, image: user.image })
                 .from(member)
@@ -607,14 +752,12 @@ export const homeRoutes = new OpenAPIHono<{
           agents: builds
             ? {
                 total: latest.length,
-                items: [...latest]
-                  .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-                  .slice(0, 4)
-                  .map((d) => ({
-                    slug: d.slug,
-                    status: d.status,
-                    live: d.live,
-                  })),
+                items: shown.map((d) => ({
+                  slug: d.slug,
+                  status: d.status,
+                  live: d.live,
+                  hours: hoursOf(d.agentId),
+                })),
               }
             : null,
           cases: recent && {
@@ -626,6 +769,8 @@ export const homeRoutes = new OpenAPIHono<{
               updatedAt: r.updatedAt.toISOString(),
             })),
           },
+          deployed: Boolean(served),
+          today,
           activity: builds
             ? {
                 since: since.toISOString(),

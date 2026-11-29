@@ -30,8 +30,14 @@ type Home = {
     kind: string;
     agent: { slug: string } | null;
   }[];
-  agents: { total: number; items: { slug: string; status: string }[] } | null;
+  agents: {
+    total: number;
+    items: { slug: string; status: string; hours: number[] }[];
+  } | null;
   cases: { items: { id: string; title: string | null }[] } | null;
+  today: Record<"running" | "waiting" | "done" | "failed", number> & {
+    deploys: number | null;
+  };
   activity: { hours: unknown[] } | null;
   members: { count: number } | null;
 };
@@ -171,6 +177,7 @@ describe("home", () => {
       card: "fix-failed-deploy",
       kind: "broken",
       agent: { slug: "hidden" },
+      deploy: { by: "Dee Developer", log: [] },
     });
     expect(cardsOf(dev)).toEqual(
       expect.arrayContaining(["install-cli", "run-test-case", "connect-mcp"]),
@@ -191,7 +198,20 @@ describe("home", () => {
       expect(body.agents).toBeNull();
       expect(body.activity).toBeNull();
       expect(body.members).toBeNull();
+      expect(body.today).toEqual({
+        running: 0,
+        waiting: 0,
+        done: 1,
+        failed: 0,
+        deploys: null,
+      });
     }
+    const dev = await home(developer);
+    expect(dev.today).toMatchObject({ done: 2, deploys: 2 });
+    expect(dev.agents?.items[0]?.hours).toHaveLength(24);
+    expect(
+      dev.agents?.items.flatMap((a) => a.hours).reduce((a, b) => a + b),
+    ).toBe(2);
     expect(cardsOf(await home(viewer))).toEqual([]);
     expect((await home(developer)).cases?.items).toHaveLength(2);
   });

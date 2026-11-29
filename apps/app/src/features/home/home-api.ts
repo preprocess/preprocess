@@ -43,6 +43,14 @@ export type ApiHomeCard = {
   readonly name: string | null;
   readonly count: number | null;
   readonly at: string | null;
+  /** The failed deployment, on fix-failed-deploy. */
+  readonly deploy: {
+    readonly commit: string | null;
+    readonly branch: string | null;
+    readonly by: string | null;
+    readonly at: string;
+    readonly log: readonly string[];
+  } | null;
 };
 
 export type DeploymentStatus = "ready" | "waiting" | "failed" | "building";
@@ -63,6 +71,8 @@ export type HomeData = {
       readonly slug: string;
       readonly status: DeploymentStatus;
       readonly live: boolean;
+      /** Cases started in each of the last 24 hours. */
+      readonly hours: readonly number[];
     }[];
   } | null;
   readonly cases: {
@@ -73,6 +83,16 @@ export type HomeData = {
       readonly status: string;
       readonly updatedAt: string;
     }[];
+  } | null;
+  /** Some agent's production deployment serves cases. */
+  readonly deployed: boolean;
+  /** Case counts across the agents the person can see, the last 24 hours. */
+  readonly today: {
+    readonly running: number;
+    readonly waiting: number;
+    readonly done: number;
+    readonly failed: number;
+    readonly deploys: number | null;
   } | null;
   readonly activity: {
     readonly since: string;
@@ -86,6 +106,8 @@ export type HomeData = {
     readonly count: number;
     readonly groups: number;
     readonly seats: { readonly used: number; readonly limit: number | null };
+    /** The plan includes single sign-on. */
+    readonly sso: boolean;
     readonly people: readonly {
       readonly id: string;
       readonly name: string;
