@@ -1,7 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { GitHubSettings } from "../../../features/developers/github-section";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/settings/organization/github")({
-  component: GitHubSettings,
+  beforeLoad: () => {
+    throw redirect({
+      to: "/settings/organization/integrations",
+      hash: "github",
+    });
+  },
 });

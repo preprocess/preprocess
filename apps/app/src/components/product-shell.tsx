@@ -21,7 +21,6 @@ import {
 import {
   OrbitSparkle,
   Folder4,
-  Gauge,
   Home,
   Inbox,
   Moon,
@@ -59,7 +58,7 @@ import {
 import { useTheme } from "./theme-provider";
 
 type NavItem = {
-  to: "/" | "/inbox" | "/cases" | "/agents" | "/developers/observability";
+  to: "/" | "/inbox" | "/cases" | "/agents";
   label: string;
   icon: IconComponent;
   unread?: number;
@@ -285,7 +284,6 @@ function ProductSidebar({
     { to: "/inbox", label: "Inbox", icon: Inbox, unread: inboxUnread },
     { to: "/cases", label: "Cases", icon: Folder4 },
     { to: "/agents", label: "Agents", icon: OrbitSparkle },
-    { to: "/developers/observability", label: "Observability", icon: Gauge },
   ];
 
   // The app is pill-shaped; the sidebar's rows and menus read better rounded.

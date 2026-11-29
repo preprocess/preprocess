@@ -21,11 +21,14 @@ the agent's cases, and `/agents/$agentId/cases/$caseId` is the case room; the
 old `/cases/$agentId/$caseId` redirects there. Sections without a real page yet
 are placeholders in `features/agents/agent-knowledge.tsx`. Settings
 (`/settings/*`) share one grouped section sidebar
-(`features/settings/settings-nav.tsx`): Account, Organization, Developers (API
-keys and webhooks, GitHub, integrations, secrets, network rules, sandboxes,
-OpenTelemetry export) and Governance. The old `/developers/*` settings URLs
-redirect there; `/developers/observability` stays a main-sidebar page. Scrolling
-panes use `ScrollArea` with `scroll-fade`.
+(`features/settings/settings-nav.tsx`) in the groups of the spec's 2026-11-28
+amendment: Account, Organization (People holds Members and Groups as tabs),
+Runtime, Developers (Integrations holds GitHub and MCP servers) and Security.
+Pages the API keeps to Owners and Admins are left out of everyone else's nav. A
+merged-away route redirects to its new page and section, and the command menu
+follows. The old `/developers/*` settings URLs redirect there;
+`/developers/observability` stays a main-sidebar page. Scrolling panes use
+`ScrollArea` with `scroll-fade`.
 
 Agents inherit the organization's secrets and network rules. An agent may
 override a network rule for itself, and the UI marks it "Overrides
