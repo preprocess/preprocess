@@ -29,14 +29,17 @@ export const mcpAuth = pgEnum("mcp_auth", ["none", "oauth", "headers"]);
 // deprecated HTTP+SSE transport, used only when streamable HTTP is refused.
 export const mcpTransport = pgEnum("mcp_transport", ["streamable_http", "sse"]);
 
-// The OAuth client the platform registered with the server's authorization
-// server (dynamic client registration), and where to send people.
+// The OAuth client for the server's authorization server, and where to send
+// people: one the platform registered (dynamic client registration), or the
+// organization's own. A client with a secret authenticates to the token
+// endpoint the way the authorization server's metadata asks.
 export type McpOAuthClient = {
   clientId: string;
   authorizationEndpoint: string;
   tokenEndpoint: string;
   resource: string;
   scope?: string;
+  tokenEndpointAuthMethod?: "client_secret_basic" | "client_secret_post";
 };
 
 // A remote server agent code names in its `mcp` list, by slug.
@@ -52,6 +55,13 @@ export const mcpServers = pgTable(
     auth: mcpAuth().notNull(),
     transport: mcpTransport().notNull().default("streamable_http"),
     oauthClient: jsonb().$type<McpOAuthClient>(),
+    // An OAuth client the organization created with the provider, for
+    // authorization servers that don't register clients. Its secret is
+    // encrypted with the organization's key, additional data
+    // `organization|server|oauth_client`.
+    ownClientId: text(),
+    ownClientSecret: bytea(),
+    ownClientKeyVersion: integer(),
     createdBy: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

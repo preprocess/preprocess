@@ -26,6 +26,7 @@ import {
 import { trackEvent } from "../analytics.ts";
 import type { Env } from "../env.ts";
 import {
+  clientSecret,
   listTools,
   detectServer,
   McpError,
@@ -35,6 +36,7 @@ import {
   registerClient,
   saveConnection,
   savedHeaders,
+  sealClientSecret,
   tokenRequest,
   Unauthorized,
 } from "../mcp.ts";
@@ -77,6 +79,13 @@ const McpServer = z
     agents: z
       .array(z.string())
       .openapi({ description: "Slugs of the agents granted this server" }),
+    oauthClient: z
+      .object({ clientId: z.string(), secretSet: z.boolean() })
+      .nullable()
+      .openapi({
+        description:
+          "The organization's own OAuth client, when it gave one: its ID and whether a secret is saved, never the secret",
+      }),
     connection: z
       .object({
         status: z.enum(["active", "needs_reauth", "revoked"]),
@@ -170,6 +179,9 @@ mcpRoutes.openapi(
           auth: s.auth,
           transport: s.transport,
           agents: grants.filter((g) => g.serverId === s.id).map((g) => g.slug),
+          oauthClient: s.ownClientId
+            ? { clientId: s.ownClientId, secretSet: s.ownClientSecret !== null }
+            : null,
           connection: connection
             ? {
                 status: connection.status,
@@ -237,6 +249,20 @@ mcpRoutes.openapi(
                   description:
                     "With auth headers: every header to send on each request, such as Authorization: Bearer <token> or X-API-Key. Headers not listed are removed.",
                 }),
+              oauthClient: z
+                .object({
+                  clientId: z.string().min(1).max(512),
+                  clientSecret: z.string().min(1).max(4096).optional().openapi({
+                    description:
+                      "Write-only. Omit it for a public client, or to keep the secret already saved for the same client ID and URL.",
+                  }),
+                })
+                .nullable()
+                .optional()
+                .openapi({
+                  description:
+                    "With auth oauth: an OAuth client you created with the provider, for authorization servers that don't register clients. Preprocess uses it instead of registering. null removes it; omitting it keeps the saved one while the URL stays the same.",
+                }),
             }),
           },
         },
@@ -260,7 +286,12 @@ mcpRoutes.openapi(
   async (c) => {
     requireAdmin(c.var.caller);
     const { server: slug } = c.req.valid("param");
-    const { url, auth: chosen, headers: entries } = c.req.valid("json");
+    const {
+      url,
+      auth: chosen,
+      headers: entries,
+      oauthClient: own,
+    } = c.req.valid("json");
     if (!AGENT_SLUG.test(slug))
       throw new HTTPException(400, {
         message: `MCP server names must match ${AGENT_SLUG}`,
@@ -269,6 +300,10 @@ mcpRoutes.openapi(
       throw new HTTPException(400, {
         message:
           'headers require auth set to "headers", and auth "headers" requires at least one header',
+      });
+    if (own && chosen !== "oauth")
+      throw new HTTPException(400, {
+        message: 'an OAuth client requires auth set to "oauth"',
       });
     const names = (entries ?? []).map((h) => h.name.toLowerCase());
     if (new Set(names).size !== names.length)
@@ -319,12 +354,45 @@ mcpRoutes.openapi(
         existing?.url === url &&
         existing.auth === auth &&
         existing.transport === transport;
-      if (unchanged && auth !== "headers") return null;
       const id = existing?.id ?? newId("mcpServer");
-      if (existing && !unchanged) {
+      const sameUrl = existing?.url === url;
+      // The organization's own OAuth client: replaced when given, kept while
+      // the URL and method stay, and dropped with either. A secret left out
+      // is kept only for the same client ID.
+      type Client = Partial<
+        Pick<
+          typeof mcpServers.$inferInsert,
+          "ownClientId" | "ownClientSecret" | "ownClientKeyVersion"
+        >
+      >;
+      const none = {
+        ownClientId: null,
+        ownClientSecret: null,
+        ownClientKeyVersion: null,
+      };
+      let client: Client = {};
+      if (auth !== "oauth" || own === null || (!sameUrl && !own)) client = none;
+      else if (own)
+        client = {
+          ownClientId: own.clientId,
+          ...(own.clientSecret !== undefined
+            ? await sealClientSecret(c.env, tx, c.var.org, id, own.clientSecret)
+            : sameUrl && existing.ownClientId === own.clientId
+              ? {}
+              : { ownClientSecret: null, ownClientKeyVersion: null }),
+        };
+      const clientChanged =
+        (client.ownClientId !== undefined &&
+          client.ownClientId !== (existing?.ownClientId ?? null)) ||
+        (client.ownClientSecret !== undefined &&
+          (client.ownClientSecret !== null ||
+            (existing?.ownClientSecret ?? null) !== null));
+      if (unchanged && auth !== "headers" && !clientChanged) return null;
+      if (existing && (!unchanged || clientChanged)) {
+        // A new URL, method or client needs a new sign-in.
         await tx
           .update(mcpServers)
-          .set({ url, auth, transport, oauthClient: null })
+          .set({ url, auth, transport, oauthClient: null, ...client })
           .where(eq(mcpServers.id, id));
         await tx.delete(mcpConnections).where(eq(mcpConnections.serverId, id));
       } else if (!existing)
@@ -336,6 +404,7 @@ mcpRoutes.openapi(
           auth,
           transport,
           createdBy: actor(c.var.caller).actorId,
+          ...client,
         });
       if (auth === "headers")
         await saveConnection(
@@ -357,6 +426,9 @@ mcpRoutes.openapi(
           auth,
           transport,
           ...(auth === "headers" && { headers: Object.keys(headers) }),
+          ...(clientChanged && {
+            oauthClient: client.ownClientId ?? null,
+          }),
         },
       });
       return id;
@@ -541,6 +613,12 @@ mcpRoutes.openapi(
         server.url,
         resourceMetadata,
         redirectUri,
+        server.ownClientId
+          ? {
+              clientId: server.ownClientId,
+              hasSecret: server.ownClientSecret !== null,
+            }
+          : undefined,
       ).catch(mcpFailure);
       const registered = client;
       await withOrg(c.env, c.var.org, (tx) =>
@@ -721,12 +799,16 @@ const completeSignIn = async (
       .from(mcpServers)
       .where(eq(mcpServers.id, pending.serverId));
     if (!server?.oauthClient) throw new SignInFailed("expired");
-    const tokens = await tokenRequest(server.oauthClient, {
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: pending.redirectUri,
-      code_verifier: pending.codeVerifier,
-    }).catch(() => {
+    const tokens = await tokenRequest(
+      server.oauthClient,
+      {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: pending.redirectUri,
+        code_verifier: pending.codeVerifier,
+      },
+      await clientSecret(env, tx, organization, server),
+    ).catch(() => {
       refused = { server: server.id, by: pending.createdBy };
       throw new SignInFailed("refused");
     });

@@ -269,9 +269,95 @@ const oauth = async (request: Request, url: URL) => {
   }
 };
 
+// Authorization servers that don't register clients, as Slack's, HubSpot's
+// and GitHub's don't (PRE-171): the organization brings its own client. One
+// takes the secret in the form, the other only as HTTP Basic, and each
+// refuses a token request that doesn't authenticate its way.
+export const OWN_CLIENT = { id: "own client/1", secret: "own-secret:7Zq#&=+" };
+const OWN = {
+  "https://post.test": "client_secret_post",
+  "https://basic.test": "client_secret_basic",
+} as const;
+const ownTokenRequests: Array<{ origin: string; ok: boolean }> = [];
+
+const ownAuthenticates = (
+  method: (typeof OWN)[keyof typeof OWN],
+  request: Request,
+  form: URLSearchParams,
+) => {
+  if (method === "client_secret_post")
+    return (
+      !request.headers.has("authorization") &&
+      form.get("client_id") === OWN_CLIENT.id &&
+      form.get("client_secret") === OWN_CLIENT.secret
+    );
+  const [id, secret] = atob(
+    (request.headers.get("authorization") ?? "").replace(/^Basic /, ""),
+  )
+    .split(":")
+    .map((part) => decodeURIComponent(part.replaceAll("+", " ")));
+  return (
+    !form.has("client_secret") &&
+    id === OWN_CLIENT.id &&
+    secret === OWN_CLIENT.secret
+  );
+};
+
+const ownServer = async (
+  request: Request,
+  url: URL,
+  method: (typeof OWN)[keyof typeof OWN],
+) => {
+  switch (url.pathname) {
+    case "/mcp":
+      return rpc(
+        request,
+        `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"`,
+      );
+    case "/.well-known/oauth-protected-resource":
+      return json({
+        resource: `${url.origin}/mcp`,
+        authorization_servers: [url.origin],
+      });
+    case "/.well-known/oauth-authorization-server":
+      return json({
+        issuer: url.origin,
+        authorization_endpoint: `${url.origin}/authorize`,
+        token_endpoint: `${url.origin}/token`,
+        token_endpoint_auth_methods_supported: [method],
+        code_challenge_methods_supported: ["S256"],
+      });
+    case "/authorize":
+      return oauth(request, url);
+    // Test hook: how each token request authenticated, read from the Worker.
+    case "/test/token-requests":
+      return json(ownTokenRequests);
+    case "/token": {
+      const form = new URLSearchParams(await request.clone().text());
+      const ok = ownAuthenticates(method, request, form);
+      ownTokenRequests.push({ origin: url.origin, ok });
+      if (!ok) return json({ error: "invalid_client" }, { status: 401 });
+      return oauth(
+        new Request(request.url, {
+          method: "POST",
+          body: new URLSearchParams({
+            ...Object.fromEntries(form),
+            client_id: OWN_CLIENT.id,
+          }),
+        }),
+        url,
+      );
+    }
+    default:
+      return new Response("not found", { status: 404 });
+  }
+};
+
 export const fakeMcp = async (request: Request): Promise<Response> => {
   const url = new URL(request.url);
   if (url.origin === REALM) return realm(request, url);
+  if (url.origin in OWN)
+    return ownServer(request, url, OWN[url.origin as keyof typeof OWN]);
   if (url.origin === FOREIGN) {
     seen.foreign++;
     return new Response(null, { status: 202 });
