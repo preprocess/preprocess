@@ -35,6 +35,12 @@ type Tokens = {
   expiresAt?: number;
 };
 
+// What a connection with static headers holds: header name to value.
+export type StaticHeaders = { headers: Record<string, string> };
+
+// Request headers that carry the organization's credentials.
+type AuthHeaders = Record<string, string>;
+
 // `status` is set when the server refused the HTTP request itself, which is
 // what registration reads to fall back from one transport to the other.
 export class McpError extends Error {
@@ -113,7 +119,7 @@ const readRpc = async (response: Response, id: number) => {
 
 const streamableSession = async (
   url: string,
-  token: string | undefined,
+  auth: AuthHeaders,
   signal: AbortSignal,
 ): Promise<McpRequest> => {
   let session: string | null = null;
@@ -122,10 +128,10 @@ const streamableSession = async (
     const response = await fetch(url, {
       method: "POST",
       headers: {
+        ...auth,
         accept: "application/json, text/event-stream",
         "content-type": "application/json",
         "mcp-protocol-version": PROTOCOL_VERSION,
-        ...(token && { authorization: `Bearer ${token}` }),
         ...(session && { "mcp-session-id": session }),
       },
       body: JSON.stringify({ jsonrpc: "2.0", ...body }),
@@ -187,12 +193,11 @@ async function* sseEvents(
 
 const sseSession = async (
   url: string,
-  token: string | undefined,
+  auth: AuthHeaders,
   signal: AbortSignal,
 ): Promise<McpRequest> => {
-  const auth = token ? { authorization: `Bearer ${token}` } : {};
   const stream = await fetch(url, {
-    headers: { accept: "text/event-stream", ...auth },
+    headers: { ...auth, accept: "text/event-stream" },
     signal,
   });
   await refused(stream);
@@ -232,7 +237,7 @@ const sseSession = async (
   const post = async (body: object) => {
     const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json", ...auth },
+      headers: { ...auth, "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", ...body }),
       signal,
     });
@@ -259,7 +264,7 @@ const sseSession = async (
 export const mcpSession = async <T>(
   url: string,
   transport: McpTransport,
-  token: string | undefined,
+  auth: AuthHeaders,
   work: (request: McpRequest) => Promise<T>,
   deadlineMs = MCP_DEADLINE_MS,
 ) => {
@@ -276,7 +281,7 @@ export const mcpSession = async <T>(
   try {
     const open = transport === "sse" ? sseSession : streamableSession;
     return await Promise.race([
-      open(url, token, controller.signal).then(work),
+      open(url, auth, controller.signal).then(work),
       deadline,
     ]);
   } finally {
@@ -285,13 +290,14 @@ export const mcpSession = async <T>(
   }
 };
 
-// Registration's probe, without a token: streamable HTTP first, then the
-// legacy transport when the server refuses the POST the way an SSE-only
-// server does (MCP's backwards-compatibility rule). Unauthorized means the
-// transport works and the server wants an OAuth sign-in.
-export const detectServer = async (url: string) => {
+// Registration's probe, with the headers an admin saved or with nothing:
+// streamable HTTP first, then the legacy transport when the server refuses
+// the POST the way an SSE-only server does (MCP's backwards-compatibility
+// rule). Unauthorized means the transport works and the server wants an
+// OAuth sign-in, or refused the headers.
+export const detectServer = async (url: string, auth: AuthHeaders = {}) => {
   const probe = (transport: McpTransport) =>
-    mcpSession(url, transport, undefined, async () => {}).then(
+    mcpSession(url, transport, auth, async () => {}).then(
       () => ({ transport, auth: "none" as const }),
       (error: unknown) => {
         if (error instanceof Unauthorized)
@@ -535,9 +541,11 @@ export const saveConnection = async (
   tx: Tx,
   org: OrgId,
   serverId: string,
-  tokens: Tokens,
+  credentials: Tokens | StaticHeaders,
   connectedBy: string,
 ) => {
+  const headerNames =
+    "headers" in credentials ? Object.keys(credentials.headers) : null;
   const [existing] = await tx
     .select({ id: mcpConnections.id, version: mcpConnections.version })
     .from(mcpConnections)
@@ -547,7 +555,7 @@ export const saveConnection = async (
   const { key, version: keyVersion } = await orgKey(env, tx, org);
   const ciphertext = await encrypt(
     key,
-    JSON.stringify(tokens),
+    JSON.stringify(credentials),
     aad(org, id, version),
   );
   await tx
@@ -560,6 +568,7 @@ export const saveConnection = async (
       keyVersion,
       ciphertext,
       status: "active",
+      headerNames,
       connectedBy,
     })
     .onConflictDoUpdate({
@@ -569,6 +578,7 @@ export const saveConnection = async (
         keyVersion,
         ciphertext,
         status: "active",
+        headerNames,
         connectedBy,
         updatedAt: sql`now()`,
       },
@@ -576,7 +586,7 @@ export const saveConnection = async (
   return id;
 };
 
-const readTokens = async (
+const readCredentials = async <T extends Tokens | StaticHeaders>(
   env: Env,
   tx: Tx,
   org: OrgId,
@@ -589,7 +599,24 @@ const readTokens = async (
       connection.ciphertext,
       aad(org, connection.id, connection.version),
     ),
-  ) as Tokens;
+  ) as T;
+};
+
+// The headers saved for a server, for registration to keep the values an
+// admin didn't replace.
+export const savedHeaders = async (
+  env: Env,
+  tx: Tx,
+  org: OrgId,
+  serverId: string,
+) => {
+  const [connection] = await tx
+    .select()
+    .from(mcpConnections)
+    .where(eq(mcpConnections.serverId, serverId));
+  if (!connection?.headerNames) return {};
+  return (await readCredentials<StaticHeaders>(env, tx, org, connection))
+    .headers;
 };
 
 // Refreshes the organization's token for a server, or marks the connection
@@ -607,7 +634,7 @@ export const refreshConnection = async (
       .for("update");
     if (!connection || connection.status !== "active" || !server.oauthClient)
       throw new McpError(`MCP server ${server.slug} is not connected`);
-    const tokens = await readTokens(env, tx, org, connection);
+    const tokens = await readCredentials<Tokens>(env, tx, org, connection);
     const refreshed = tokens.refreshToken
       ? await tokenRequest(server.oauthClient, {
           grant_type: "refresh_token",
@@ -651,13 +678,19 @@ export const refreshConnection = async (
   );
 };
 
-const accessToken = async (
+const bearer = (token: string): AuthHeaders => ({
+  authorization: `Bearer ${token}`,
+});
+
+// The headers that authenticate a request to the server: none, the saved
+// static headers, or the OAuth access token (refreshed when it expires).
+const credentials = async (
   env: Env,
   org: OrgId,
   server: typeof mcpServers.$inferSelect,
-) => {
-  if (server.auth === "none") return undefined;
-  const tokens = await withOrg(env, org, async (tx) => {
+): Promise<AuthHeaders> => {
+  if (server.auth === "none") return {};
+  const saved = await withOrg(env, org, async (tx) => {
     const [connection] = await tx
       .select()
       .from(mcpConnections)
@@ -666,30 +699,36 @@ const accessToken = async (
       throw new McpError(
         `MCP server ${server.slug} is ${connection ? "waiting for a new sign-in" : "not connected"}`,
       );
-    return readTokens(env, tx, org, connection);
+    return readCredentials(env, tx, org, connection);
   });
-  if (tokens.expiresAt && tokens.expiresAt < Date.now() + 60_000)
-    return refreshConnection(env, org, server);
-  return tokens.accessToken;
+  if ("headers" in saved) return saved.headers;
+  if (saved.expiresAt && saved.expiresAt < Date.now() + 60_000)
+    return bearer(await refreshConnection(env, org, server));
+  return bearer(saved.accessToken);
 };
 
-// One session with the organization's token, retried once after a refresh
-// when the server says the token is no longer good.
+// One session with the organization's credentials. An OAuth session is
+// retried once after a refresh when the server says the token is no longer
+// good; saved headers have nothing to refresh.
 export const withServer = async <T>(
   env: Env,
   org: OrgId,
   server: typeof mcpServers.$inferSelect,
   work: (request: McpRequest) => Promise<T>,
 ) => {
-  const token = await accessToken(env, org, server);
+  const auth = await credentials(env, org, server);
   try {
-    return await mcpSession(server.url, server.transport, token, work);
+    return await mcpSession(server.url, server.transport, auth, work);
   } catch (error) {
     if (!(error instanceof Unauthorized) || server.auth === "none") throw error;
+    if (server.auth === "headers")
+      throw new McpError(
+        `MCP server ${server.slug} rejected the organization's saved headers`,
+      );
     return mcpSession(
       server.url,
       server.transport,
-      await refreshConnection(env, org, server),
+      bearer(await refreshConnection(env, org, server)),
       work,
     );
   }

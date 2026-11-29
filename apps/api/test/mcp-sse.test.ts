@@ -115,7 +115,7 @@ describe("legacy HTTP+SSE MCP servers", () => {
     const failed = await mcpSession(
       "https://crm.test/sse-silent",
       "sse",
-      undefined,
+      {},
       (request) => request("tools/list", {}),
       300,
     ).then(
