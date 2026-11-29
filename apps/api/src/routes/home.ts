@@ -221,6 +221,9 @@ const Home = z
           used: z.number().int(),
           limit: z.number().int().nullable(),
         }),
+        sso: z
+          .boolean()
+          .openapi({ description: "The plan includes single sign-on" }),
         people: z.array(
           z.object({
             id: z.string(),
@@ -727,6 +730,7 @@ export const homeRoutes = new OpenAPIHono<{
                 used: await countSeats(tx),
                 limit: plan?.limits.seats ?? null,
               },
+              sso: plan?.has("sso") ?? false,
               people: await tx
                 .select({ id: user.id, name: user.name, image: user.image })
                 .from(member)

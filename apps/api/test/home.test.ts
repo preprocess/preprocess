@@ -30,8 +30,14 @@ type Home = {
     kind: string;
     agent: { slug: string } | null;
   }[];
-  agents: { total: number; items: { slug: string; status: string }[] } | null;
+  agents: {
+    total: number;
+    items: { slug: string; status: string; hours: number[] }[];
+  } | null;
   cases: { items: { id: string; title: string | null }[] } | null;
+  today: Record<"running" | "waiting" | "done" | "failed", number> & {
+    deploys: number | null;
+  };
   activity: { hours: unknown[] } | null;
   members: { count: number } | null;
 };
