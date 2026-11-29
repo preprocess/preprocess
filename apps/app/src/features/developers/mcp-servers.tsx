@@ -817,6 +817,7 @@ function ServerDialog({
                 )}
                 <Button
                   aria-label={`Remove ${row.name.trim() || "header"}`}
+                  className={row.saved ? "shrink-0" : "mt-7 shrink-0"}
                   disabled={rows.length === 1}
                   leadingIcon={X}
                   onClick={() =>
