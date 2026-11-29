@@ -453,12 +453,30 @@ const register = async (
   return (await registered.json<{ client_id: string }>()).client_id;
 };
 
-// Finds the server's authorization server and registers Preprocess with it,
-// trying each authorization server the resource names in turn.
+// How a client with a secret authenticates to the token endpoint: Basic when
+// the authorization server takes it (RFC 8414's default when it names no
+// methods), else in the form.
+const secretMethod = (metadata: AuthorizationServerMetadata) => {
+  const methods = metadata.token_endpoint_auth_methods_supported ?? [
+    "client_secret_basic",
+  ];
+  return !methods.includes("client_secret_basic") &&
+    methods.includes("client_secret_post")
+    ? "client_secret_post"
+    : "client_secret_basic";
+};
+
+export const NO_REGISTRATION =
+  "this authorization server doesn't support automatic client registration — add your own OAuth client";
+
+// Finds the server's authorization server, trying each one the resource
+// names in turn, and the client to use with it: the organization's own when
+// it gave one, else one Preprocess registers.
 export const registerClient = async (
   serverUrl: string,
   pointer: string | undefined,
   redirectUri: string,
+  own?: { clientId: string; hasSecret: boolean },
 ): Promise<McpOAuthClient> => {
   const resource = await resourceMetadata(serverUrl, pointer);
   const issuers = resource.authorization_servers ?? [];
@@ -471,20 +489,20 @@ export const registerClient = async (
     const metadata = await authorizationServerMetadata(issuer);
     if (!metadata) continue;
     const { registration_endpoint } = metadata;
-    if (!registration_endpoint) {
-      failure = new McpError(
-        "the authorization server does not support client registration",
-      );
+    if (!own && !registration_endpoint) {
+      failure = new McpError(NO_REGISTRATION);
       continue;
     }
-    const clientId = await register(
-      { ...metadata, registration_endpoint },
-      redirectUri,
-    ).catch((error: unknown) => {
-      if (!(error instanceof McpError)) throw error;
-      failure = error;
-      return undefined;
-    });
+    const clientId =
+      own?.clientId ??
+      (await register(
+        { ...metadata, registration_endpoint: registration_endpoint! },
+        redirectUri,
+      ).catch((error: unknown) => {
+        if (!(error instanceof McpError)) throw error;
+        failure = error;
+        return undefined;
+      }));
     if (!clientId) continue;
     const scope = (
       resource.scopes_supported ?? metadata.scopes_supported
@@ -495,34 +513,53 @@ export const registerClient = async (
       tokenEndpoint: metadata.token_endpoint,
       resource: resource.resource ?? serverUrl,
       ...(scope && { scope }),
+      ...(own?.hasSecret && {
+        tokenEndpointAuthMethod: secretMethod(metadata),
+      }),
     };
   }
   throw failure;
 };
 
+// RFC 6749 §2.3.1: the id and secret are form-encoded before Basic encoding.
+const basic = (id: string, secret: string) => {
+  const encode = (value: string) =>
+    new URLSearchParams({ v: value }).toString().slice(2);
+  return `Basic ${btoa(`${encode(id)}:${encode(secret)}`)}`;
+};
+
 export const tokenRequest = async (
   client: McpOAuthClient,
   params: Record<string, string>,
+  secret?: string,
 ): Promise<Tokens> => {
+  const inBasic =
+    secret !== undefined &&
+    client.tokenEndpointAuthMethod !== "client_secret_post";
   const response = await fetch(client.tokenEndpoint, {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
       accept: "application/json",
+      ...(inBasic && { authorization: basic(client.clientId, secret) }),
     },
     body: new URLSearchParams({
       ...params,
-      client_id: client.clientId,
+      ...(!inBasic && { client_id: client.clientId }),
+      ...(secret !== undefined && !inBasic && { client_secret: secret }),
       resource: client.resource,
     }),
   });
   if (!response.ok)
     throw new McpError(`the token endpoint answered ${response.status}`);
   const body = await response.json<{
-    access_token: string;
+    access_token?: string;
     refresh_token?: string;
     expires_in?: number;
   }>();
+  // Some authorization servers report a refused grant with a 200.
+  if (!body.access_token)
+    throw new McpError("the token endpoint returned no access token");
   return {
     accessToken: body.access_token,
     ...(body.refresh_token && { refreshToken: body.refresh_token }),
@@ -535,6 +572,36 @@ export const tokenRequest = async (
 
 const aad = (org: string, id: string, version: number) =>
   `${org}|${id}|${version}`;
+
+const clientAad = (org: string, serverId: string) =>
+  `${org}|${serverId}|oauth_client`;
+
+// The organization's own client secret, sealed for its server row.
+export const sealClientSecret = async (
+  env: Env,
+  tx: Tx,
+  org: OrgId,
+  serverId: string,
+  secret: string,
+) => {
+  const { key, version } = await orgKey(env, tx, org);
+  return {
+    ownClientSecret: await encrypt(key, secret, clientAad(org, serverId)),
+    ownClientKeyVersion: version,
+  };
+};
+
+export const clientSecret = async (
+  env: Env,
+  tx: Tx,
+  org: OrgId,
+  server: typeof mcpServers.$inferSelect,
+) => {
+  if (!server.ownClientSecret || server.ownClientKeyVersion === null)
+    return undefined;
+  const key = await orgKeyVersion(env, tx, org, server.ownClientKeyVersion);
+  return decrypt(key, server.ownClientSecret, clientAad(org, server.id));
+};
 
 export const saveConnection = async (
   env: Env,
@@ -635,11 +702,16 @@ export const refreshConnection = async (
     if (!connection || connection.status !== "active" || !server.oauthClient)
       throw new McpError(`MCP server ${server.slug} is not connected`);
     const tokens = await readCredentials<Tokens>(env, tx, org, connection);
+    const secret = await clientSecret(env, tx, org, server);
     const refreshed = tokens.refreshToken
-      ? await tokenRequest(server.oauthClient, {
-          grant_type: "refresh_token",
-          refresh_token: tokens.refreshToken,
-        }).catch(() => null)
+      ? await tokenRequest(
+          server.oauthClient,
+          {
+            grant_type: "refresh_token",
+            refresh_token: tokens.refreshToken,
+          },
+          secret,
+        ).catch(() => null)
       : null;
     if (!refreshed) {
       await tx

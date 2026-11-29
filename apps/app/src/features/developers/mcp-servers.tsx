@@ -1,4 +1,5 @@
 import { Badge } from "@preprocess/ui/components/badge";
+import { InputCopy } from "@preprocess/ui/components/input-copy";
 import { RadioGroup, RadioItem } from "@preprocess/ui/components/radio-group";
 import { Button } from "@preprocess/ui/components/button";
 import {
@@ -64,6 +65,8 @@ type McpServer = {
   auth: "none" | "oauth" | "headers";
   transport: "streamable_http" | "sse";
   agents: string[];
+  /** The organization's own OAuth client; never its secret. */
+  oauthClient: { clientId: string; secretSet: boolean } | null;
   connection: {
     status: "active" | "needs_reauth" | "revoked";
     connectedBy: string;
@@ -165,7 +168,10 @@ function serverDescription(
 ) {
   const { connection } = server;
   if (server.auth === "none") return `${server.url} · No sign-in needed`;
-  if (!connection) return server.url;
+  if (!connection)
+    return server.oauthClient
+      ? `${server.url} · Custom OAuth client`
+      : server.url;
   if (server.auth === "headers")
     return `${server.url} · Headers saved by ${people.get(connection.connectedBy) ?? connection.connectedBy} ${formatRelative(connection.updatedAt)}`;
   return `${server.url} · ${connection.status === "active" ? "Connected" : "Signed in"} by ${people.get(connection.connectedBy) ?? connection.connectedBy} ${formatRelative(connection.updatedAt)}`;
@@ -516,8 +522,9 @@ function McpServersSection({
   );
 }
 
-/** How the dialog authenticates: detect it, a bearer token, or headers. */
-type Method = "detect" | "bearer" | "headers";
+/** How the dialog authenticates: detect, a bearer token, headers, or OAuth
+ * with the organization's own client. */
+type Method = "detect" | "bearer" | "headers" | "oauth";
 
 const METHODS: readonly { value: Method; label: string }[] = [
   {
@@ -526,7 +533,18 @@ const METHODS: readonly { value: Method; label: string }[] = [
   },
   { value: "bearer", label: "Bearer token · Sent as Authorization: Bearer" },
   { value: "headers", label: "Custom headers · Such as X-API-Key" },
+  {
+    value: "oauth",
+    label:
+      "OAuth with your own client · For servers without automatic registration",
+  },
 ];
+
+/** Where the provider sends people back; the app serves /v1 on its origin. */
+const redirectUri = () =>
+  typeof window === "undefined"
+    ? "/v1/mcp/oauth/callback"
+    : `${window.location.origin}/v1/mcp/oauth/callback`;
 
 /**
  * A header in the dialog. `saved` headers show as Set until the admin
@@ -602,6 +620,7 @@ function ServerDialog({
   const nameRef = useRef<ValidatedFieldHandle>(null);
   const urlRef = useRef<ValidatedFieldHandle>(null);
   const tokenRef = useRef<ValidatedFieldHandle>(null);
+  const clientIdRef = useRef<ValidatedFieldHandle>(null);
   const fieldRefs = useRef(new Map<string, ValidatedFieldHandle>());
   const saveRef = useRef<LoadingButtonHandle>(null);
   const [name, setName] = useState(server?.slug ?? "");
@@ -611,8 +630,13 @@ function ServerDialog({
       ? savedBearer
         ? "bearer"
         : "headers"
-      : "detect",
+      : server?.oauthClient
+        ? "oauth"
+        : "detect",
   );
+  const [clientId, setClientId] = useState(server?.oauthClient?.clientId ?? "");
+  const [clientSecret, setClientSecret] = useState("");
+  const [replacingSecret, setReplacingSecret] = useState(false);
   const [token, setToken] = useState("");
   const [replacingToken, setReplacingToken] = useState(false);
   const [rows, setRows] = useState<HeaderRow[]>(() =>
@@ -625,6 +649,11 @@ function ServerDialog({
   // Saved values never go to another URL, so a new one needs them again.
   const urlChanged = server !== null && url.trim() !== server.url;
   const tokenSet = savedBearer && !replacingToken && !urlChanged;
+  const secretSet =
+    server?.oauthClient?.secretSet === true &&
+    clientId.trim() === server.oauthClient.clientId &&
+    !replacingSecret &&
+    !urlChanged;
   const isSet = (row: HeaderRow) => row.saved && !row.replacing && !urlChanged;
   const fieldRef = (key: string) => (handle: ValidatedFieldHandle | null) => {
     if (handle) fieldRefs.current.set(key, handle);
@@ -636,6 +665,26 @@ function ServerDialog({
     );
 
   function body() {
+    if (method === "oauth") {
+      const unchanged =
+        !urlChanged &&
+        clientId.trim() === server?.oauthClient?.clientId &&
+        !clientSecret;
+      return {
+        url: url.trim(),
+        auth: "oauth",
+        // Only a change goes up: resending the same client would drop the
+        // organization's sign-in.
+        ...(unchanged
+          ? {}
+          : {
+              oauthClient: {
+                clientId: clientId.trim(),
+                ...(clientSecret && !secretSet ? { clientSecret } : {}),
+              },
+            }),
+      };
+    }
     if (method === "bearer")
       return {
         url: url.trim(),
@@ -656,7 +705,11 @@ function ServerDialog({
           ...(isSet(row) ? {} : { value: row.value }),
         })),
       };
-    return { url: url.trim() };
+    // Switching back to detection removes the organization's own client.
+    return {
+      url: url.trim(),
+      ...(server?.oauthClient ? { oauthClient: null } : {}),
+    };
   }
 
   async function save() {
@@ -665,6 +718,7 @@ function ServerDialog({
       nameRef.current?.commit() ?? true,
       urlRef.current?.commit() ?? true,
       method === "bearer" ? (tokenRef.current?.commit() ?? true) : true,
+      method === "oauth" ? (clientIdRef.current?.commit() ?? true) : true,
       ...(method === "headers"
         ? [...fieldRefs.current.values()].map((field) => field.commit())
         : []),
@@ -770,6 +824,46 @@ function ServerDialog({
               value={token}
             />
           )
+        ) : null}
+        {method === "oauth" ? (
+          <div className="flex flex-col gap-4">
+            <ValidatedField
+              autoComplete="off"
+              id="mcp-client-id"
+              label="Client ID"
+              onChange={setClientId}
+              ref={clientIdRef}
+              validate={(value) =>
+                value.trim()
+                  ? null
+                  : "Enter the client ID from your OAuth provider."
+              }
+              value={clientId}
+            />
+            {secretSet ? (
+              <SavedValue
+                label="Client secret"
+                onReplace={() => setReplacingSecret(true)}
+              />
+            ) : (
+              <ValidatedField
+                autoComplete="off"
+                hint="Leave blank for a public client. You can't view it again after saving."
+                id="mcp-client-secret"
+                label="Client secret"
+                onChange={setClientSecret}
+                type="password"
+                validate={() => null}
+                value={clientSecret}
+              />
+            )}
+            <div className="flex flex-col gap-2">
+              <InputCopy label="Redirect URI" value={redirectUri()} />
+              <span className="text-caption text-muted-foreground">
+                Add this to the OAuth app you created with the provider.
+              </span>
+            </div>
+          </div>
         ) : null}
         {method === "headers" ? (
           <div className="flex flex-col gap-3">

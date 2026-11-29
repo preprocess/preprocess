@@ -365,6 +365,13 @@
       "when": 1795916949996,
       "tag": "0056_mcp_static_headers",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795918091860,
+      "tag": "0057_mcp_own_oauth_client",
+      "breakpoints": true
     }
   ]
 }
