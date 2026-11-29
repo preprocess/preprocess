@@ -34,6 +34,7 @@ import {
   refreshConnection,
   registerClient,
   saveConnection,
+  savedHeaders,
   tokenRequest,
   Unauthorized,
 } from "../mcp.ts";
@@ -62,11 +63,16 @@ const Transport = z.enum(["streamable_http", "sse"]).openapi({
     "How Preprocess reaches the server, detected at registration: streamable HTTP, or the deprecated HTTP+SSE transport when the server only speaks that. Read-only.",
 });
 
+const Auth = z.enum(["none", "oauth", "headers"]).openapi({
+  description:
+    "How Preprocess authenticates to the server: not at all, an OAuth sign-in, or static headers an admin saved, such as an API key or bearer token.",
+});
+
 const McpServer = z
   .object({
     slug: z.string(),
     url: z.string(),
-    auth: z.enum(["none", "oauth"]),
+    auth: Auth,
     transport: Transport,
     agents: z
       .array(z.string())
@@ -76,13 +82,34 @@ const McpServer = z
         status: z.enum(["active", "needs_reauth", "revoked"]),
         connectedBy: z.string(),
         updatedAt: z.string(),
+        headers: z.array(z.string()).optional().openapi({
+          description:
+            "For static headers, the names of the saved headers. Their values are never returned.",
+        }),
       })
       .nullable()
-      .openapi({ description: "The organization's connection; never a token" }),
+      .openapi({
+        description:
+          "The organization's connection; never a token or header value",
+      }),
   })
   .openapi("McpServer");
 
 const ServerParams = z.object({ org: z.string(), server: z.string() });
+
+// RFC 9110 field names, and the headers the MCP transports set themselves.
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const HEADER_VALUE = /^[^\r\n\0]*$/;
+const RESERVED_HEADERS = new Set([
+  "accept",
+  "connection",
+  "content-length",
+  "content-type",
+  "host",
+  "mcp-protocol-version",
+  "mcp-session-id",
+  "transfer-encoding",
+]);
 const GrantParams = ServerParams.extend({ agent: z.string() });
 
 const callbackUrl = (env: Env) => `${env.APP_URL}/v1/mcp/oauth/callback`;
@@ -132,6 +159,7 @@ mcpRoutes.openapi(
           status: mcpConnections.status,
           connectedBy: mcpConnections.connectedBy,
           updatedAt: mcpConnections.updatedAt,
+          headerNames: mcpConnections.headerNames,
         })
         .from(mcpConnections);
       return servers.map((s) => {
@@ -147,6 +175,9 @@ mcpRoutes.openapi(
                 status: connection.status,
                 connectedBy: connection.connectedBy,
                 updatedAt: connection.updatedAt.toISOString(),
+                ...(connection.headerNames && {
+                  headers: connection.headerNames,
+                }),
               }
             : null,
         };
@@ -173,6 +204,39 @@ mcpRoutes.openapi(
                 protocol: /^https$/,
                 error: "MCP server URLs must be full https:// URLs",
               }),
+              auth: Auth.optional().openapi({
+                description:
+                  "How to authenticate. Omit it to detect: a server that accepts an unauthenticated session is none, and one that answers 401 is oauth.",
+              }),
+              headers: z
+                .array(
+                  z.object({
+                    name: z
+                      .string()
+                      .regex(HEADER_NAME, "header names must be HTTP tokens")
+                      .refine(
+                        (name) => !RESERVED_HEADERS.has(name.toLowerCase()),
+                        "Preprocess sets this header itself",
+                      ),
+                    value: z
+                      .string()
+                      .min(1)
+                      .max(8192)
+                      .regex(HEADER_VALUE, "header values must be one line")
+                      .optional()
+                      .openapi({
+                        description:
+                          "Write-only. Omit it to keep the value already saved under this name.",
+                      }),
+                  }),
+                )
+                .min(1)
+                .max(20)
+                .optional()
+                .openapi({
+                  description:
+                    "With auth headers: every header to send on each request, such as Authorization: Bearer <token> or X-API-Key. Headers not listed are removed.",
+                }),
             }),
           },
         },
@@ -185,7 +249,7 @@ mcpRoutes.openapi(
           "application/json": {
             schema: z.object({
               slug: z.string(),
-              auth: z.enum(["none", "oauth"]),
+              auth: Auth,
               transport: Transport,
             }),
           },
@@ -196,33 +260,71 @@ mcpRoutes.openapi(
   async (c) => {
     requireAdmin(c.var.caller);
     const { server: slug } = c.req.valid("param");
-    const { url } = c.req.valid("json");
+    const { url, auth: chosen, headers: entries } = c.req.valid("json");
     if (!AGENT_SLUG.test(slug))
       throw new HTTPException(400, {
         message: `MCP server names must match ${AGENT_SLUG}`,
       });
-    // A server that refuses an unauthenticated session wants an OAuth
-    // sign-in; one that accepts it needs no connection.
-    const { auth, transport } = await detectServer(url).catch(mcpFailure);
+    if ((chosen === "headers") !== (entries !== undefined))
+      throw new HTTPException(400, {
+        message: "headers go with auth headers, and auth headers needs them",
+      });
+    const names = (entries ?? []).map((h) => h.name.toLowerCase());
+    if (new Set(names).size !== names.length)
+      throw new HTTPException(400, { message: "each header is named once" });
+    const [current] = await withOrg(c.env, c.var.org, (tx) =>
+      tx.select().from(mcpServers).where(eq(mcpServers.slug, slug)),
+    );
+    // A value left out keeps the one saved under that name, as long as the
+    // URL stays the same: saved headers never go to another server.
+    const kept =
+      entries && current?.url === url && current.auth === "headers"
+        ? await withOrg(c.env, c.var.org, (tx) =>
+            savedHeaders(c.env, tx, c.var.org, current.id),
+          )
+        : {};
+    const headers: Record<string, string> = {};
+    for (const entry of entries ?? []) {
+      const value = entry.value ?? kept[entry.name];
+      if (value === undefined)
+        throw new HTTPException(400, {
+          message: `enter a value for the ${entry.name} header`,
+        });
+      headers[entry.name] = value;
+    }
+    // Without a choice, a server that refuses an unauthenticated session
+    // wants an OAuth sign-in and one that accepts it needs nothing. Saved
+    // headers are probed with, and a server that still refuses them is
+    // refused here, before anything is stored.
+    const detected = await detectServer(url, headers).catch(mcpFailure);
+    if (chosen === "headers" && detected.auth === "oauth")
+      throw new HTTPException(422, {
+        message: "the MCP server refused these headers",
+      });
+    if (chosen === "none" && detected.auth === "oauth")
+      throw new HTTPException(422, {
+        message: "the MCP server asks for credentials",
+      });
+    const auth = chosen ?? detected.auth;
+    const { transport } = detected;
     const saved = await withOrg(c.env, c.var.org, async (tx) => {
       const [existing] = await tx
         .select()
         .from(mcpServers)
         .where(eq(mcpServers.slug, slug));
-      if (
+      const unchanged =
         existing?.url === url &&
         existing.auth === auth &&
-        existing.transport === transport
-      )
-        return null;
+        existing.transport === transport;
+      if (unchanged && auth !== "headers") return null;
       const id = existing?.id ?? newId("mcpServer");
-      if (existing) {
+      if (existing && !unchanged) {
         await tx
           .update(mcpServers)
           .set({ url, auth, transport, oauthClient: null })
           .where(eq(mcpServers.id, id));
         await tx.delete(mcpConnections).where(eq(mcpConnections.serverId, id));
-      } else
+      } else if (!existing)
         await tx.insert(mcpServers).values({
           id,
           organizationId: c.var.org,
@@ -232,17 +334,32 @@ mcpRoutes.openapi(
           transport,
           createdBy: actor(c.var.caller).actorId,
         });
+      if (auth === "headers")
+        await saveConnection(
+          c.env,
+          tx,
+          c.var.org,
+          id,
+          { headers },
+          actor(c.var.caller).actorId,
+        );
       await audit(tx, {
         ...eventBase(c.var),
         action: existing ? "mcp_server.updated" : "mcp_server.created",
         targetType: "mcp_server",
         targetId: id,
-        data: { server: slug, url, auth, transport },
+        data: {
+          server: slug,
+          url,
+          auth,
+          transport,
+          ...(auth === "headers" && { headers: Object.keys(headers) }),
+        },
       });
       return id;
     });
     // A server that takes no sign-in is connected once it is saved.
-    if (saved && auth === "none")
+    if (saved && auth !== "oauth")
       await trackEvent(
         c.env,
         "mcp_connected",
@@ -399,7 +516,10 @@ mcpRoutes.openapi(
     );
     if (server.auth !== "oauth")
       throw new HTTPException(409, {
-        message: "this MCP server needs no sign-in",
+        message:
+          server.auth === "headers"
+            ? "this MCP server uses saved headers, not a sign-in"
+            : "this MCP server needs no sign-in",
       });
     const redirectUri = callbackUrl(c.env);
     let client = server.oauthClient;
@@ -407,7 +527,7 @@ mcpRoutes.openapi(
       const resourceMetadata = await mcpSession(
         server.url,
         server.transport,
-        undefined,
+        {},
         () => Promise.resolve(undefined),
       ).catch((error: unknown) =>
         error instanceof Unauthorized
@@ -509,6 +629,10 @@ mcpRoutes.openapi(
       c.var.org,
       c.req.valid("param").server,
     );
+    if (server.auth !== "oauth")
+      throw new HTTPException(409, {
+        message: "only OAuth sign-ins refresh",
+      });
     await refreshConnection(c.env, c.var.org, server).catch(mcpFailure);
     return c.body(null, 204);
   },

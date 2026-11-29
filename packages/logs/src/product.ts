@@ -234,7 +234,7 @@ export const PRODUCT_EVENTS = {
     wait_bucket: DURATION_BUCKETS,
     test: FLAG,
   },
-  mcp_connected: { mcp_server_id: ID, auth: ["oauth", "none"] },
+  mcp_connected: { mcp_server_id: ID, auth: ["oauth", "none", "headers"] },
   // A case's sandbox starting for the first time.
   sandbox_used: {
     case_id: OPTIONAL_ID,

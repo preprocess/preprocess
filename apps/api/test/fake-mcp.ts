@@ -38,6 +38,8 @@ const openStream = (endpoint: (session: string) => string) => {
 };
 
 const sseMessage = async (request: Request, url: URL) => {
+  if (url.searchParams.has("keyed") && !keyed(request))
+    return unauthorized(OAUTH_CHALLENGE);
   const writer = streams.get(url.searchParams.get("session") ?? "");
   if (!writer) return new Response("no such session", { status: 404 });
   const body = await request.json<{ id?: number; method: string }>();
@@ -87,17 +89,32 @@ const issue = () => {
   });
 };
 
+// A server that takes a static key (PRE-170): a personal access token and a
+// tenant header, as `/keyed` (streamable HTTP) and `/sse-keyed` (legacy
+// SSE, on the stream and on every message). Like GitHub, its 401 still
+// points at OAuth metadata, so only the admin's choice makes it static.
+export const STATIC_KEY = "pat-static-7Qm2Xc9Lr4";
+const keyed = (request: Request) =>
+  request.headers.get("authorization") === `Bearer ${STATIC_KEY}` &&
+  request.headers.get("x-tenant") === "acme";
+
+const unauthorized = (challenge: string) =>
+  new Response("unauthorized", {
+    status: 401,
+    headers: { "www-authenticate": challenge },
+  });
+
+const OAUTH_CHALLENGE = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource"`;
+
 const rpc = async (
   request: Request,
-  challenge = `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource"`,
+  challenge = OAUTH_CHALLENGE,
+  allowed?: (request: Request) => boolean,
 ) => {
   const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
-  if (!token || !access.has(token))
-    return new Response("unauthorized", {
-      status: 401,
-      headers: { "www-authenticate": challenge },
-    });
-  seen.authorization.push(token);
+  if (allowed ? !allowed(request) : !token || !access.has(token))
+    return unauthorized(challenge);
+  if (token) seen.authorization.push(token);
   const body = await request.json<{
     id?: number;
     method: string;
@@ -289,6 +306,11 @@ export const fakeMcp = async (request: Request): Promise<Response> => {
       return new Response(null, { status: 204 });
     case "/mcp":
       return rpc(request);
+    case "/keyed":
+      return rpc(request, OAUTH_CHALLENGE, keyed);
+    case "/sse-keyed":
+      if (!keyed(request)) return unauthorized(OAUTH_CHALLENGE);
+      return openStream((session) => `/messages?session=${session}&keyed`);
     // Test hook: what the legacy endpoints saw, read from the Worker.
     case "/test/seen":
       return json({ foreign: seen.foreign });

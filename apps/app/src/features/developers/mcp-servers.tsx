@@ -1,4 +1,5 @@
 import { Badge } from "@preprocess/ui/components/badge";
+import { RadioGroup, RadioItem } from "@preprocess/ui/components/radio-group";
 import { Button } from "@preprocess/ui/components/button";
 import {
   CheckboxGroup,
@@ -60,13 +61,15 @@ import { useAdministers } from "../settings/use-role";
 type McpServer = {
   slug: string;
   url: string;
-  auth: "none" | "oauth";
+  auth: "none" | "oauth" | "headers";
   transport: "streamable_http" | "sse";
   agents: string[];
   connection: {
     status: "active" | "needs_reauth" | "revoked";
     connectedBy: string;
     updatedAt: string;
+    /** For saved headers, their names; values never leave the API. */
+    headers?: string[];
   } | null;
 };
 
@@ -163,6 +166,8 @@ function serverDescription(
   const { connection } = server;
   if (server.auth === "none") return `${server.url} · No sign-in needed`;
   if (!connection) return server.url;
+  if (server.auth === "headers")
+    return `${server.url} · Headers saved by ${people.get(connection.connectedBy) ?? connection.connectedBy} ${formatRelative(connection.updatedAt)}`;
   return `${server.url} · ${connection.status === "active" ? "Connected" : "Signed in"} by ${people.get(connection.connectedBy) ?? connection.connectedBy} ${formatRelative(connection.updatedAt)}`;
 }
 
@@ -279,12 +284,16 @@ function McpServersSection({
       : []),
     ...(server.connection
       ? [
-          {
-            label: "Refresh sign-in",
-            icon: RotateCcw,
-            disabled: server.connection.status !== "active",
-            onSelect: () => void refreshToken(server),
-          },
+          ...(server.auth === "oauth"
+            ? [
+                {
+                  label: "Refresh sign-in",
+                  icon: RotateCcw,
+                  disabled: server.connection.status !== "active",
+                  onSelect: () => void refreshToken(server),
+                },
+              ]
+            : []),
           {
             label: "Disconnect",
             icon: X,
@@ -299,7 +308,7 @@ function McpServersSection({
     },
     { label: "Agents…", icon: Users, onSelect: () => setGranting(server) },
     {
-      label: "Change URL…",
+      label: "Edit…",
       icon: Pencil,
       onSelect: () => setEditing({ mode: "edit", server }),
     },
@@ -351,6 +360,8 @@ function McpServersSection({
             const status = connectionStatus(server);
             const needsSignIn =
               server.auth === "oauth" && server.connection?.status !== "active";
+            const needsHeaders =
+              server.auth === "headers" && server.connection === null;
             return (
               <SettingsRow
                 description={serverDescription(
@@ -384,6 +395,17 @@ function McpServersSection({
                     {server.connection ? "Reconnect" : "Connect"}
                   </LoadingButton>
                 ) : null}
+                {needsHeaders ? (
+                  <Button
+                    className="shrink-0"
+                    onClick={() => setEditing({ mode: "edit", server })}
+                    size="compact"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Add headers
+                  </Button>
+                ) : null}
                 <SettingsRowMenu
                   actions={actions(server)}
                   label={`Actions for ${server.slug}`}
@@ -404,6 +426,11 @@ function McpServersSection({
               setNotice({
                 tone: "muted",
                 text: `${saved.slug} asks for a sign-in. Connect it once for the organization.`,
+              });
+            if (saved.auth === "headers")
+              setNotice({
+                tone: "muted",
+                text: `Saved. ${saved.slug} accepted the headers, and agents granted it send them on every request.`,
               });
           }}
           open
@@ -489,7 +516,69 @@ function McpServersSection({
   );
 }
 
-/** Registers a server, or points an existing one at a new URL. */
+/** How the dialog authenticates: detect it, a bearer token, or headers. */
+type Method = "detect" | "bearer" | "headers";
+
+const METHODS: readonly { value: Method; label: string }[] = [
+  {
+    value: "detect",
+    label: "Detect automatically · No sign-in, or an OAuth sign-in",
+  },
+  { value: "bearer", label: "Bearer token · Sent as Authorization: Bearer" },
+  { value: "headers", label: "Custom headers · Such as X-API-Key" },
+];
+
+/**
+ * A header in the dialog. `saved` headers show as Set until the admin
+ * replaces them; a value left empty keeps the saved one.
+ */
+type HeaderRow = {
+  key: string;
+  name: string;
+  value: string;
+  saved: boolean;
+  replacing: boolean;
+};
+
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const RESERVED_HEADERS = new Set([
+  "accept",
+  "connection",
+  "content-length",
+  "content-type",
+  "host",
+  "mcp-protocol-version",
+  "mcp-session-id",
+  "transfer-encoding",
+]);
+
+function validateHeaderName(value: string, others: readonly string[]) {
+  const trimmed = value.trim();
+  if (!trimmed) return "Enter the header's name, like X-API-Key.";
+  if (!HEADER_NAME.test(trimmed))
+    return "Use letters, numbers and dashes, with no spaces.";
+  if (RESERVED_HEADERS.has(trimmed.toLowerCase()))
+    return "Preprocess sets this header itself.";
+  return others.some((other) => other.toLowerCase() === trimmed.toLowerCase())
+    ? "Another header already has this name."
+    : null;
+}
+
+function validateHeaderValue(value: string) {
+  if (!value) return "Enter the value.";
+  return /[\r\n]/.test(value) ? "Keep the value on one line." : null;
+}
+
+let rowKey = 0;
+const newRow = (name = "", saved = false): HeaderRow => ({
+  key: `header-${++rowKey}`,
+  name,
+  value: "",
+  saved,
+  replacing: false,
+});
+
+/** Registers a server, or changes an existing one's URL or credentials. */
 function ServerDialog({
   open,
   onOpenChange,
@@ -501,31 +590,93 @@ function ServerDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizationId: string;
-  /** The server whose URL is changing, or null to add one. */
+  /** The server being edited, or null to add one. */
   server: McpServer | null;
   /** Names already taken. */
   names: readonly string[];
   onSaved: (saved: { slug: string; auth: McpServer["auth"] }) => void;
 }>) {
+  const saved =
+    server?.auth === "headers" ? (server.connection?.headers ?? []) : [];
+  const savedBearer = saved.length === 1 && saved[0] === "Authorization";
   const nameRef = useRef<ValidatedFieldHandle>(null);
   const urlRef = useRef<ValidatedFieldHandle>(null);
+  const tokenRef = useRef<ValidatedFieldHandle>(null);
+  const fieldRefs = useRef(new Map<string, ValidatedFieldHandle>());
   const saveRef = useRef<LoadingButtonHandle>(null);
   const [name, setName] = useState(server?.slug ?? "");
   const [url, setUrl] = useState(server?.url ?? "");
+  const [method, setMethod] = useState<Method>(
+    server?.auth === "headers"
+      ? savedBearer
+        ? "bearer"
+        : "headers"
+      : "detect",
+  );
+  const [token, setToken] = useState("");
+  const [replacingToken, setReplacingToken] = useState(false);
+  const [rows, setRows] = useState<HeaderRow[]>(() =>
+    saved.length && !savedBearer
+      ? saved.map((header) => newRow(header, true))
+      : [newRow()],
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Saved values never go to another URL, so a new one needs them again.
+  const urlChanged = server !== null && url.trim() !== server.url;
+  const tokenSet = savedBearer && !replacingToken && !urlChanged;
+  const isSet = (row: HeaderRow) => row.saved && !row.replacing && !urlChanged;
+  const fieldRef = (key: string) => (handle: ValidatedFieldHandle | null) => {
+    if (handle) fieldRefs.current.set(key, handle);
+    else fieldRefs.current.delete(key);
+  };
+  const updateRow = (key: string, change: Partial<HeaderRow>) =>
+    setRows((current) =>
+      current.map((row) => (row.key === key ? { ...row, ...change } : row)),
+    );
+
+  function body() {
+    if (method === "bearer")
+      return {
+        url: url.trim(),
+        auth: "headers",
+        headers: [
+          {
+            name: "Authorization",
+            ...(tokenSet ? {} : { value: `Bearer ${token.trim()}` }),
+          },
+        ],
+      };
+    if (method === "headers")
+      return {
+        url: url.trim(),
+        auth: "headers",
+        headers: rows.map((row) => ({
+          name: row.name.trim(),
+          ...(isSet(row) ? {} : { value: row.value }),
+        })),
+      };
+    return { url: url.trim() };
+  }
 
   async function save() {
     setError(null);
-    const ok = [nameRef.current?.commit(), urlRef.current?.commit()];
+    const ok = [
+      nameRef.current?.commit() ?? true,
+      urlRef.current?.commit() ?? true,
+      method === "bearer" ? (tokenRef.current?.commit() ?? true) : true,
+      ...(method === "headers"
+        ? [...fieldRefs.current.values()].map((field) => field.commit())
+        : []),
+    ];
     if (!ok.every(Boolean)) throw new AsyncActionAbortError();
     try {
-      const saved = await orgApi<{ slug: string; auth: McpServer["auth"] }>(
+      const result = await orgApi<{ slug: string; auth: McpServer["auth"] }>(
         organizationId,
         `/mcp-servers/${encodeURIComponent(name.trim())}`,
-        { method: "PUT", body: JSON.stringify({ url: url.trim() }) },
+        { method: "PUT", body: JSON.stringify(body()) },
       );
-      onSaved(saved);
+      onSaved(result);
       window.setTimeout(() => onOpenChange(false), 400);
     } catch (cause) {
       setError(actionErrorMessage(cause, "Could not save the server."));
@@ -537,12 +688,12 @@ function ServerDialog({
     <SettingsDialogShell
       description={
         server
-          ? "A new URL drops the organization's sign-in, so the server needs connecting again."
+          ? "A new URL drops the organization's sign-in and saved headers, so the server needs connecting again."
           : "Preprocess checks the server when you save: whether it asks for a sign-in, and which transport it speaks."
       }
       onOpenChange={onOpenChange}
       open={open}
-      title={server ? `Change ${server.slug} URL` : "Add MCP server"}
+      title={server ? `Edit ${server.slug}` : "Add MCP server"}
     >
       <form
         className="flex flex-col gap-4"
@@ -581,6 +732,122 @@ function ServerDialog({
           validate={validateUrl}
           value={url}
         />
+        <div className="flex flex-col gap-2">
+          <span className="text-caption text-muted-foreground">
+            Authentication
+          </span>
+          <RadioGroup
+            className="w-full"
+            onValueChange={(value) => setMethod(value as Method)}
+            value={method}
+          >
+            {METHODS.map((option, index) => (
+              <RadioItem
+                index={index}
+                key={option.value}
+                label={option.label}
+                value={option.value}
+              />
+            ))}
+          </RadioGroup>
+        </div>
+        {method === "bearer" ? (
+          tokenSet ? (
+            <SavedValue
+              label="Token"
+              onReplace={() => setReplacingToken(true)}
+            />
+          ) : (
+            <ValidatedField
+              autoComplete="off"
+              hint="Preprocess sends it on every request. You can't view it again after you save."
+              id="mcp-token"
+              label="Token"
+              onChange={setToken}
+              ref={tokenRef}
+              type="password"
+              validate={(value) => validateHeaderValue(value.trim())}
+              value={token}
+            />
+          )
+        ) : null}
+        {method === "headers" ? (
+          <div className="flex flex-col gap-3">
+            {rows.map((row) => (
+              <div className="flex items-start gap-2" key={row.key}>
+                {row.saved ? (
+                  <span className="flex h-9 min-w-0 flex-1 items-center truncate text-body text-foreground">
+                    {row.name}
+                  </span>
+                ) : (
+                  <ValidatedField
+                    autoComplete="off"
+                    className="min-w-0 flex-1"
+                    label="Header"
+                    onChange={(value) => updateRow(row.key, { name: value })}
+                    placeholder="X-API-Key"
+                    ref={fieldRef(`${row.key}-name`)}
+                    validate={(value) =>
+                      validateHeaderName(
+                        value,
+                        rows
+                          .filter((other) => other.key !== row.key)
+                          .map((other) => other.name.trim()),
+                      )
+                    }
+                    value={row.name}
+                  />
+                )}
+                {isSet(row) ? (
+                  <SavedValue
+                    className="min-w-0 flex-1"
+                    onReplace={() => updateRow(row.key, { replacing: true })}
+                  />
+                ) : (
+                  <ValidatedField
+                    autoComplete="off"
+                    className="min-w-0 flex-1"
+                    label="Value"
+                    onChange={(value) => updateRow(row.key, { value })}
+                    ref={fieldRef(`${row.key}-value`)}
+                    type="password"
+                    validate={validateHeaderValue}
+                    value={row.value}
+                  />
+                )}
+                <Button
+                  aria-label={`Remove ${row.name.trim() || "header"}`}
+                  disabled={rows.length === 1}
+                  leadingIcon={X}
+                  onClick={() =>
+                    setRows((current) =>
+                      current.filter((other) => other.key !== row.key),
+                    )
+                  }
+                  size="compact"
+                  type="button"
+                  variant="ghost"
+                />
+              </div>
+            ))}
+            <div>
+              <Button
+                disabled={rows.length >= 20}
+                leadingIcon={Plus}
+                onClick={() => setRows((current) => [...current, newRow()])}
+                size="compact"
+                type="button"
+                variant="secondary"
+              >
+                Add header
+              </Button>
+            </div>
+            <span className="text-caption text-muted-foreground">
+              Preprocess sends these on every request. You can't view the values
+              again after you save.
+            </span>
+          </div>
+        ) : null}
         {error ? (
           <SettingsPanelMessage tone="danger">{error}</SettingsPanelMessage>
         ) : null}
@@ -601,6 +868,32 @@ function ServerDialog({
         </SettingsDialogActions>
       </form>
     </SettingsDialogShell>
+  );
+}
+
+/** A saved credential: shown as Set, never its value, with Replace. */
+function SavedValue({
+  label,
+  onReplace,
+  className,
+}: Readonly<{ label?: string; onReplace: () => void; className?: string }>) {
+  return (
+    <div className={`flex flex-col gap-2 ${className ?? ""}`}>
+      {label ? (
+        <span className="text-caption text-muted-foreground">{label}</span>
+      ) : null}
+      <div className="flex h-9 items-center gap-2">
+        <Badge size="sm">Set</Badge>
+        <Button
+          onClick={onReplace}
+          size="compact"
+          type="button"
+          variant="ghost"
+        >
+          Replace
+        </Button>
+      </div>
+    </div>
   );
 }
 

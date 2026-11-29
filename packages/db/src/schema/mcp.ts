@@ -21,7 +21,9 @@ import { agents } from "./access.ts";
 import { organization } from "./auth.ts";
 import { bytea } from "./columns.ts";
 
-export const mcpAuth = pgEnum("mcp_auth", ["none", "oauth"]);
+// How the organization authenticates to the server: not at all, an OAuth
+// sign-in, or static headers an admin saved (an API key or bearer token).
+export const mcpAuth = pgEnum("mcp_auth", ["none", "oauth", "headers"]);
 
 // How the API talks to the server. Registration detects it; `sse` is the
 // deprecated HTTP+SSE transport, used only when streamable HTTP is refused.
@@ -90,8 +92,10 @@ export const mcpConnectionStatus = pgEnum("mcp_connection_status", [
   "revoked",
 ]);
 
-// One per server: { accessToken, refreshToken, expiresAt } encrypted with
+// One per server: { accessToken, refreshToken, expiresAt } for an OAuth
+// server, or { headers } for a server with static headers, encrypted with
 // the organization's key, additional data `organization|connection|version`.
+// `headerNames` lists those headers' names, never their values.
 export const mcpConnections = pgTable(
   "mcp_connections",
   {
@@ -102,6 +106,7 @@ export const mcpConnections = pgTable(
     keyVersion: integer().notNull(),
     ciphertext: bytea().notNull(),
     status: mcpConnectionStatus().notNull(),
+    headerNames: text().array(),
     connectedBy: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
