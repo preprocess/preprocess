@@ -8,6 +8,7 @@ type DocsPage = Extract<
 const markdownHeaders = {
   "Content-Type": "text/markdown; charset=utf-8",
   "Cache-Control": "public, max-age=300",
+  "X-Robots-Tag": "noindex",
 };
 
 const plainHeaders = {
@@ -96,7 +97,11 @@ export async function handleLlmsRequest(
   }
 
   if (pathname === "/llms-full.txt") {
-    const body = await (cachedFull ??= buildFull());
+    cachedFull ??= buildFull().catch((error: unknown) => {
+      cachedFull = undefined;
+      throw error;
+    });
+    const body = await cachedFull;
     return new Response(body, { headers: plainHeaders });
   }
 
@@ -108,7 +113,8 @@ export async function handleLlmsRequest(
       ? []
       : withoutExt.split("/").filter(Boolean);
   const page = source.getPage(slugs);
-  if (!page || page.type !== "docs") return null;
+  if (!page || page.type !== "docs")
+    return new Response("Not found\n", { status: 404, headers: plainHeaders });
 
   const body = (await page.data.getText("processed")).trim();
   const header = page.data.description
