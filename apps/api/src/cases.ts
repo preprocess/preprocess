@@ -368,25 +368,25 @@ export const createCase = async (
   });
   lap("commit");
   if (!created.replayed) {
-    await drainOutbox(env, org, [{ id: created.outboxId, kind: "case.start" }]);
-    lap("queue");
-    await pokeSync(env, org);
-    lap("sync");
-    await trackEvent(
-      env,
-      "case_started",
-      org,
-      by.actorType === "person" ? by.createdBy : null,
-      {
-        case_id: created.body.id,
-        agent_id: created.agentId,
-        deployment_id: created.deploymentId,
-        source: by.source,
-        files: input.files.length,
-        test: created.test,
-      },
-    );
-    lap("analytics");
+    await Promise.all([
+      drainOutbox(env, org, [{ id: created.outboxId, kind: "case.start" }]),
+      pokeSync(env, org),
+      trackEvent(
+        env,
+        "case_started",
+        org,
+        by.actorType === "person" ? by.createdBy : null,
+        {
+          case_id: created.body.id,
+          agent_id: created.agentId,
+          deployment_id: created.deploymentId,
+          source: by.source,
+          files: input.files.length,
+          test: created.test,
+        },
+      ),
+    ]);
+    lap("after");
   }
   console.log(
     JSON.stringify({
