@@ -212,6 +212,12 @@ export type ClientMessage =
      * before agents and the inbox were synced.
      */
     readonly entities?: readonly SyncEntity[];
+    /**
+     * Of `entities`, those the client holds none of: its page's seed carried
+     * only what the page showed. The server continues the others from the
+     * cursor and sends these whole. Omitted: none.
+     */
+    readonly missing?: readonly SyncEntity[];
   };
 
 export type ServerMessage =
@@ -232,6 +238,11 @@ export type ServerMessage =
       readonly epoch: string;
       readonly cursor: number;
       readonly access: string;
+      /**
+       * The entities the frames before carried, when a page's seed carried
+       * only some of what the tab keeps. Omitted: every one the hello named.
+       */
+      readonly entities?: readonly SyncEntity[];
     }
   /**
    * Rows that changed in (from, to], and rows the connection may no longer

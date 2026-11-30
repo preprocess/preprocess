@@ -222,6 +222,10 @@ export class Tab {
   /** Change notices heard, in order. */
   notices: ChangeKind[] = [];
   drop: (message: ServerMessage) => boolean = () => false;
+  /** Hellos sent, as the client wrote them. */
+  sent: ClientMessage[] = [];
+  /** What goes on the wire instead: a client of an older protocol. */
+  outgoing: (message: ClientMessage) => ClientMessage = (message) => message;
   sync: SyncClient;
   ws: WebSocket | null = null;
 
@@ -254,7 +258,10 @@ export class Tab {
           this.notices.push(...kinds);
         },
       },
-      (message: ClientMessage) => this.ws?.send(JSON.stringify(message)),
+      (message: ClientMessage) => {
+        this.sent.push(message);
+        this.ws?.send(JSON.stringify(this.outgoing(message)));
+      },
       entities,
     );
   }

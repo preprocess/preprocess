@@ -38,6 +38,7 @@ export class SyncConnection {
   readonly inbox: SyncedCollection<SyncInboxItem>;
   #status: SyncStatus = "connecting";
   #ready = false;
+  #held = new Set<SyncEntity>();
   #listeners = new Set<() => void>();
   #notices = new Set<(kinds: readonly ChangeKind[] | null) => void>();
   #ws: WebSocket | null = null;
@@ -75,15 +76,19 @@ export class SyncConnection {
             reset,
           );
         },
-        ready: () => {
+        ready: (entities) => {
           this.#attempt = 0;
           // Notices sent while the tab was away are lost: after a reconnect,
           // everything listening refreshes once.
           if (this.#status === "reconnecting") this.#notify(null);
           this.#ready = true;
-          this.cases.markReady();
-          this.agents.markReady();
-          this.inbox.markReady();
+          // A page's seed carries only what it shows; the socket sends the
+          // rest after paint.
+          for (const entity of entities) {
+            this.#held.add(entity);
+            this.#collection(entity).markReady();
+          }
+          for (const listener of this.#listeners) listener();
           // Seeded rows are current, but the pipe isn't open yet.
           if (!this.#seeding) this.#set("live");
         },
@@ -103,6 +108,19 @@ export class SyncConnection {
   /** The first snapshot arrived; rows are there even while reconnecting. */
   get ready() {
     return this.#ready;
+  }
+
+  /** Rows of `entity` arrived, by a seed or the socket. */
+  holds(entity: SyncEntity) {
+    return this.#held.has(entity);
+  }
+
+  #collection(entity: SyncEntity) {
+    return entity === "case"
+      ? this.cases
+      : entity === "agent"
+        ? this.agents
+        : this.inbox;
   }
 
   subscribe = (listener: () => void) => {
@@ -189,6 +207,16 @@ const rowsOf = <E extends SyncEntity>(rows: readonly SyncRow[], entity: E) =>
 const idsOf = (deletes: readonly SyncDelete[], entity: SyncEntity) =>
   deletes.flatMap((row) => (row.entity === entity ? [row.id] : []));
 
+/** Whether a seed carried rows of `entity` (it may carry only some). */
+export const seedHolds = (
+  seed: readonly ServerMessage[] | null,
+  entity: SyncEntity,
+) =>
+  seed?.some(
+    (frame) =>
+      frame.t === "ready" && (frame.entities?.includes(entity) ?? true),
+  ) ?? false;
+
 /** A seed's rows of one entity, which the server renders and hydration reads. */
 export function seedRows<E extends SyncEntity>(
   seed: readonly ServerMessage[] | null,
@@ -229,8 +257,14 @@ export const openSyncConnection = (
 /** Whether this tab already holds current rows, so a page needs no seed. */
 export const syncReady = () => current?.ready === true;
 
-/** The connection's status, re-rendering when it changes. */
-export function useSyncStatus(connection: SyncConnection | null): {
+/**
+ * The connection's status, and whether it holds rows of `entity`,
+ * re-rendering when either changes.
+ */
+export function useSyncStatus(
+  connection: SyncConnection | null,
+  entity: SyncEntity,
+): {
   status: SyncStatus;
   ready: boolean;
 } {
@@ -239,7 +273,12 @@ export function useSyncStatus(connection: SyncConnection | null): {
     () => connection?.status ?? "connecting",
     () => "connecting" as const,
   );
-  return { status, ready: connection?.ready ?? false };
+  const ready = useSyncExternalStore(
+    connection?.subscribe ?? noop,
+    () => connection?.holds(entity) ?? false,
+    () => false,
+  );
+  return { status, ready };
 }
 
 const noop = () => () => {};

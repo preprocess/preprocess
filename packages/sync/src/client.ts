@@ -20,8 +20,8 @@ export type SyncStore = {
     deletes: readonly SyncDelete[],
     reset: boolean,
   ): void;
-  /** The snapshot or catch-up finished; rows are now current. */
-  ready(): void;
+  /** The snapshot or catch-up finished; rows of `entities` are now current. */
+  ready(entities: readonly SyncEntity[]): void;
   /** Data that isn't synced row by row changed (protocol `changed`). */
   changed(kinds: readonly ChangeKind[]): void;
 };
@@ -39,6 +39,8 @@ export class SyncClient {
   #epoch: string | null = null;
   #cursor = 0;
   #access: string | null = null;
+  // The entities whose rows are current: what a seed carried, else all.
+  #held: readonly SyncEntity[] = [];
   #syncing = false;
   #gaps = 0;
   // Snapshot rows buffered until `ready`, so a reset never shows an empty
@@ -51,6 +53,10 @@ export class SyncClient {
     /** The entities to keep; omitted: cases only. */
     private readonly entities?: readonly SyncEntity[],
   ) {}
+
+  get #kept(): readonly SyncEntity[] {
+    return this.entities ?? ["case"];
+  }
 
   get state(): SyncClientState {
     return {
@@ -79,12 +85,17 @@ export class SyncClient {
   #hello() {
     this.#syncing = true;
     this.#pending = null;
+    const missing =
+      this.#epoch === null
+        ? []
+        : this.#kept.filter((e) => !this.#held.includes(e));
     this.send({
       t: "hello",
       epoch: this.#epoch,
       cursor: this.#cursor,
       access: this.#access,
       ...(this.entities && { entities: this.entities }),
+      ...(missing.length > 0 && { missing }),
     });
   }
 
@@ -107,8 +118,9 @@ export class SyncClient {
         this.#epoch = message.epoch;
         this.#cursor = message.cursor;
         this.#access = message.access;
+        this.#held = message.entities ?? this.#kept;
         this.#syncing = false;
-        this.store.ready();
+        this.store.ready(this.#held);
         return;
       }
       case "changes":

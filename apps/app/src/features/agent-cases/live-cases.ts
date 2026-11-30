@@ -81,7 +81,7 @@ export function useOrgCases(
   // The seed's rows, which the server renders and hydration reads.
   const caseSeed = useMemo(() => seedRows(seed, "case"), [seed]);
   const rows = useSyncedRows(connection?.cases ?? null, caseSeed);
-  const { status, ready } = useSyncStatus(connection);
+  const { status, ready } = useSyncStatus(connection, "case");
   const key = ["case-directory", organizationId];
   const people = useQuery({
     queryKey: key,

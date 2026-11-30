@@ -16,6 +16,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Env } from "../src/env.ts";
 import { Platform } from "../src/platform.ts";
+import { orgSync } from "../src/sync/org-sync.ts";
 import type { Client } from "./helpers.ts";
 import { testEnv } from "./helpers.ts";
 import {
@@ -342,5 +343,110 @@ describe("live sync of the inbox", () => {
     await again.connect();
     expect(again.inbox.size).toBe(0);
     again.disconnect();
+  });
+});
+
+describe("seeds scoped to the page", () => {
+  let fx: Fixture;
+  let first: Awaited<ReturnType<typeof newCase>>;
+
+  beforeAll(async () => {
+    fx = await createFixture("Scopeco");
+    first = await newCase(fx, "alpha", "Before the seed");
+    await mention(first, "@ops before the seed");
+  });
+
+  const entitiesOf = (frames: readonly ServerMessage[]) =>
+    new Set(
+      frames.flatMap((m) =>
+        m.t === "rows" ? m.rows.map((r) => r.entity) : [],
+      ),
+    );
+
+  it("seeds only what the page shows; the socket sends the rest after it", async () => {
+    const frames = (await seed(fx.member, fx.org, "agent"))!;
+    expect(entitiesOf(frames)).toEqual(new Set(["agent"]));
+    expect(frames.at(-1)).toMatchObject({ t: "ready", entities: ["agent"] });
+    expect(entitiesOf((await seed(fx.member, fx.org, "case"))!)).toEqual(
+      new Set(["case"]),
+    );
+    const tab = new Tab(fx.member, fx.org, ALL);
+    tab.sync.seed(frames);
+    expect(tab.agents.has(fx.agents.alpha)).toBe(true);
+    expect(tab.rows.size + tab.inbox.size).toBe(0);
+    // A change after the seed's cursor: the catch-up carries it.
+    const later = await newCase(fx, "alpha", "After the seed");
+    await mention(later, "@ops after the seed");
+    await tab.connect();
+    expect(tab.sent.at(-1)).toMatchObject({
+      t: "hello",
+      epoch: frames[0]!.t === "reset" ? frames[0]!.epoch : null,
+      missing: ["case", "inbox"],
+    });
+    expect(tab.frames.some((m) => m.t === "reset")).toBe(false);
+    expect(tab.rows.has(first.caseId) && tab.rows.has(later.caseId)).toBe(true);
+    const mentions = [...tab.inbox.values()].filter(
+      (i) => i.kind === "mention",
+    );
+    expect(mentions.map((i) => i.case?.id).sort()).toEqual(
+      [first.caseId, later.caseId].sort(),
+    );
+    expect(tab.agents.has(fx.agents.alpha)).toBe(true);
+    // Resumed: a hello after it holds everything and names nothing missing.
+    tab.disconnect();
+    await tab.connect();
+    expect(tab.sent.at(-1)).not.toHaveProperty("missing");
+    expect(tab.frames.some((m) => m.t === "reset")).toBe(false);
+    tab.disconnect();
+  });
+
+  it("answers a hello without `missing` as before: a full snapshot", async () => {
+    const tab = new Tab(fx.member, fx.org, ALL);
+    tab.outgoing = (message) => {
+      if (message.t !== "hello") return message;
+      const { missing: _, ...older } = message;
+      return older;
+    };
+    tab.sync.seed((await seed(fx.member, fx.org, "agent"))!);
+    await tab.connect();
+    expect(tab.frames.filter((m) => m.t === "reset")).toHaveLength(1);
+    expect(tab.rows.has(first.caseId)).toBe(true);
+    expect(
+      [...tab.inbox.values()].some((i) => i.case?.id === first.caseId),
+    ).toBe(true);
+    tab.disconnect();
+  });
+
+  it("works a current inbox out again only after a stamp", async () => {
+    await mention(await newCase(fx, "alpha", "Quiet"), "@ops one");
+    const derived = async () =>
+      (await orgSync(testEnv(), fx.org).inspect()).inboxDerivations;
+    const items = seededRows(await seed(fx.member, fx.org, "inbox"), "inbox");
+    const unread = items.find((i) => i.entity === "inbox" && !i.data.read);
+    expect(unread).toBeDefined();
+    // Current: neither a seed nor a hello asks Postgres for the inbox.
+    const before = await derived();
+    await seed(fx.member, fx.org, "inbox");
+    const tab = new Tab(fx.member, fx.org, ALL);
+    await tab.connect();
+    tab.disconnect();
+    expect(await derived()).toBe(before);
+    // Another person's read stamp leaves it current.
+    await fx.owner.call(`/v1/orgs/${fx.org}/inbox/read`, {
+      body: { keys: [unread!.id] },
+    });
+    await seed(fx.member, fx.org, "inbox");
+    expect(await derived()).toBe(before);
+    // The person's own read stamp makes it stale: worked out again, once.
+    const response = await fx.member.call(`/v1/orgs/${fx.org}/inbox/read`, {
+      body: { keys: [unread!.id] },
+    });
+    expect(response.status).toBe(204);
+    const after = seededRows(await seed(fx.member, fx.org, "inbox"), "inbox");
+    expect(after.find((i) => i.id === unread!.id)?.data).toMatchObject({
+      read: true,
+    });
+    await seed(fx.member, fx.org, "inbox");
+    expect(await derived()).toBe(before + 1);
   });
 });
