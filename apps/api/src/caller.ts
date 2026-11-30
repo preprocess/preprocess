@@ -29,6 +29,8 @@ export type OrgVariables = {
   request: RequestContext;
   /** The person's session, read once here; null for API keys. */
   session: { id: string; expiresAt: Date } | null;
+  /** Milliseconds this middleware spent on each read, for the wide event. */
+  callerMs: Record<string, number>;
 };
 
 const bearer = (request: Request) => {
@@ -48,6 +50,8 @@ export const orgCaller = createMiddleware<{
 
   let caller: Caller | null = null;
   let personSession: OrgVariables["session"] = null;
+  const callerMs: Record<string, number> = {};
+  let started = Date.now();
   // Organization API keys carry the pp_ prefix; any other bearer token is a
   // session, such as the one `preprocess login` holds, and is read below.
   if (key?.startsWith("pp_")) {
@@ -60,9 +64,12 @@ export const orgCaller = createMiddleware<{
       throw new HTTPException(403, {
         message: "Not a member of this organization.",
       });
+    callerMs.key = Date.now() - started;
     caller = { type: "api_key", keyId: result.key.id, role: "admin" };
   } else {
     const session = await readSession(c.env, c.req.raw);
+    callerMs.session = Date.now() - started;
+    started = Date.now();
     if (!session) throw new HTTPException(401, { message: "Sign in first." });
     // Reading the membership through withOrg on the path's organization can
     // only ever see that organization's rows.
@@ -77,6 +84,7 @@ export const orgCaller = createMiddleware<{
           ),
         ),
     );
+    callerMs.membership = Date.now() - started;
     if (!membership)
       throw new HTTPException(403, {
         message: "Not a member of this organization.",
@@ -96,6 +104,7 @@ export const orgCaller = createMiddleware<{
   c.set("caller", caller);
   c.set("request", request);
   c.set("session", personSession);
+  c.set("callerMs", callerMs);
   await next();
 });
 
