@@ -21,7 +21,11 @@ import type {
   WriteResult,
 } from "./case-room-state";
 import { staleAfterWrite } from "../../lib/data-changed";
-import { orgAgent, type OrgAgentDetail } from "../agents/list-org-agents";
+import {
+  orgAgent,
+  orgAgents,
+  type OrgAgentDetail,
+} from "../agents/list-org-agents";
 
 /**
  * The case list and the case room from /v1, as server functions. The data
@@ -651,6 +655,14 @@ export const liveSearchOptions = createServerFn({ method: "POST" })
       more: page.cursor !== undefined,
     };
   });
+
+/** The organization's agents, with what the person may do to cases. */
+export const liveAgentsPage = createServerFn({ method: "GET" }).handler(
+  async () => {
+    const [agents, access] = await Promise.all([orgAgents(), caseAccess()]);
+    return { agents, access };
+  },
+);
 
 /** Everything the case room loads besides the case, which live sync holds. */
 export type LiveCaseRoomPage = {

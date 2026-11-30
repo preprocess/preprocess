@@ -6,6 +6,7 @@ import {
   type Case,
 } from "./case";
 import {
+  liveAgentsPage,
   liveAssigneeCandidates,
   liveCase,
   liveCaseAccess,
@@ -414,23 +415,14 @@ export async function loadCasesPage(agentSlug: string | null = null) {
   return { agent, access, directory, seed, seeded: seededCaseTable() };
 }
 
-/**
- * The agents list: live, the person's case access and the first sync frames
- * (the agents are synced rows); seeded, the seeded agents.
- */
+/** The organization's agents and the person's case access. */
 export async function loadAgentsPage() {
-  if (live()) {
-    const [access, seed] = await Promise.all([
-      liveCaseAccess(),
-      syncReady() ? null : liveSyncSeed({ data: ["agent"] }),
-    ]);
-    return { access, seed, seeded: null };
-  }
-  const [seeded, access] = await Promise.all([
+  if (live()) return liveAgentsPage();
+  const [agents, access] = await Promise.all([
     listOrgAgents(),
     getCaseAccess(),
   ]);
-  return { access, seed: null, seeded };
+  return { agents, access };
 }
 
 /**
