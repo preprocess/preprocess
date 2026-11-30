@@ -549,6 +549,18 @@ export class OrgSync extends DurableObject<Env> {
     );
   }
 
+  // A person's stored unread items, of agents they may see.
+  #unread(userId: string, agents: string[] | null) {
+    const seen = agents === null ? null : new Set(agents);
+    return this.#sql
+      .exec<{ agent_id: string }>(
+        "SELECT agent_id FROM inbox WHERE user_id = ? AND data IS NOT NULL AND json_extract(data, '$.read') = 0",
+        userId,
+      )
+      .toArray()
+      .filter((row) => sees(seen, row.agent_id)).length;
+  }
+
   // Work these people's inboxes out again from Postgres, with the inbox
   // route's own rules, and store what changed at the current version.
   // Returns each person's changes. Throws when Postgres can't answer.
@@ -897,6 +909,11 @@ export class OrgSync extends DurableObject<Env> {
         if (cases > SEED_MAX_ROWS) return null;
         frames.push({ t: "rows", rows });
       }
+      // The sidebar's unread count, from the stored inbox only while it is
+      // current: working it out would make every page pay for the inbox.
+      const unread = this.#inboxCurrent(userId)
+        ? this.#unread(userId, visible)
+        : undefined;
       return [
         { t: "reset", epoch },
         ...frames,
@@ -906,6 +923,7 @@ export class OrgSync extends DurableObject<Env> {
           cursor: this.#num("cursor"),
           access: await this.#accessToken(visible, entities),
           entities,
+          ...(unread !== undefined && { unread }),
         },
       ];
     });

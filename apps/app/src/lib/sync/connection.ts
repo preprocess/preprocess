@@ -217,6 +217,12 @@ export const seedHolds = (
       frame.t === "ready" && (frame.entities?.includes(entity) ?? true),
   ) ?? false;
 
+/** The person's unread inbox count a seed names; null when it names none. */
+export const seedUnread = (seed: readonly ServerMessage[] | null) => {
+  const ready = seed?.find((frame) => frame.t === "ready");
+  return ready?.t === "ready" ? (ready.unread ?? null) : null;
+};
+
 /** A seed's rows of one entity, which the server renders and hydration reads. */
 export function seedRows<E extends SyncEntity>(
   seed: readonly ServerMessage[] | null,

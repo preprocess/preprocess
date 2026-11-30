@@ -55,7 +55,7 @@ sequenceDiagram
 | `hello {epoch, cursor, access, entities?, missing?}` | client → server | Start or restart after a gap. `entities`: what the client keeps; omitted, `case` only. `missing`: of those, the ones it holds none of because its page's seed carried only some (Seeding); omitted, none. |
 | `reset {epoch}` | server → client | Drop every row; a snapshot follows. |
 | `rows {rows, deletes?}` | server → client | Snapshot or catch-up chunk (500 rows). |
-| `ready {epoch, cursor, access, entities?}` | server → client | Snapshot or catch-up complete. `entities`: on a seed, the entities it carried; omitted, all the hello named. |
+| `ready {epoch, cursor, access, entities?, unread?}` | server → client | Snapshot or catch-up complete. `entities`: on a seed, the entities it carried; omitted, all the hello named. `unread`: on a seed, the person's unread inbox count while their stored inbox is current; omitted otherwise. |
 | `changes {from, to, upserts, deletes, access?}` | server → client | Live changes in (from, to]. |
 | `changed {kinds}` | server → client | Data not synced row by row changed; refetch it (Change notices). |
 | `directory` | server → client | Older servers' `changed {kinds: ["directory"]}`; clients accept it for one release. |
@@ -143,8 +143,13 @@ rows confirm it; a refused write shows them unread again.
 
 **The sidebar's unread count** reads the same rows: the tab's synced inbox once
 it is in, before that the inbox rows of the snapshot the page was rendered with
-when it carried them (only `/inbox`'s does), and otherwise no count. No loader
-reads it.
+when it carried them (only `/inbox`'s does), else the seed's `ready.unread`,
+and otherwise no count. No loader reads it. Every seed names `unread` when the
+person's stored inbox is current: their own unread items, of agents they may
+see, counted in the sync object with no Postgres query. When it is stale the
+seed leaves the count out rather than working the inbox out, so no page pays
+for the inbox; the socket's hello works it out and the badge follows. Clients
+that don't know the field ignore it.
 
 The app Worker passes `/v1/*` and `/api/auth/*` to the API Worker before
 TanStack Start, so the socket upgrade and API calls pay for no router work.
