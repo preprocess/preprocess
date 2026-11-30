@@ -8,6 +8,7 @@ import type { OrgId } from "@preprocess/db/client";
 import type { Tx } from "@preprocess/db/client";
 import { groupMembers, groups } from "@preprocess/db/schema/access";
 import { member } from "@preprocess/db/schema/auth";
+import { getSessionCookie } from "better-auth/cookies";
 import { and, eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
@@ -15,6 +16,11 @@ import { HTTPException } from "hono/http-exception";
 import { readSession, requestContext, withAuth } from "./auth.ts";
 import type { RequestContext } from "./auth.ts";
 import type { Env } from "./env.ts";
+import {
+  countUnauthorized,
+  tooManyRequests,
+  unauthorizedRetryAfter,
+} from "./rate-limit.ts";
 
 export type OrgRole = "owner" | "admin" | "member";
 
@@ -39,12 +45,36 @@ const bearer = (request: Request) => {
   return request.headers.get("x-api-key");
 };
 
+// The membership transaction opens alongside the session read only when the
+// request carries something that can name a person: Better Auth's session
+// cookie or a bearer token. Any other request reads the session first and
+// opens no transaction unless it names someone.
+export const readsInParallel = (request: Request, key: string | null) =>
+  key !== null || getSessionCookie(request) !== null;
+
+const selectRole = (tx: Tx, org: string, userId: string) =>
+  tx
+    .select({ role: member.role })
+    .from(member)
+    .where(and(eq(member.organizationId, org), eq(member.userId, userId)))
+    .then(([row]) => row ?? null);
+
 export const orgCaller = createMiddleware<{
   Bindings: Env;
   Variables: OrgVariables;
 }>(async (c, next) => {
   const pathOrg = c.req.param("org");
   if (!pathOrg) throw new HTTPException(404);
+  // An address whose 401s used up its minute is refused before any
+  // connection opens (rate-limit.ts).
+  const wait = unauthorizedRetryAfter(c.req.raw);
+  if (wait) return tooManyRequests(wait);
+  const unauthorized = async (message: string): Promise<never> => {
+    const retryAfter = await countUnauthorized(c.env, c.req.raw);
+    if (retryAfter)
+      throw new HTTPException(429, { res: tooManyRequests(retryAfter) });
+    throw new HTTPException(401, { message });
+  };
   const request = requestContext(c.req.raw);
   const key = bearer(c.req.raw);
 
@@ -58,8 +88,7 @@ export const orgCaller = createMiddleware<{
     const result = await withAuth(c.env, request, (auth) =>
       auth.api.verifyApiKey({ body: { key } }),
     );
-    if (!result.valid || !result.key)
-      throw new HTTPException(401, { message: "Invalid API key." });
+    if (!result.valid || !result.key) return unauthorized("Invalid API key.");
     if (result.key.referenceId !== pathOrg)
       throw new HTTPException(403, {
         message: "Not a member of this organization.",
@@ -67,8 +96,7 @@ export const orgCaller = createMiddleware<{
     callerMs.key = Date.now() - started;
     caller = { type: "api_key", keyId: result.key.id, role: "admin" };
   } else {
-    if (!key && !c.req.header("cookie"))
-      throw new HTTPException(401, { message: "Sign in first." });
+    if (!key && !c.req.header("cookie")) return unauthorized("Sign in first.");
     let sessionRead = started;
     const reading = readSession(c.env, c.req.raw).then((session) => {
       sessionRead = Date.now();
@@ -76,28 +104,28 @@ export const orgCaller = createMiddleware<{
       return session;
     });
     // Reading the membership through withOrg on the path's organization can
-    // only ever see that organization's rows. Its connection and transaction
-    // open while the session is read, and the select runs once the session
-    // names the user.
-    const [session, membership] = await Promise.all([
-      reading,
-      withOrg(c.env, orgId(pathOrg), async (tx) => {
-        const signedIn = await reading;
-        if (!signedIn) return null;
-        const [row] = await tx
-          .select({ role: member.role })
-          .from(member)
-          .where(
-            and(
-              eq(member.organizationId, pathOrg),
-              eq(member.userId, signedIn.user.id),
-            ),
-          );
-        return row ?? null;
-      }),
-    ]);
+    // only ever see that organization's rows.
+    const [session, membership] = readsInParallel(c.req.raw, key)
+      ? await Promise.all([
+          reading,
+          withOrg(c.env, orgId(pathOrg), async (tx) => {
+            const signedIn = await reading;
+            return signedIn ? selectRole(tx, pathOrg, signedIn.user.id) : null;
+          }),
+        ])
+      : await reading.then(
+          async (signedIn) =>
+            [
+              signedIn,
+              signedIn
+                ? await withOrg(c.env, orgId(pathOrg), (tx) =>
+                    selectRole(tx, pathOrg, signedIn.user.id),
+                  )
+                : null,
+            ] as const,
+        );
     callerMs.membership = Date.now() - sessionRead;
-    if (!session) throw new HTTPException(401, { message: "Sign in first." });
+    if (!session) return unauthorized("Sign in first.");
     if (!membership)
       throw new HTTPException(403, {
         message: "Not a member of this organization.",

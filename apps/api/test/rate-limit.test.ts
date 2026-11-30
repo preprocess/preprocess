@@ -109,6 +109,64 @@ describe("rate limits", { timeout: 30_000 }, () => {
     expect((await from(ip).call("/api/auth/get-session")).status).toBe(200);
   });
 
+  it("refuse an address whose 401s used up its minute, before reading anything", async () => {
+    const { client } = await signUp("Una");
+    const org = await createOrganization(client, "Unauthorized");
+    const octet = () => Math.floor(Math.random() * 250);
+    const as = (ip: string, headers: Record<string, string>) =>
+      new Client(client.environment, {
+        "cf-connecting-ip": ip,
+        ...headers,
+      }).call(`/v1/orgs/${org}/groups`);
+
+    // Junk session cookies from one address.
+    const cookies = `203.0.113.${octet()}`;
+    await exhaust(
+      rateLimitName.unauthorized(cookies),
+      "unauthorized",
+      LIMITS.unauthorized,
+    );
+    expectLimited(
+      await as(cookies, { cookie: "better-auth.session_token=junk.sig" }),
+    );
+    // Refused before the session is read, so a valid one from there waits too.
+    expectLimited(await as(cookies, { cookie: client.cookie }));
+
+    // Junk API keys from another.
+    const keys = `198.51.100.${octet()}`;
+    await exhaust(
+      rateLimitName.unauthorized(keys),
+      "unauthorized",
+      LIMITS.unauthorized,
+    );
+    expectLimited(await as(keys, { authorization: "Bearer pp_junk" }));
+
+    // Other addresses are untouched.
+    const fresh = `192.0.2.${octet()}`;
+    expect(
+      (await as(fresh, { cookie: "better-auth.session_token=junk.sig" }))
+        .status,
+    ).toBe(401);
+    expect((await as(fresh, { cookie: client.cookie })).status).toBe(200);
+  });
+
+  it("count each 401 against its address", async () => {
+    const { client } = await signUp("Cal");
+    const org = await createOrganization(client, "Counted");
+    const ip = `203.0.113.${Math.floor(Math.random() * 250)}`;
+    const junk = new Client(client.environment, {
+      "cf-connecting-ip": ip,
+      authorization: "Bearer pp_junk",
+    });
+    await exhaust(
+      rateLimitName.unauthorized(ip),
+      "unauthorized",
+      LIMITS.unauthorized - 1,
+    );
+    expect((await junk.call(`/v1/orgs/${org}/groups`)).status).toBe(401);
+    expectLimited(await junk.call(`/v1/orgs/${org}/groups`));
+  });
+
   // Product analytics (PRE-160): a refusal is a rate_limited event, once per
   // limit and window however often the caller retries.
   it("report a full organization limit once, on its group", async () => {
