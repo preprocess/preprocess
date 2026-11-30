@@ -17,6 +17,7 @@ export const markApiInboxKeysRead = createServerFn({ method: "POST" })
         method: "POST",
         body: JSON.stringify({ keys: keys.slice(start, start + READ_BATCH) }),
       });
+      await response.body?.cancel();
       if (!response.ok) throw new Error(`POST /inbox/read: ${response.status}`);
     }
   });

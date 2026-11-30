@@ -2,12 +2,10 @@
 
 Synced surfaces read their rows from one live connection per browser tab and
 organization, and compute every view, filter, group and count in the tab. Cases
-was the first such surface; agents (an agent page's header) and
+was the first such surface; agents (the agents list, an agent page's header) and
 each person's Inbox with the sidebar's unread count followed (Entities), then
-Home's counts and previews (Home). The agents list reads agents from the API for
-now: its synced version missed the 1 s cold budget and returns once that is
-fixed. There is no second read path: when the pipe is down
-the surface shows its last rows and says it is reconnecting.
+Home's counts and previews (Home). There is no second read path: when the pipe
+is down the surface shows its last rows and says it is reconnecting.
 
 ## Shape
 
@@ -88,7 +86,7 @@ non-members or above 1,000 visible cases when the page needs cases; then the
 socket's own snapshot fills the page as before. Members get a seed only of what
 they may see. `?entities=case,agent,inbox` names what the tab keeps (default
 `case`) and `?need=` what the page shows (default `case`). **A seed carries
-only `need`** (`/cases` cases, `/inbox` the inbox), so a
+only `need`** (`/cases` cases, `/agents` agents, `/inbox` the inbox), so a
 page pays for nothing it doesn't show; its `ready` names the entities it
 carried, and its access token covers only those. The socket's hello then
 says `missing`: the entities the tab keeps but holds none of. The server

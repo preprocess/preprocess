@@ -35,8 +35,10 @@ export async function apiRequest(path: string, init: RequestInit = {}) {
 
 export async function apiJson<T>(path: string, init?: RequestInit) {
   const response = await apiRequest(path, init);
-  if (!response.ok)
+  if (!response.ok) {
+    await response.body?.cancel();
     throw new Error(`${init?.method ?? "GET"} ${path}: ${response.status}`);
+  }
   return (await response.json()) as T;
 }
 
