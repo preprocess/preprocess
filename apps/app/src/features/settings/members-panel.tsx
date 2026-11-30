@@ -26,7 +26,7 @@ import {
 } from "@preprocess/ui/components/table";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { OpenRectArrowOut, Pencil, Redo3, X } from "@preprocess/ui/lib/icons";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 
 import { useAuth, useOrganizationId } from "../auth/auth-context";
@@ -107,8 +107,9 @@ type Dialog =
   | { kind: "remove"; row: Extract<Row, { kind: "member" }> }
   | { kind: "revoke"; row: Extract<Row, { kind: "invitation" }> };
 
-function useMembers(organizationId: string) {
-  return useQuery({
+/** The organization's members and pending invitations. */
+export const membersQuery = (organizationId: string) =>
+  queryOptions({
     queryKey: ["members", organizationId],
     meta: { notices: ["directory", "settings:members"] },
     queryFn: async (): Promise<Row[]> => {
@@ -150,6 +151,9 @@ function useMembers(organizationId: string) {
       return [...members, ...invitations];
     },
   });
+
+function useMembers(organizationId: string) {
+  return useQuery(membersQuery(organizationId));
 }
 
 function RoleSelect({

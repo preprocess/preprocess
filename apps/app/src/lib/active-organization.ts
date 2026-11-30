@@ -12,5 +12,8 @@ export const setActiveOrganization = (id: string | null) => {
   if (inBrowser) current = id;
 };
 
+// The tab's organization in the browser; null on the server.
+export const activeOrganization = () => (inBrowser ? current : null);
+
 export const activeOrganizationHeaders = (): Record<string, string> =>
   inBrowser && current ? { [ACTIVE_ORGANIZATION_HEADER]: current } : {};
