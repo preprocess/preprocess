@@ -34,8 +34,7 @@ const SURFACES: Partial<Record<keyof FileRoutesById, Surface>> = {
   "/settings/organization_/groups/$groupId": "settings_groups",
   "/settings/organization/billing": "settings_billing",
   "/settings/organization/models": "settings_models",
-  "/settings/organization/defaults": "settings_defaults",
-  "/settings/organization/guardrails": "settings_guardrails",
+  "/settings/organization/policies": "settings_policies",
   "/settings/organization/retention": "settings_retention",
   "/settings/organization/audit-logs": "settings_audit_logs",
   "/settings/organization/identity": "settings_identity",
@@ -44,8 +43,6 @@ const SURFACES: Partial<Record<keyof FileRoutesById, Surface>> = {
   "/settings/organization/github": "developers_github",
   "/settings/organization/integrations": "developers_integrations",
   "/settings/organization/secrets": "developers_secrets",
-  "/settings/organization/network": "developers_network",
-  "/settings/organization/sandboxes": "developers_sandboxes",
   "/settings/organization/opentelemetry": "developers_opentelemetry",
 };
 

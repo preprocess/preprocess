@@ -428,6 +428,7 @@ export const PRODUCT_EVENTS = {
       "settings_models",
       "settings_defaults",
       "settings_guardrails",
+      "settings_policies",
       "settings_retention",
       "settings_audit_logs",
       "settings_sso",

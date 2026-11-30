@@ -58,7 +58,11 @@ const configs: Record<string, object> = {
     name: local.docs,
     main: "src/server.ts",
     ...common,
-    vars: { API_URL: `${localAppUrl}/v1`, STATUS_URL: publicStatusUrl },
+    vars: {
+      API_URL: `${localAppUrl}/v1`,
+      DOCS_URL: publicDocsUrl,
+      STATUS_URL: publicStatusUrl,
+    },
   },
   "apps/api": {
     $schema: "node_modules/wrangler/config-schema.json",

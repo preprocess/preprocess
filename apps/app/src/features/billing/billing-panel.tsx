@@ -25,7 +25,7 @@ import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { ChevronRight } from "@preprocess/ui/lib/icons";
 import { spring } from "@preprocess/ui/lib/springs";
 import { cn } from "@preprocess/ui/lib/utils";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -48,6 +48,7 @@ import {
   useSpending,
 } from "./billing-api";
 import { BillingDialogs, type BillingDialog } from "./billing-dialogs";
+import { MonthlyLimitRow } from "./monthly-limit-row";
 import {
   cardLabel,
   count,
@@ -573,7 +574,7 @@ export function BillingPanel() {
   const data = billing.data;
   const loaded = Boolean(data);
   const usage = useBillingUsage(loaded);
-  const spending = useSpending(loaded && data?.plan === "team");
+  const spending = useSpending(loaded);
   const actions = useBillingActions();
   const [dialog, setDialog] = useState<BillingDialog>(null);
   const restoreOffered = useRef(false);
@@ -655,7 +656,7 @@ export function BillingPanel() {
         <BannerAction
           onClick={() =>
             void navigate({
-              to: "/settings/organization/guardrails",
+              to: "/settings/organization/billing",
               hash: "spending",
             })
           }
@@ -889,32 +890,21 @@ export function BillingPanel() {
           </div>
         </SettingsSection>
 
-        {plan === "team" && limit && limit.limitUsd !== null ? (
-          <SettingsSection
-            actions={
-              <Button
-                render={
-                  <Link
-                    hash="spending"
-                    to="/settings/organization/guardrails"
+        {limit ? (
+          <div className="scroll-mt-8" id="spending">
+            <SettingsSection title="Spending limit">
+              <SettingsRows>
+                {limit.limitUsd !== null ? (
+                  <Meter
+                    hint="Counts usage only; seats and storage aren't included. New cases stop and running cases halt when usage reaches this limit. Resets on the 1st of each month (UTC)."
+                    label={`${usd(limit.spentUsd)} of ${usd(limit.limitUsd)} this month`}
+                    ratio={limit.reached ? 1 : limit.spentUsd / limit.limitUsd}
                   />
-                }
-                size="compact"
-                variant="ghost"
-              >
-                Manage in Guardrails
-              </Button>
-            }
-            title="Spending limit"
-          >
-            <SettingsRows>
-              <Meter
-                hint="Counts usage only; seats and storage aren't included. New cases stop and running cases halt when usage reaches this limit. Resets on the 1st of each month (UTC)."
-                label={`${usd(limit.spentUsd)} of ${usd(limit.limitUsd)} this month`}
-                ratio={limit.reached ? 1 : limit.spentUsd / limit.limitUsd}
-              />
-            </SettingsRows>
-          </SettingsSection>
+                ) : null}
+                <MonthlyLimitRow limitUsd={limit.limitUsd} />
+              </SettingsRows>
+            </SettingsSection>
+          </div>
         ) : null}
 
         {plan === "internal" ? null : (

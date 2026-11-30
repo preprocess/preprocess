@@ -9,6 +9,8 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 export type OrgAgent = {
   /** The agent's slug, as the API and the URL name it. */
   readonly id: string;
+  /** The agent's id, which change notices name (lib/sync/notice.ts). */
+  readonly agentId: string;
   readonly name: string;
   readonly productionBranch: string;
   readonly productionDeploymentId: string | null;
@@ -46,6 +48,7 @@ const server = createServerOnlyFn(() => import("../../server/api.server"));
 
 const toOrgAgent = (agent: ApiAgent): OrgAgent => ({
   id: agent.slug,
+  agentId: agent.id,
   name: agent.slug,
   productionBranch: agent.productionBranch,
   productionDeploymentId: agent.productionDeploymentId,

@@ -292,6 +292,118 @@ describe("starting a case", () => {
         .status,
     ).toBe(403);
   });
+
+  it("lets Owners and Admins start a case on any agent, but not work it", async () => {
+    const founder = await signUp("Fay", environment);
+    const starterOrg = await createOrganization(founder.client, "Starter");
+    const starterAdmin = await addMember(
+      founder.client,
+      starterOrg,
+      "Abe",
+      "admin",
+    );
+    const viewer = await addMember(founder.client, starterOrg, "Vic");
+    const member = await addMember(founder.client, starterOrg, "Max");
+    const developer = await addMember(founder.client, starterOrg, "Dev");
+    const viewers = newId("group");
+    await withOrg(environment, orgId(starterOrg), async (tx) => {
+      const starterAgent = newId("agent");
+      await tx.insert(agents).values({
+        id: starterAgent,
+        organizationId: starterOrg,
+        slug: "intake",
+      });
+      await tx.insert(deployments).values({
+        id: newId("deployment"),
+        organizationId: starterOrg,
+        agentId: starterAgent,
+        environment: "production",
+        status: "ready",
+        bundleSha256: "00",
+        sdkVersion: "0.1.0",
+        manifest: {},
+        source: "cli",
+        createdBy: founder.userId,
+        promotedAt: new Date(),
+      });
+      await tx.insert(groups).values({
+        id: viewers,
+        organizationId: starterOrg,
+        slug: "reviewers",
+        name: "Reviewers",
+      });
+      const [dev] = await tx
+        .select()
+        .from(groups)
+        .where(eq(groups.isDevelopers, true));
+      await tx.insert(groupMembers).values([
+        { organizationId: starterOrg, groupId: viewers, userId: viewer.userId },
+        {
+          organizationId: starterOrg,
+          groupId: dev!.id,
+          userId: developer.userId,
+        },
+      ]);
+      await tx.insert(agentGrants).values({
+        organizationId: starterOrg,
+        agentId: starterAgent,
+        groupId: viewers,
+        access: "viewer",
+        grantedBy: founder.userId,
+      });
+    });
+    const start = (client: Client) =>
+      client.call<Accepted & { error: { message: string } }>(
+        `/v1/orgs/${starterOrg}/cases`,
+        { body: { agent: "intake", text: "Invoice 7 from Initech" } },
+      );
+
+    // The creator is in no group, as after sign-up.
+    const byOwner = await start(founder.client);
+    expect(byOwner.status).toBe(202);
+    expect(queued.at(-1)).toMatchObject({
+      organizationId: starterOrg,
+      kind: "case.start",
+    });
+    await startQueuedCase(environment, queued.at(-1)!);
+    expect(JSON.stringify(started.at(-1))).toContain(byOwner.body.id);
+
+    const byAdmin = await start(starterAdmin.client);
+    expect(byAdmin.status).toBe(202);
+    expect((await start(developer.client)).status).toBe(202);
+
+    const byViewer = await start(viewer.client);
+    expect(byViewer.status).toBe(403);
+    expect(byViewer.body.error.message).toBe(
+      "Starting a case needs operator access to the agent.",
+    );
+    expect((await start(member.client)).status).toBe(404);
+
+    // Working the case still needs an operator group.
+    for (const [client, id] of [
+      [founder.client, byOwner.body.id],
+      [starterAdmin.client, byAdmin.body.id],
+    ] as const) {
+      const cancel = await client.call<{ error: { message: string } }>(
+        `/v1/orgs/${starterOrg}/cases/${id}/cancel`,
+        { method: "POST" },
+      );
+      expect(cancel.status).toBe(403);
+      expect(cancel.body.error.message).toBe(
+        "Working a case needs operator access to the agent.",
+      );
+      expect(
+        (
+          await client.call(`/v1/orgs/${starterOrg}/cases/${id}/rerun`, {
+            body: {},
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (await client.call(`/v1/orgs/${starterOrg}/cases/${id}`)).status,
+      ).toBe(200);
+    }
+  });
 });
 
 describe("a started case", () => {

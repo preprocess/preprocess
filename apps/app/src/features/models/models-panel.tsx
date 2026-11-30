@@ -3,8 +3,7 @@
 // Settings › Developers › Models (PRE-145): the built-in models every agent
 // can run on, and the organization's own models, each served by an endpoint
 // it registered. Owners and Admins register, test, edit and delete
-// endpoints; everyone else reads. Which models are allowed stays in
-// Guardrails.
+// endpoints; everyone else reads.
 
 import { Badge } from "@preprocess/ui/components/badge";
 import { Button } from "@preprocess/ui/components/button";
@@ -33,7 +32,6 @@ import {
   TableRow,
 } from "@preprocess/ui/components/table";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
-import { Link } from "@tanstack/react-router";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
@@ -449,16 +447,7 @@ function BuiltInSection({
     ) : null;
   return (
     <SettingsSection
-      actions={
-        manage ? (
-          <Button asChild size="compact" variant="secondary">
-            <Link hash="models" to="/settings/organization/guardrails">
-              Manage in Guardrails
-            </Link>
-          </Button>
-        ) : null
-      }
-      description="Every agent can run on these, billed per token. Guardrails decide which ones are allowed."
+      description="Every agent can run on these, billed per token."
       title="Built-in models"
     >
       <div className="hidden sm:block">

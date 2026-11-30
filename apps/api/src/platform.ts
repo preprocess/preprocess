@@ -34,14 +34,23 @@ export class Platform extends WorkerEntrypoint<Env> {
   }
 
   // An eval case settling (design doc 09); it never reaches the case index.
-  evalEvent(event: EvalEvent) {
-    return recordEvalEvent(this.env, event);
+  async evalEvent(event: EvalEvent) {
+    await recordEvalEvent(this.env, event);
+    if (event.status !== "running")
+      await pokeSync(this.env, event.organizationId, [
+        `evaluations:${event.agentId}`,
+      ]);
   }
 
   // The agent's memory_propose tool (spec 10). The answer goes back to the
   // agent as the tool's result.
-  proposeMemory(proposal: MemoryProposal) {
-    return proposeMemory(this.env, proposal);
+  async proposeMemory(proposal: MemoryProposal) {
+    const result = await proposeMemory(this.env, proposal);
+    if (result.result === "proposed")
+      await pokeSync(this.env, proposal.organizationId, [
+        `memories:${proposal.agentId}`,
+      ]);
+    return result;
   }
 
   // The agent's search_cases tool (spec 10); the runtime passes the agent

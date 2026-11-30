@@ -32,6 +32,7 @@ import { Route as DevelopersSecretsRouteImport } from "./routes/developers/secre
 import { Route as DevelopersWebhooksRouteImport } from "./routes/developers/webhooks";
 import { Route as InvitationsInvitationIdRouteImport } from "./routes/invitations/$invitationId";
 import { Route as OnboardingNameRouteImport } from "./routes/onboarding_.name";
+import { Route as SettingsSplatRouteImport } from "./routes/settings/$";
 import { Route as SettingsAccountRouteImport } from "./routes/settings/account";
 import { Route as SettingsOrganizationRouteImport } from "./routes/settings/organization";
 import { Route as AgentsAgentIdIndexRouteImport } from "./routes/agents/$agentId/index";
@@ -50,7 +51,9 @@ import { Route as AgentsAgentIdVariablesRouteImport } from "./routes/agents/$age
 import { Route as ApiDevScenarioRouteImport } from "./routes/api/dev/scenario";
 import { Route as CasesAgentIdCaseIdRouteImport } from "./routes/cases/$agentId.$caseId";
 import { Route as SettingsAccountIndexRouteImport } from "./routes/settings/account/index";
+import { Route as SettingsAccountSplatRouteImport } from "./routes/settings/account/$";
 import { Route as SettingsOrganizationIndexRouteImport } from "./routes/settings/organization/index";
+import { Route as SettingsOrganizationSplatRouteImport } from "./routes/settings/organization/$";
 import { Route as SettingsOrganizationApiKeysRouteImport } from "./routes/settings/organization/api-keys";
 import { Route as SettingsOrganizationAuditLogsRouteImport } from "./routes/settings/organization/audit-logs";
 import { Route as SettingsOrganizationBillingRouteImport } from "./routes/settings/organization/billing";
@@ -66,6 +69,7 @@ import { Route as SettingsOrganizationMembersRouteImport } from "./routes/settin
 import { Route as SettingsOrganizationModelsRouteImport } from "./routes/settings/organization/models";
 import { Route as SettingsOrganizationNetworkRouteImport } from "./routes/settings/organization/network";
 import { Route as SettingsOrganizationOpentelemetryRouteImport } from "./routes/settings/organization/opentelemetry";
+import { Route as SettingsOrganizationPoliciesRouteImport } from "./routes/settings/organization/policies";
 import { Route as SettingsOrganizationRetentionRouteImport } from "./routes/settings/organization/retention";
 import { Route as SettingsOrganizationSandboxesRouteImport } from "./routes/settings/organization/sandboxes";
 import { Route as SettingsOrganizationSecretsRouteImport } from "./routes/settings/organization/secrets";
@@ -195,6 +199,11 @@ const OnboardingNameRoute = OnboardingNameRouteImport.update({
   path: "/onboarding/name",
   getParentRoute: () => rootRouteImport,
 } as any);
+const SettingsSplatRoute = SettingsSplatRouteImport.update({
+  id: "/$",
+  path: "/$",
+  getParentRoute: () => SettingsRoute,
+} as any);
 const SettingsAccountRoute = SettingsAccountRouteImport.update({
   id: "/account",
   path: "/account",
@@ -288,10 +297,21 @@ const SettingsAccountIndexRoute = SettingsAccountIndexRouteImport.update({
   path: "/",
   getParentRoute: () => SettingsAccountRoute,
 } as any);
+const SettingsAccountSplatRoute = SettingsAccountSplatRouteImport.update({
+  id: "/$",
+  path: "/$",
+  getParentRoute: () => SettingsAccountRoute,
+} as any);
 const SettingsOrganizationIndexRoute =
   SettingsOrganizationIndexRouteImport.update({
     id: "/",
     path: "/",
+    getParentRoute: () => SettingsOrganizationRoute,
+  } as any);
+const SettingsOrganizationSplatRoute =
+  SettingsOrganizationSplatRouteImport.update({
+    id: "/$",
+    path: "/$",
     getParentRoute: () => SettingsOrganizationRoute,
   } as any);
 const SettingsOrganizationApiKeysRoute =
@@ -382,6 +402,12 @@ const SettingsOrganizationOpentelemetryRoute =
   SettingsOrganizationOpentelemetryRouteImport.update({
     id: "/opentelemetry",
     path: "/opentelemetry",
+    getParentRoute: () => SettingsOrganizationRoute,
+  } as any);
+const SettingsOrganizationPoliciesRoute =
+  SettingsOrganizationPoliciesRouteImport.update({
+    id: "/policies",
+    path: "/policies",
     getParentRoute: () => SettingsOrganizationRoute,
   } as any);
 const SettingsOrganizationRetentionRoute =
@@ -483,6 +509,7 @@ export interface FileRoutesByFullPath {
   "/developers/webhooks": typeof DevelopersWebhooksRoute;
   "/invitations/$invitationId": typeof InvitationsInvitationIdRoute;
   "/onboarding/name": typeof OnboardingNameRoute;
+  "/settings/$": typeof SettingsSplatRoute;
   "/settings/account": typeof SettingsAccountRouteWithChildren;
   "/settings/organization": typeof SettingsOrganizationRouteWithChildren;
   "/agents/": typeof AgentsIndexRoute;
@@ -501,6 +528,8 @@ export interface FileRoutesByFullPath {
   "/agents/$agentId/variables": typeof AgentsAgentIdVariablesRoute;
   "/api/dev/scenario": typeof ApiDevScenarioRoute;
   "/cases/$agentId/$caseId": typeof CasesAgentIdCaseIdRoute;
+  "/settings/account/$": typeof SettingsAccountSplatRoute;
+  "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
@@ -516,6 +545,7 @@ export interface FileRoutesByFullPath {
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
+  "/settings/organization/policies": typeof SettingsOrganizationPoliciesRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
   "/settings/organization/secrets": typeof SettingsOrganizationSecretsRoute;
@@ -554,6 +584,7 @@ export interface FileRoutesByTo {
   "/developers/webhooks": typeof DevelopersWebhooksRoute;
   "/invitations/$invitationId": typeof InvitationsInvitationIdRoute;
   "/onboarding/name": typeof OnboardingNameRoute;
+  "/settings/$": typeof SettingsSplatRoute;
   "/agents": typeof AgentsIndexRoute;
   "/cases": typeof CasesIndexRoute;
   "/agents/$agentId/access": typeof AgentsAgentIdAccessRoute;
@@ -570,6 +601,8 @@ export interface FileRoutesByTo {
   "/agents/$agentId/variables": typeof AgentsAgentIdVariablesRoute;
   "/api/dev/scenario": typeof ApiDevScenarioRoute;
   "/cases/$agentId/$caseId": typeof CasesAgentIdCaseIdRoute;
+  "/settings/account/$": typeof SettingsAccountSplatRoute;
+  "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
@@ -585,6 +618,7 @@ export interface FileRoutesByTo {
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
+  "/settings/organization/policies": typeof SettingsOrganizationPoliciesRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
   "/settings/organization/secrets": typeof SettingsOrganizationSecretsRoute;
@@ -625,6 +659,7 @@ export interface FileRoutesById {
   "/developers/webhooks": typeof DevelopersWebhooksRoute;
   "/invitations/$invitationId": typeof InvitationsInvitationIdRoute;
   "/onboarding_/name": typeof OnboardingNameRoute;
+  "/settings/$": typeof SettingsSplatRoute;
   "/settings/account": typeof SettingsAccountRouteWithChildren;
   "/settings/organization": typeof SettingsOrganizationRouteWithChildren;
   "/agents/": typeof AgentsIndexRoute;
@@ -643,6 +678,8 @@ export interface FileRoutesById {
   "/agents/$agentId/variables": typeof AgentsAgentIdVariablesRoute;
   "/api/dev/scenario": typeof ApiDevScenarioRoute;
   "/cases/$agentId/$caseId": typeof CasesAgentIdCaseIdRoute;
+  "/settings/account/$": typeof SettingsAccountSplatRoute;
+  "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
@@ -658,6 +695,7 @@ export interface FileRoutesById {
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
+  "/settings/organization/policies": typeof SettingsOrganizationPoliciesRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
   "/settings/organization/secrets": typeof SettingsOrganizationSecretsRoute;
@@ -699,6 +737,7 @@ export interface FileRouteTypes {
     | "/developers/webhooks"
     | "/invitations/$invitationId"
     | "/onboarding/name"
+    | "/settings/$"
     | "/settings/account"
     | "/settings/organization"
     | "/agents/"
@@ -717,6 +756,8 @@ export interface FileRouteTypes {
     | "/agents/$agentId/variables"
     | "/api/dev/scenario"
     | "/cases/$agentId/$caseId"
+    | "/settings/account/$"
+    | "/settings/organization/$"
     | "/settings/organization/api-keys"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
@@ -732,6 +773,7 @@ export interface FileRouteTypes {
     | "/settings/organization/models"
     | "/settings/organization/network"
     | "/settings/organization/opentelemetry"
+    | "/settings/organization/policies"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
     | "/settings/organization/secrets"
@@ -770,6 +812,7 @@ export interface FileRouteTypes {
     | "/developers/webhooks"
     | "/invitations/$invitationId"
     | "/onboarding/name"
+    | "/settings/$"
     | "/agents"
     | "/cases"
     | "/agents/$agentId/access"
@@ -786,6 +829,8 @@ export interface FileRouteTypes {
     | "/agents/$agentId/variables"
     | "/api/dev/scenario"
     | "/cases/$agentId/$caseId"
+    | "/settings/account/$"
+    | "/settings/organization/$"
     | "/settings/organization/api-keys"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
@@ -801,6 +846,7 @@ export interface FileRouteTypes {
     | "/settings/organization/models"
     | "/settings/organization/network"
     | "/settings/organization/opentelemetry"
+    | "/settings/organization/policies"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
     | "/settings/organization/secrets"
@@ -840,6 +886,7 @@ export interface FileRouteTypes {
     | "/developers/webhooks"
     | "/invitations/$invitationId"
     | "/onboarding_/name"
+    | "/settings/$"
     | "/settings/account"
     | "/settings/organization"
     | "/agents/"
@@ -858,6 +905,8 @@ export interface FileRouteTypes {
     | "/agents/$agentId/variables"
     | "/api/dev/scenario"
     | "/cases/$agentId/$caseId"
+    | "/settings/account/$"
+    | "/settings/organization/$"
     | "/settings/organization/api-keys"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
@@ -873,6 +922,7 @@ export interface FileRouteTypes {
     | "/settings/organization/models"
     | "/settings/organization/network"
     | "/settings/organization/opentelemetry"
+    | "/settings/organization/policies"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
     | "/settings/organization/secrets"
@@ -1084,6 +1134,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof OnboardingNameRouteImport;
       parentRoute: typeof rootRouteImport;
     };
+    "/settings/$": {
+      id: "/settings/$";
+      path: "/$";
+      fullPath: "/settings/$";
+      preLoaderRoute: typeof SettingsSplatRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
     "/settings/account": {
       id: "/settings/account";
       path: "/account";
@@ -1210,11 +1267,25 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsAccountIndexRouteImport;
       parentRoute: typeof SettingsAccountRoute;
     };
+    "/settings/account/$": {
+      id: "/settings/account/$";
+      path: "/$";
+      fullPath: "/settings/account/$";
+      preLoaderRoute: typeof SettingsAccountSplatRouteImport;
+      parentRoute: typeof SettingsAccountRoute;
+    };
     "/settings/organization/": {
       id: "/settings/organization/";
       path: "/";
       fullPath: "/settings/organization/";
       preLoaderRoute: typeof SettingsOrganizationIndexRouteImport;
+      parentRoute: typeof SettingsOrganizationRoute;
+    };
+    "/settings/organization/$": {
+      id: "/settings/organization/$";
+      path: "/$";
+      fullPath: "/settings/organization/$";
+      preLoaderRoute: typeof SettingsOrganizationSplatRouteImport;
       parentRoute: typeof SettingsOrganizationRoute;
     };
     "/settings/organization/api-keys": {
@@ -1322,6 +1393,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsOrganizationOpentelemetryRouteImport;
       parentRoute: typeof SettingsOrganizationRoute;
     };
+    "/settings/organization/policies": {
+      id: "/settings/organization/policies";
+      path: "/policies";
+      fullPath: "/settings/organization/policies";
+      preLoaderRoute: typeof SettingsOrganizationPoliciesRouteImport;
+      parentRoute: typeof SettingsOrganizationRoute;
+    };
     "/settings/organization/retention": {
       id: "/settings/organization/retention";
       path: "/retention";
@@ -1417,10 +1495,12 @@ declare module "@tanstack/react-router" {
 }
 
 interface SettingsAccountRouteChildren {
+  SettingsAccountSplatRoute: typeof SettingsAccountSplatRoute;
   SettingsAccountIndexRoute: typeof SettingsAccountIndexRoute;
 }
 
 const SettingsAccountRouteChildren: SettingsAccountRouteChildren = {
+  SettingsAccountSplatRoute: SettingsAccountSplatRoute,
   SettingsAccountIndexRoute: SettingsAccountIndexRoute,
 };
 
@@ -1429,6 +1509,7 @@ const SettingsAccountRouteWithChildren = SettingsAccountRoute._addFileChildren(
 );
 
 interface SettingsOrganizationRouteChildren {
+  SettingsOrganizationSplatRoute: typeof SettingsOrganizationSplatRoute;
   SettingsOrganizationApiKeysRoute: typeof SettingsOrganizationApiKeysRoute;
   SettingsOrganizationAuditLogsRoute: typeof SettingsOrganizationAuditLogsRoute;
   SettingsOrganizationBillingRoute: typeof SettingsOrganizationBillingRoute;
@@ -1444,6 +1525,7 @@ interface SettingsOrganizationRouteChildren {
   SettingsOrganizationModelsRoute: typeof SettingsOrganizationModelsRoute;
   SettingsOrganizationNetworkRoute: typeof SettingsOrganizationNetworkRoute;
   SettingsOrganizationOpentelemetryRoute: typeof SettingsOrganizationOpentelemetryRoute;
+  SettingsOrganizationPoliciesRoute: typeof SettingsOrganizationPoliciesRoute;
   SettingsOrganizationRetentionRoute: typeof SettingsOrganizationRetentionRoute;
   SettingsOrganizationSandboxesRoute: typeof SettingsOrganizationSandboxesRoute;
   SettingsOrganizationSecretsRoute: typeof SettingsOrganizationSecretsRoute;
@@ -1453,6 +1535,7 @@ interface SettingsOrganizationRouteChildren {
 }
 
 const SettingsOrganizationRouteChildren: SettingsOrganizationRouteChildren = {
+  SettingsOrganizationSplatRoute: SettingsOrganizationSplatRoute,
   SettingsOrganizationApiKeysRoute: SettingsOrganizationApiKeysRoute,
   SettingsOrganizationAuditLogsRoute: SettingsOrganizationAuditLogsRoute,
   SettingsOrganizationBillingRoute: SettingsOrganizationBillingRoute,
@@ -1470,6 +1553,7 @@ const SettingsOrganizationRouteChildren: SettingsOrganizationRouteChildren = {
   SettingsOrganizationNetworkRoute: SettingsOrganizationNetworkRoute,
   SettingsOrganizationOpentelemetryRoute:
     SettingsOrganizationOpentelemetryRoute,
+  SettingsOrganizationPoliciesRoute: SettingsOrganizationPoliciesRoute,
   SettingsOrganizationRetentionRoute: SettingsOrganizationRetentionRoute,
   SettingsOrganizationSandboxesRoute: SettingsOrganizationSandboxesRoute,
   SettingsOrganizationSecretsRoute: SettingsOrganizationSecretsRoute,
@@ -1482,12 +1566,14 @@ const SettingsOrganizationRouteWithChildren =
   SettingsOrganizationRoute._addFileChildren(SettingsOrganizationRouteChildren);
 
 interface SettingsRouteChildren {
+  SettingsSplatRoute: typeof SettingsSplatRoute;
   SettingsAccountRoute: typeof SettingsAccountRouteWithChildren;
   SettingsOrganizationRoute: typeof SettingsOrganizationRouteWithChildren;
   SettingsOrganizationGroupsGroupIdRoute: typeof SettingsOrganizationGroupsGroupIdRoute;
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsSplatRoute: SettingsSplatRoute,
   SettingsAccountRoute: SettingsAccountRouteWithChildren,
   SettingsOrganizationRoute: SettingsOrganizationRouteWithChildren,
   SettingsOrganizationGroupsGroupIdRoute:

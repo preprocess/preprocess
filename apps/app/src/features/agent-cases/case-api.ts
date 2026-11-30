@@ -428,8 +428,8 @@ type ApiGrant = {
 
 /**
  * What the signed-in person may do to cases, by the API's access rules:
- * Owners and Admins assign, and Developers or an operator group's members
- * start an agent's cases.
+ * Owners and Admins assign and start any agent's cases, and Developers or an
+ * operator group's members start an agent's cases.
  */
 export type CaseAccess = {
   readonly canAssign: boolean;
@@ -450,7 +450,10 @@ async function caseAccess(): Promise<CaseAccess> {
   const canAssign = me.role === "owner" || me.role === "admin";
   const open = agents.filter((agent) => !agent.archived);
   const mine = new Set(me.groups.map((group) => group.id));
-  if (groups.some((group) => group.isDevelopers && mine.has(group.id)))
+  if (
+    canAssign ||
+    groups.some((group) => group.isDevelopers && mine.has(group.id))
+  )
     return { canAssign, startAgents: open.map((agent) => agent.slug) };
   const grants = (
     await Promise.all(

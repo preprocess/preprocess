@@ -110,6 +110,7 @@ type Dialog =
 function useMembers(organizationId: string) {
   return useQuery({
     queryKey: ["members", organizationId],
+    meta: { notices: ["directory", "settings:members"] },
     queryFn: async (): Promise<Row[]> => {
       const [organization, groups] = await Promise.all([
         apiFetch<Organization>(

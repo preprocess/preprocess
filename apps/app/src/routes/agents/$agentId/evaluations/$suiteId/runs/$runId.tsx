@@ -32,12 +32,16 @@ export const Route = createFileRoute(
 function EvalRunPage() {
   const agent = agentRoute.useLoaderData();
   const { suiteId, runId } = Route.useParams();
+  const notices = [`evaluations:${agent.agentId}`] as const;
   const { state } = useOrgJson<EvalRunDetail>(
     `/eval-runs/${encodeURIComponent(runId)}`,
     runPolls,
+    notices,
   );
   const suite = useOrgJson<EvalSuite>(
     `/eval-suites/${encodeURIComponent(suiteId)}`,
+    undefined,
+    notices,
   ).state;
   return (
     <AgentPage

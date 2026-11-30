@@ -24,6 +24,7 @@ type Sandboxes = {
     waiting: boolean;
     paused: boolean;
     environment: unknown;
+    deployment: string;
   }[];
 };
 
@@ -113,6 +114,7 @@ describe("GET /sandboxes", () => {
         waiting: true,
         paused: false,
         environment: null,
+        deployment: deployed.body.id,
       },
     ]);
   });

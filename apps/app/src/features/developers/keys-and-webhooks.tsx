@@ -152,6 +152,7 @@ function ApiKeysSection() {
   const queryKey = ["api-keys", organizationId];
   const keys = useQuery({
     queryKey,
+    meta: { notices: ["settings:api-keys"] },
     queryFn: () =>
       apiFetch<{ apiKeys: ApiKey[] }>(
         `/api/auth/api-key/list?organizationId=${encodeURIComponent(organizationId)}&sortBy=createdAt&sortDirection=desc`,
@@ -344,6 +345,7 @@ function WebhooksSection() {
   const queryKey = ["webhooks", organizationId];
   const endpoints = useQuery({
     queryKey,
+    meta: { notices: ["settings:webhooks"] },
     queryFn: () => orgApi<Endpoint[]>(organizationId, "/webhooks"),
   });
   const [adding, setAdding] = useState(false);

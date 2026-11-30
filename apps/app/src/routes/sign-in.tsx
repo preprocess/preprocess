@@ -11,6 +11,7 @@ import { safeRedirect, signedInRedirect } from "../features/auth/safe-redirect";
 import { loadAuthOptions, loadSession } from "../features/auth/session";
 
 export const Route = createFileRoute("/sign-in")({
+  head: () => ({ meta: [{ title: "Sign in | Preprocess" }] }),
   validateSearch: (search): { redirect?: string; error?: string } => ({
     ...(typeof search.redirect === "string"
       ? { redirect: search.redirect }

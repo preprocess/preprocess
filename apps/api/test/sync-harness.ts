@@ -21,6 +21,7 @@ import { cases } from "@preprocess/db/schema/cases";
 import { deployments } from "@preprocess/db/schema/deployments";
 import { SyncClient } from "@preprocess/sync/client";
 import type {
+  ChangeKind,
   ClientMessage,
   ServerMessage,
   SyncCase,
@@ -211,6 +212,8 @@ export class Tab {
   readyCount = 0;
   closed: { code: number; reason: string } | null = null;
   frames: ServerMessage[] = [];
+  /** Change notices heard, in order. */
+  notices: ChangeKind[] = [];
   drop: (message: ServerMessage) => boolean = () => false;
   sync: SyncClient;
   ws: WebSocket | null = null;
@@ -229,7 +232,9 @@ export class Tab {
         ready: () => {
           this.readyCount += 1;
         },
-        directoryChanged: () => {},
+        changed: (kinds) => {
+          this.notices.push(...kinds);
+        },
       },
       (message: ClientMessage) => this.ws?.send(JSON.stringify(message)),
     );

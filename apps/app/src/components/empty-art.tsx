@@ -1,934 +1,1985 @@
-import type { SVGProps } from "react";
+import {
+  createContext,
+  useContext,
+  useId,
+  type CSSProperties,
+  type ReactNode,
+  type SVGProps,
+} from "react";
 
 import { cn } from "@preprocess/ui/lib/utils";
 
 type ArtProps = Readonly<SVGProps<SVGSVGElement>>;
 
-function Art({ children, className, ...props }: ArtProps) {
+type Tone = "back" | "mid" | "front" | "sheet" | "well";
+
+type BadgeIcon =
+  "plus" | "check" | "arrow-up" | "arrow-right" | "play" | "lock" | "key";
+
+const ArtIdContext = createContext<string>("art");
+
+const ART_TOKENS = {
+  "--art-base": "var(--surface-1, var(--background))",
+  "--art-hi": "var(--surface-8, white)",
+  "--art-back-top":
+    "light-dark(color-mix(in oklab, var(--foreground) 13%, var(--art-base)), color-mix(in oklab, var(--foreground) 9%, var(--art-base)))",
+  "--art-back-bot":
+    "light-dark(color-mix(in oklab, var(--foreground) 19%, var(--art-base)), color-mix(in oklab, var(--foreground) 5%, var(--art-base)))",
+  "--art-mid-top":
+    "light-dark(color-mix(in oklab, var(--foreground) 8%, var(--art-base)), color-mix(in oklab, var(--foreground) 14%, var(--art-base)))",
+  "--art-mid-bot":
+    "light-dark(color-mix(in oklab, var(--foreground) 14%, var(--art-base)), color-mix(in oklab, var(--foreground) 8%, var(--art-base)))",
+  "--art-front-top":
+    "light-dark(var(--art-hi), color-mix(in oklab, var(--foreground) 20%, var(--art-base)))",
+  "--art-front-bot":
+    "light-dark(color-mix(in oklab, var(--foreground) 8%, var(--art-base)), color-mix(in oklab, var(--foreground) 12%, var(--art-base)))",
+  "--art-well":
+    "light-dark(color-mix(in oklab, var(--foreground) 15%, var(--art-base)), color-mix(in oklab, var(--foreground) 4%, var(--art-base)))",
+  "--art-sheet-top":
+    "light-dark(var(--art-hi), color-mix(in oklab, var(--foreground) 72%, var(--art-base)))",
+  "--art-sheet-bot":
+    "light-dark(color-mix(in oklab, var(--foreground) 5%, var(--art-base)), color-mix(in oklab, var(--foreground) 54%, var(--art-base)))",
+  "--art-rim-hi":
+    "light-dark(color-mix(in oklab, var(--art-hi) 92%, transparent), color-mix(in oklab, var(--foreground) 19%, transparent))",
+  "--art-rim-lo":
+    "light-dark(color-mix(in oklab, var(--foreground) 16%, transparent), color-mix(in oklab, var(--foreground) 6%, transparent))",
+  "--art-glyph":
+    "light-dark(color-mix(in oklab, var(--foreground) 66%, var(--art-base)), color-mix(in oklab, var(--foreground) 74%, var(--art-base)))",
+  "--art-glyph-muted":
+    "light-dark(color-mix(in oklab, var(--foreground) 38%, var(--art-base)), color-mix(in oklab, var(--foreground) 40%, var(--art-base)))",
+  "--art-badge-top":
+    "light-dark(color-mix(in oklab, var(--foreground) 64%, var(--art-base)), color-mix(in oklab, var(--foreground) 74%, var(--art-base)))",
+  "--art-badge-bot":
+    "light-dark(color-mix(in oklab, var(--foreground) 78%, var(--art-base)), color-mix(in oklab, var(--foreground) 56%, var(--art-base)))",
+  "--art-badge-fg": "var(--art-base)",
+  "--art-glass":
+    "light-dark(color-mix(in oklab, var(--art-hi) 82%, transparent), color-mix(in oklab, var(--foreground) 19%, color-mix(in oklab, var(--art-base) 82%, transparent)))",
+  "--art-dot-ring": "color-mix(in oklab, var(--foreground) 46%, transparent)",
+  "--art-shadow":
+    "light-dark(color-mix(in oklab, var(--foreground) 11%, transparent), color-mix(in oklab, black 50%, transparent))",
+} as CSSProperties;
+
+function artRefs(id: string) {
+  return {
+    id,
+    sh: `url(#${id}-sh)`,
+    bsh: `url(#${id}-bsh)`,
+    rim: `url(#${id}-rim)`,
+    badge: `url(#${id}-badge)`,
+    fill: (tone: Tone) =>
+      tone === "well" ? "var(--art-well)" : `url(#${id}-${tone})`,
+  };
+}
+
+function useArtScope() {
+  const rawId = useId();
+  return artRefs(`ea-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`);
+}
+
+function useArt() {
+  return artRefs(useContext(ArtIdContext));
+}
+
+function Art({
+  artId,
+  children,
+  className,
+  style,
+  ...props
+}: ArtProps & { readonly artId?: string }) {
+  const fallback = useArtScope();
+  const id = artId ?? fallback.id;
   return (
-    <svg
-      aria-hidden="true"
-      className={cn("size-[120px] shrink-0 text-foreground", className)}
-      fill="none"
-      viewBox="0 0 160 160"
-      xmlns="http://www.w3.org/2000/svg"
-      {...props}
-    >
-      <g
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2.5"
+    <ArtIdContext.Provider value={id}>
+      <svg
+        aria-hidden="true"
+        className={cn("size-[120px] shrink-0 text-foreground", className)}
+        fill="none"
+        style={{ ...ART_TOKENS, ...style }}
+        viewBox="0 0 160 160"
+        xmlns="http://www.w3.org/2000/svg"
+        {...props}
       >
+        <defs>
+          <filter height="145%" id={`${id}-sh`} width="140%" x="-20%" y="-15%">
+            <feDropShadow
+              dx="0"
+              dy="6"
+              floodColor="var(--art-shadow)"
+              stdDeviation="5.5"
+            />
+          </filter>
+          <filter height="155%" id={`${id}-bsh`} width="150%" x="-25%" y="-20%">
+            <feDropShadow
+              dx="0"
+              dy="3"
+              floodColor="var(--art-shadow)"
+              stdDeviation="3"
+            />
+          </filter>
+          <linearGradient id={`${id}-back`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--art-back-top)" }} />
+            <stop offset="100%" style={{ stopColor: "var(--art-back-bot)" }} />
+          </linearGradient>
+          <linearGradient id={`${id}-mid`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--art-mid-top)" }} />
+            <stop offset="100%" style={{ stopColor: "var(--art-mid-bot)" }} />
+          </linearGradient>
+          <linearGradient id={`${id}-front`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--art-front-top)" }} />
+            <stop offset="100%" style={{ stopColor: "var(--art-front-bot)" }} />
+          </linearGradient>
+          <linearGradient id={`${id}-sheet`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--art-sheet-top)" }} />
+            <stop offset="100%" style={{ stopColor: "var(--art-sheet-bot)" }} />
+          </linearGradient>
+          <linearGradient id={`${id}-rim`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--art-rim-hi)" }} />
+            <stop offset="100%" style={{ stopColor: "var(--art-rim-lo)" }} />
+          </linearGradient>
+          <linearGradient id={`${id}-badge`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--art-badge-top)" }} />
+            <stop offset="100%" style={{ stopColor: "var(--art-badge-bot)" }} />
+          </linearGradient>
+        </defs>
         {children}
-      </g>
-    </svg>
+      </svg>
+    </ArtIdContext.Provider>
   );
 }
 
+function ShadowGroup({ children }: { readonly children: ReactNode }) {
+  const a = useArt();
+  return <g filter={a.sh}>{children}</g>;
+}
+
+function CardRect({
+  x,
+  y,
+  w,
+  h,
+  rx = 10,
+  tone = "front",
+}: {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly rx?: number;
+  readonly tone?: Tone;
+}) {
+  const a = useArt();
+  return (
+    <rect
+      fill={a.fill(tone)}
+      height={h}
+      rx={rx}
+      stroke={tone === "well" ? "var(--art-rim-lo)" : a.rim}
+      strokeWidth={tone === "well" ? 1 : 1.2}
+      width={w}
+      x={x}
+      y={y}
+    />
+  );
+}
+
+function WindowCard({
+  x,
+  y,
+  w,
+  h,
+  rx = 10,
+  tone = "front",
+  dots = 3,
+  children,
+}: {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly rx?: number;
+  readonly tone?: Tone;
+  readonly dots?: 2 | 3;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <g>
+      <CardRect h={h} rx={rx} tone={tone} w={w} x={x} y={y} />
+      <path
+        d={`M${x + 1} ${y + 14}H${x + w - 1}`}
+        stroke="var(--art-rim-lo)"
+        strokeWidth="1"
+      />
+      <circle cx={x + 9} cy={y + 7.5} fill="var(--art-glyph-muted)" r="1.8" />
+      <circle
+        cx={x + 15.5}
+        cy={y + 7.5}
+        fill="var(--art-glyph-muted)"
+        r="1.8"
+      />
+      {dots === 3 ? (
+        <circle
+          cx={x + 22}
+          cy={y + 7.5}
+          fill="var(--art-glyph-muted)"
+          r="1.8"
+        />
+      ) : null}
+      {children}
+    </g>
+  );
+}
+
+function DocSheet({
+  x,
+  y,
+  w,
+  h,
+  rx = 7,
+  fold = 15,
+  tone = "front",
+  rotate,
+  dashed = false,
+  children,
+}: {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly rx?: number;
+  readonly fold?: number;
+  readonly tone?: Tone;
+  readonly rotate?: string;
+  readonly dashed?: boolean;
+  readonly children?: ReactNode;
+}) {
+  const a = useArt();
+  const x2 = x + w;
+  const y2 = y + h;
+  const bodyPath = `M${x + rx} ${y}H${x2 - fold}L${x2} ${y + fold}V${y2 - rx}C${x2} ${y2 - rx * 0.45} ${x2 - rx * 0.45} ${y2} ${x2 - rx} ${y2}H${x + rx}C${x + rx * 0.45} ${y2} ${x} ${y2 - rx * 0.45} ${x} ${y2 - rx}V${y + rx}C${x} ${y + rx * 0.45} ${x + rx * 0.45} ${y} ${x + rx} ${y}Z`;
+  const flapPath = `M${x2 - fold} ${y}V${y + fold - 3}C${x2 - fold} ${y + fold - 1.3} ${x2 - fold + 1.3} ${y + fold} ${x2 - fold + 3} ${y + fold}H${x2}`;
+  return (
+    <g transform={rotate}>
+      <path
+        d={bodyPath}
+        fill={dashed ? "var(--art-well)" : a.fill(tone)}
+        stroke={dashed ? "var(--art-dot-ring)" : a.rim}
+        strokeDasharray={dashed ? "3.2 4.2" : undefined}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={dashed ? 1.4 : 1.2}
+      />
+      <path
+        d={flapPath}
+        fill={dashed ? "none" : a.fill("mid")}
+        stroke={dashed ? "var(--art-dot-ring)" : "var(--art-rim-lo)"}
+        strokeDasharray={dashed ? "2.6 3.6" : undefined}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.1"
+      />
+      {children}
+    </g>
+  );
+}
+
+function BadgeCircle({
+  cx,
+  cy,
+  r = 20,
+  icon,
+}: {
+  readonly cx: number;
+  readonly cy: number;
+  readonly r?: number;
+  readonly icon: BadgeIcon;
+}) {
+  const a = useArt();
+  return (
+    <g filter={a.bsh}>
+      <circle cx={cx} cy={cy} fill={a.badge} r={r} />
+      {icon === "plus" ? (
+        <path
+          d={`M${cx - 7.5} ${cy}H${cx + 7.5}M${cx} ${cy - 7.5}V${cy + 7.5}`}
+          stroke="var(--art-badge-fg)"
+          strokeLinecap="round"
+          strokeWidth="2.6"
+        />
+      ) : null}
+      {icon === "check" ? (
+        <path
+          d={`M${cx - 7.5} ${cy + 0.5}L${cx - 2} ${cy + 6}L${cx + 8} ${cy - 5.5}`}
+          stroke="var(--art-badge-fg)"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2.6"
+        />
+      ) : null}
+      {icon === "arrow-up" ? (
+        <path
+          d={`M${cx} ${cy + 7.5}V${cy - 7}M${cx - 6} ${cy - 1.5}L${cx} ${cy - 7.5}L${cx + 6} ${cy - 1.5}`}
+          stroke="var(--art-badge-fg)"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2.6"
+        />
+      ) : null}
+      {icon === "arrow-right" ? (
+        <path
+          d={`M${cx - 7.5} ${cy}H${cx + 7}M${cx + 1.5} ${cy - 6}L${cx + 7.5} ${cy}L${cx + 1.5} ${cy + 6}`}
+          stroke="var(--art-badge-fg)"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2.6"
+        />
+      ) : null}
+      {icon === "play" ? (
+        <path
+          d={`M${cx - 4.5} ${cy - 7}L${cx + 7.5} ${cy}L${cx - 4.5} ${cy + 7}Z`}
+          fill="var(--art-badge-fg)"
+          stroke="var(--art-badge-fg)"
+          strokeLinejoin="round"
+          strokeWidth="1.6"
+        />
+      ) : null}
+      {icon === "lock" ? (
+        <g>
+          <rect
+            fill="var(--art-badge-fg)"
+            height="12"
+            rx="2.8"
+            width="15.5"
+            x={cx - 7.75}
+            y={cy - 1.5}
+          />
+          <path
+            d={`M${cx - 4.3} ${cy - 1.5}V${cy - 5}C${cx - 4.3} ${cy - 7.4} ${cx - 2.4} ${cy - 9.3} ${cx} ${cy - 9.3}C${cx + 2.4} ${cy - 9.3} ${cx + 4.3} ${cy - 7.4} ${cx + 4.3} ${cy - 5}V${cy - 1.5}`}
+            stroke="var(--art-badge-fg)"
+            strokeLinecap="round"
+            strokeWidth="2.2"
+          />
+          <circle cx={cx} cy={cy + 3.2} fill={a.badge} r={1.6} />
+          <path
+            d={`M${cx} ${cy + 4.2}V${cy + 7}`}
+            stroke={a.badge}
+            strokeLinecap="round"
+            strokeWidth="1.7"
+          />
+        </g>
+      ) : null}
+      {icon === "key" ? (
+        <g transform={`rotate(45 ${cx} ${cy})`}>
+          <circle cx={cx} cy={cy - 6} fill="var(--art-badge-fg)" r={5.4} />
+          <circle cx={cx} cy={cy - 7} fill={a.badge} r={1.7} />
+          <path
+            d={`M${cx} ${cy - 1}V${cy + 9}M${cx} ${cy + 4}H${cx + 3.8}M${cx} ${cy + 8}H${cx + 3.4}`}
+            stroke="var(--art-badge-fg)"
+            strokeLinecap="round"
+            strokeWidth="2.4"
+          />
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
+function UserBust({
+  cx,
+  cy,
+  scale = 1,
+  muted = false,
+}: {
+  readonly cx: number;
+  readonly cy: number;
+  readonly scale?: number;
+  readonly muted?: boolean;
+}) {
+  const fill = muted ? "var(--art-glyph-muted)" : "var(--art-glyph)";
+  const rHead = 7.2 * scale;
+  const wSh = 14.5 * scale;
+  const hSh = 11.5 * scale;
+  const ySh = cy + 4 * scale;
+  return (
+    <g>
+      <circle cx={cx} cy={cy - 6.5 * scale} fill={fill} r={rHead} />
+      <path
+        d={`M${cx - wSh} ${ySh + hSh}C${cx - wSh} ${ySh + 3 * scale} ${cx - 8.5 * scale} ${ySh} ${cx} ${ySh}C${cx + 8.5 * scale} ${ySh} ${cx + wSh} ${ySh + 3 * scale} ${cx + wSh} ${ySh + hSh}Z`}
+        fill={fill}
+      />
+    </g>
+  );
+}
+
+// ============================================================================
+// 1. State Meanings (11 figures)
+// ============================================================================
+
 export const NothingCreatedArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M20.21 102.79C18.56 105.93 20.01 109.45 24.57 111.93L67.88 135.43C74.57 139.06 85.43 139.06 92.12 135.43L135.43 111.93C139.99 109.45 141.44 105.93 139.79 102.79M19.55 105.35L19.55 111.15C19.55 113.53 21.23 115.91 24.57 117.73L67.88 141.23C74.57 144.86 85.43 144.86 92.12 141.23L135.43 117.73C138.77 115.91 140.45 113.53 140.45 111.15L140.45 105.35"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M20.21 88.29C18.56 91.43 20.01 94.95 24.57 97.43L67.88 120.93C74.57 124.56 85.43 124.56 92.12 120.93L135.43 97.43C139.99 94.95 141.44 91.43 139.79 88.29M19.55 90.85L19.55 96.65C19.55 99.03 21.23 101.41 24.57 103.23L67.88 126.73C74.57 130.36 85.43 130.36 92.12 126.73L135.43 103.23C138.77 101.41 140.45 99.03 140.45 96.65L140.45 90.85"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M34.01 64.65L24.57 69.77C17.88 73.4 17.88 79.3 24.57 82.93L67.88 106.43C74.57 110.06 85.43 110.06 92.12 106.43L135.43 82.93C142.12 79.3 142.12 73.4 135.43 69.77L125.99 64.65M19.55 76.35L19.55 82.15C19.55 84.53 21.23 86.91 24.57 88.73L67.88 112.23C74.57 115.86 85.43 115.86 92.12 112.23L135.43 88.73C138.77 86.91 140.45 84.53 140.45 82.15L140.45 76.35"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M80 16.04C75.61 16.04 71.22 16.95 67.88 18.77L24.57 42.27C17.88 45.9 17.88 51.8 24.57 55.43L67.88 78.93C74.57 82.56 85.43 82.56 92.12 78.93L135.43 55.43C142.12 51.8 142.12 45.9 135.43 42.27L92.12 18.77C88.78 16.95 84.39 16.04 80 16.04Z"
-      strokeDasharray="4.94 6.82"
-      strokeDashoffset="2.47"
-      strokeOpacity="0.92"
-    />
-    <path d="M70 48.85L90 48.85M80 42.05L80 55.65" strokeOpacity="0.92" />
+    <ShadowGroup>
+      <CardRect h={58} rx={10} tone="back" w={76} x={38} y={30} />
+      <CardRect h={62} rx={11} tone="mid" w={88} x={32} y={42} />
+      <CardRect h={66} rx={12} tone="front" w={100} x={26} y={56} />
+      <path
+        d="M44 78H92M44 92H76"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2.4"
+      />
+    </ShadowGroup>
+    <BadgeCircle cx={120} cy={114} icon="plus" />
   </Art>
 );
 
 export const FillsOnItsOwnArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M25.3 52.99L24.57 53.38C16.44 57.8 16.44 64.95 24.57 69.36L104.25 112.6C112.38 117.02 125.56 117.02 133.69 112.6L135.43 111.66C143.56 107.25 143.56 100.1 135.43 95.68L134.7 95.29M18.48 61.37L18.48 67.87C18.48 70.77 20.51 73.66 24.57 75.86L104.25 119.1C112.38 123.52 125.56 123.52 133.69 119.1L135.43 118.16C139.49 115.96 141.52 113.07 141.52 110.17L141.52 103.67"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M56.39 69.71L59.04 71.15M91.03 88.51L93.68 89.95"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M45.36 37.59C35.55 37.59 27.6 41.9 27.6 47.22C27.6 52.55 35.55 56.86 45.36 56.86C55.17 56.86 63.12 52.55 63.12 47.22C63.12 41.9 55.17 37.59 45.36 37.59ZM27.6 58.72C27.6 64.05 35.55 68.36 45.36 68.36C55.17 68.36 63.12 64.05 63.12 58.72"
-      strokeDasharray="4.84 6.16"
-      strokeDashoffset="2.42"
-      strokeOpacity="0.24"
-    />
-    <path
-      d="M80 56.39C70.19 56.39 62.24 60.7 62.24 66.02C62.24 71.35 70.19 75.66 80 75.66C89.81 75.66 97.76 71.35 97.76 66.02C97.76 60.7 89.81 56.39 80 56.39ZM62.24 77.52C62.24 82.85 70.19 87.16 80 87.16C89.81 87.16 97.76 82.85 97.76 77.52"
-      strokeDasharray="4.84 6.16"
-      strokeDashoffset="2.42"
-      strokeOpacity="0.48"
-    />
-    <path
-      d="M114.64 75.19C104.83 75.19 96.88 79.5 96.88 84.82C96.88 90.15 104.83 94.46 114.64 94.46C124.45 94.46 132.4 90.15 132.4 84.82C132.4 79.5 124.45 75.19 114.64 75.19ZM96.88 84.82L96.88 96.32C96.88 101.65 104.83 105.96 114.64 105.96C124.45 105.96 132.4 101.65 132.4 96.32L132.4 84.82"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={104} rx={22} tone="front" w={104} x={28} y={28} />
+      {/* Incoming downward arrow */}
+      <path
+        d="M80 49V76M69 65.5L80 76.5L91 65.5"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="4.6"
+      />
+      {/* Minimal U-notch tray */}
+      <path
+        d="M52 84H68L72 91H88L92 84H108V101C108 104.9 104.9 108 101 108H59C55.1 108 52 104.9 52 101V84Z"
+        fill="var(--art-glyph)"
+      />
+      <path
+        d="M52 84L57.5 72M108 84L102.5 72"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeWidth="4.2"
+      />
+    </ShadowGroup>
   </Art>
 );
 
-export const NoResultsArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M63.64 71.55L24.57 92.76C17.88 96.39 17.88 102.28 24.57 105.92L67.88 129.42C74.57 133.05 85.43 133.05 92.12 129.42L135.43 105.92C142.12 102.28 142.12 96.39 135.43 92.76L96.36 71.55M19.55 99.34L19.55 105.14C19.55 107.52 21.23 109.9 24.57 111.72L67.88 135.22C74.57 138.85 85.43 138.85 92.12 135.22L135.43 111.72C138.77 109.9 140.45 107.52 140.45 105.14L140.45 99.34"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M80 87.37C67.82 87.37 57.95 92.73 57.95 99.34C57.95 105.94 67.82 111.3 80 111.3C92.18 111.3 102.05 105.94 102.05 99.34C102.05 92.73 92.18 87.37 80 87.37Z"
-      strokeDasharray="3.82 5.28"
-      strokeDashoffset="1.91"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M80 36.54C69.02 36.54 60.11 41.37 60.11 47.34C60.11 53.3 69.02 58.13 80 58.13C90.98 58.13 99.89 53.3 99.89 47.34C99.89 41.37 90.98 36.54 80 36.54Z"
-      strokeOpacity="0.24"
-    />
-    <path
-      d="M80 22.06C60.38 22.06 44.48 30.69 44.48 41.34C44.48 51.98 60.38 60.61 80 60.61C99.62 60.61 115.52 51.98 115.52 41.34C115.52 30.69 99.62 22.06 80 22.06ZM44.48 41.34C45.48 59.11 65.14 66.34 67.14 72.34C67.14 76.19 72.9 79.31 80 79.31C87.1 79.31 92.86 76.19 92.86 72.34C94.86 66.34 114.52 59.11 115.52 41.34"
-      strokeOpacity="0.56"
-    />
-  </Art>
-);
+export const NoResultsArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <g transform="rotate(-12 52 80)">
+          <CardRect h={62} rx={8} tone="back" w={52} x={24} y={48} />
+          <circle
+            cx={35}
+            cy={60}
+            r={3.5}
+            stroke="var(--art-glyph-muted)"
+            strokeWidth="1.6"
+          />
+          <path
+            d="M32 72H62M32 80H56M32 88H60"
+            stroke="var(--art-glyph-muted)"
+            strokeLinecap="round"
+            strokeWidth="1.8"
+          />
+        </g>
+        <DocSheet
+          fold={12}
+          h={64}
+          rx={8}
+          rotate="rotate(11 112 82)"
+          tone="back"
+          w={50}
+          x={88}
+          y={50}
+        >
+          <path
+            d="M96 72H126M96 80H120M96 88H124"
+            stroke="var(--art-glyph-muted)"
+            strokeLinecap="round"
+            strokeWidth="1.8"
+          />
+        </DocSheet>
+        <CardRect h={68} rx={9} tone="mid" w={72} x={42} y={36} />
+        <circle
+          cx={54}
+          cy={49}
+          r={4}
+          stroke="var(--art-glyph-muted)"
+          strokeWidth="1.7"
+        />
+        <path
+          d="M57 52L60 55M50 64H96M50 74H88M50 84H92"
+          stroke="var(--art-glyph-muted)"
+          strokeLinecap="round"
+          strokeWidth="1.8"
+        />
+      </ShadowGroup>
+      <g filter={a.bsh}>
+        <path
+          d="M104 98L127 121"
+          stroke={a.badge}
+          strokeLinecap="round"
+          strokeWidth="9"
+        />
+        <path
+          d="M98 92L106 100"
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeWidth="4.5"
+        />
+        <circle
+          cx={84}
+          cy={78}
+          fill="var(--art-glass)"
+          r={24}
+          stroke={a.badge}
+          strokeWidth="5.5"
+        />
+        <path
+          d="M72 68C75 63.5 80.5 61 86 61.5"
+          stroke="var(--art-rim-hi)"
+          strokeLinecap="round"
+          strokeWidth="2"
+        />
+      </g>
+    </Art>
+  );
+};
 
 export const AllCaughtUpArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M20.62 92.97C20.61 93.23 20.6 93.49 20.6 93.75C20.6 111.55 47.19 125.99 80 125.99C112.81 125.99 139.4 111.55 139.4 93.75C139.4 93.49 139.39 93.23 139.38 92.97M20.6 93.75L20.6 101.25C20.6 119.05 47.19 133.49 80 133.49C112.81 133.49 139.4 119.05 139.4 101.25L139.4 93.75"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M20.62 75.47C20.61 75.73 20.6 75.99 20.6 76.25C20.6 94.05 47.19 108.49 80 108.49C112.81 108.49 139.4 94.05 139.4 76.25C139.4 75.99 139.39 75.73 139.38 75.47M20.6 76.25L20.6 83.75C20.6 101.55 47.19 115.99 80 115.99C112.81 115.99 139.4 101.55 139.4 83.75L139.4 76.25"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M80 26.51C47.19 26.51 20.6 40.95 20.6 58.75C20.6 76.55 47.19 90.99 80 90.99C112.81 90.99 139.4 76.55 139.4 58.75C139.4 40.95 112.81 26.51 80 26.51ZM20.6 58.75L20.6 66.25C20.6 84.05 47.19 98.49 80 98.49C112.81 98.49 139.4 84.05 139.4 66.25L139.4 58.75"
-      strokeOpacity="0.56"
-    />
-    <path d="M65.5 59.25L76 68.25L96 50.25" strokeOpacity="0.92" />
+    <ShadowGroup>
+      <CardRect h={82} rx={10} tone="back" w={72} x={44} y={36} />
+      <CardRect h={82} rx={10} tone="mid" w={72} x={39} y={32} />
+      <CardRect h={82} rx={10} tone="front" w={74} x={33} y={28} />
+      <path
+        d="M45 50L49 54L56 46M45 68L49 72L56 64M45 86L49 90L56 82"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.2"
+      />
+      <path
+        d="M64 50H93M64 68H89M64 86H84"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2.2"
+      />
+    </ShadowGroup>
+    <BadgeCircle cx={112} cy={108} icon="check" r={21} />
   </Art>
 );
 
 export const NothingSelectedArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M88.14 46.61C87.67 46.01 86.97 45.44 86.06 44.95L80.87 42.13C77.04 40.05 70.84 40.05 67.01 42.13L20.24 67.5C16.42 69.58 16.42 72.95 20.24 75.03L25.44 77.84C29.27 79.92 35.47 79.92 39.3 77.84L62.27 65.38M17.37 71.27L17.37 76.86C17.37 78.23 18.33 79.59 20.24 80.63L25.44 83.44C29.27 85.52 35.47 85.52 39.3 83.44L64.8 69.6"
-      strokeOpacity="0.24"
+    <ShadowGroup>
+      <CardRect h={24} rx={7} tone="mid" w={104} x={28} y={32} />
+      <rect
+        fill="var(--art-glyph-muted)"
+        height="10"
+        rx="2.5"
+        width="10"
+        x="36"
+        y="39"
+      />
+      <path
+        d="M54 44H110"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2.4"
+      />
+
+      <CardRect h={24} rx={7} tone="mid" w={104} x={28} y={104} />
+      <rect
+        fill="var(--art-glyph-muted)"
+        height="10"
+        rx="2.5"
+        width="10"
+        x="36"
+        y="111"
+      />
+      <path
+        d="M54 116H104"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2.4"
+      />
+    </ShadowGroup>
+    <rect
+      fill="var(--art-glass)"
+      height="28"
+      rx="8"
+      stroke="var(--art-dot-ring)"
+      strokeDasharray="3.2 4"
+      strokeWidth="1.5"
+      width="110"
+      x="25"
+      y="66"
+    />
+    <rect
+      height="10"
+      rx="2.5"
+      stroke="var(--art-glyph)"
+      strokeWidth="1.6"
+      width="10"
+      x="36"
+      y="75"
     />
     <path
-      d="M72.82 74.11L47.09 88.08C43.26 90.15 43.26 93.52 47.09 95.59L52.29 98.41C56.11 100.49 62.32 100.49 66.14 98.41L112.91 73.03C116.74 70.96 116.74 67.59 112.91 65.52L108.03 62.87M44.22 91.84L44.22 97.44C44.22 98.8 45.18 100.16 47.09 101.19L52.29 104.02C56.11 106.09 62.32 106.09 66.14 104.02L112.91 78.64C114.82 77.6 115.78 76.24 115.78 74.88L115.78 69.28"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M120.7 83.27L73.94 108.64C70.11 110.72 70.11 114.09 73.94 116.16L79.13 118.98C82.96 121.06 89.16 121.06 92.99 118.98L139.76 93.61C143.58 91.53 143.58 88.16 139.76 86.08L134.56 83.27C130.73 81.19 124.53 81.19 120.7 83.27M71.07 112.41L71.07 118C71.07 119.37 72.02 120.73 73.94 121.77L79.13 124.59C82.96 126.66 89.16 126.66 92.99 124.59L139.76 99.2C141.67 98.17 142.63 96.81 142.63 95.44L142.63 89.84"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M121.57 33.86C119.06 33.86 116.55 34.38 114.64 35.41L67.88 60.8C64.05 62.87 64.05 66.24 67.88 68.31L73.07 71.13C76.9 73.21 83.1 73.21 86.93 71.13L133.69 45.76C137.52 43.68 137.52 40.31 133.69 38.23L128.5 35.41C126.58 34.38 124.08 33.86 121.57 33.86Z"
-      strokeDasharray="3.5 4.84"
-      strokeDashoffset="1.75"
-      strokeOpacity="0.92"
+      d="M54 80H116"
+      stroke="var(--art-glyph)"
+      strokeLinecap="round"
+      strokeWidth="2.4"
     />
   </Art>
 );
 
-export const NotDeployedArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M45.99 72.44C29.57 78.4 18.76 88.56 18.76 100.08C18.76 118.44 46.18 133.32 80 133.32C113.82 133.32 141.24 118.44 141.24 100.08C141.24 88.56 130.43 78.4 114.01 72.44M18.76 100.08L18.76 105.88C18.76 124.24 46.18 139.12 80 139.12C113.82 139.12 141.24 124.24 141.24 105.88L141.24 100.08"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M45.79 86.06C40.36 89.96 37.13 94.82 37.13 100.08C37.13 112.93 56.33 123.35 80 123.35C103.67 123.35 122.87 112.93 122.87 100.08C122.87 94.82 119.64 89.96 114.21 86.06"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M78.53 43.87C76.22 44.04 73.98 44.61 72.21 45.57L51.42 56.85C49.27 58.02 48.19 59.55 48.19 61.08L48.19 100.08C48.19 101.61 49.27 103.14 51.42 104.31L72.21 115.59C76.51 117.93 83.49 117.93 87.79 115.59L108.58 104.31C110.73 103.14 111.81 101.61 111.81 100.08L111.81 61.08C111.81 59.55 110.73 58.02 108.58 56.85L87.79 45.57C87.66 45.5 87.52 45.43 87.38 45.36M48.19 61.08C48.19 62.61 49.27 64.14 51.42 65.31L72.21 76.59C76.51 78.93 83.49 78.93 87.79 76.59L108.58 65.31C110.73 64.14 111.81 62.61 111.81 61.08M80 78.35L80 117.35"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M80 59.08C81 38.08 94 24.08 113 22.08"
-      strokeDasharray="4.8 6.4"
-      strokeOpacity="0.92"
-    />
-    <path d="M105.5 20.88L113 22.08L110.8 29.08" strokeOpacity="0.92" />
-  </Art>
-);
+export const NotDeployedArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M38 40H106L118 56H26L38 40Z"
+          fill={a.fill("mid")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <CardRect h={62} rx={9} tone="front" w={92} x={26} y={54} />
+        <path
+          d="M65 40H79V74C79 75.7 77.7 77 76 77H68C66.3 77 65 75.7 65 74V40Z"
+          fill={a.fill("sheet")}
+          stroke="var(--art-rim-lo)"
+          strokeWidth="1"
+        />
+        <path
+          d="M38 96H62M38 104H52"
+          stroke="var(--art-glyph-muted)"
+          strokeLinecap="round"
+          strokeWidth="2.2"
+        />
+      </ShadowGroup>
+      <BadgeCircle cx={116} cy={108} icon="arrow-up" r={21} />
+    </Art>
+  );
+};
 
-export const ComingSoonArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M135.76 81.5C135.76 79.29 134.2 77.08 131.1 75.39L91.26 53.77C85.04 50.4 74.96 50.4 68.74 53.77L28.9 75.39C25.8 77.08 24.24 79.29 24.24 81.5"
-      strokeOpacity="0.22"
-    />
-    <path
-      d="M24.24 81.5L24.24 112.5C24.24 114.71 25.8 116.92 28.9 118.61L68.74 140.23C74.96 143.6 85.04 143.6 91.26 140.23L131.1 118.61C134.2 116.92 135.76 114.71 135.76 112.5L135.76 81.5M24.24 81.5C24.24 83.71 25.8 85.92 28.9 87.61L68.74 109.23C74.96 112.6 85.04 112.6 91.26 109.23L131.1 87.61C134.2 85.92 135.76 83.71 135.76 81.5M80 111.76L80 142.76"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M24.24 76.7L24.24 52.3M135.76 76.7L135.76 52.3M80 106.96L80 82.56"
-      strokeDasharray="4.2 5.8"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M80 17.24C75.93 17.24 71.85 18.08 68.74 19.77L28.9 41.39C22.69 44.76 22.69 50.24 28.9 53.61L68.74 75.23C74.96 78.6 85.04 78.6 91.26 75.23L131.1 53.61C137.31 50.24 137.31 44.76 131.1 41.39L91.26 19.77C88.15 18.08 84.07 17.24 80 17.24Z"
-      strokeDasharray="5.46 7.55"
-      strokeDashoffset="2.73"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const ComingSoonArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M54 36H106V46C106 60 92 70 84 78V82C92 90 106 100 106 114V124H54V114C54 100 68 90 76 82V78C68 70 54 60 54 46V36Z"
+          fill={a.fill("mid")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M64 56C69 52 91 55 96 58C93 65 85 71 80 75C75 71 67 65 64 56Z"
+          fill={a.fill("sheet")}
+        />
+        <path
+          d="M62 120C65 109 73 101 80 101C87 101 95 109 98 120Z"
+          fill={a.fill("sheet")}
+        />
+        <path
+          d="M80 83V96"
+          stroke="var(--art-glyph)"
+          strokeDasharray="2 4"
+          strokeLinecap="round"
+          strokeWidth="2.2"
+        />
+        <CardRect h={9} rx={4.5} tone="front" w={64} x={48} y={29} />
+        <CardRect h={9} rx={4.5} tone="front" w={64} x={48} y={122} />
+      </ShadowGroup>
+    </Art>
+  );
+};
 
-export const GoneArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M32.55 91.69L24.57 96.02C17.88 99.65 17.88 105.55 24.57 109.18L67.88 132.68C74.57 136.31 85.43 136.31 92.12 132.68L135.43 109.18C142.12 105.55 142.12 99.65 135.43 96.02L127.45 91.69M19.55 102.6L19.55 108.4C19.55 110.78 21.23 113.16 24.57 114.98L67.88 138.48C74.57 142.11 85.43 142.11 92.12 138.48L135.43 114.98C138.77 113.16 140.45 110.78 140.45 108.4L140.45 102.6"
-      strokeOpacity="0.24"
-    />
-    <path
-      d="M27.92 69.21L24.57 71.02C17.88 74.65 17.88 80.55 24.57 84.18L67.88 107.68C74.57 111.31 85.43 111.31 92.12 107.68L135.43 84.18C142.12 80.55 142.12 74.65 135.43 71.02L132.08 69.21"
-      strokeDasharray="4.94 6.82"
-      strokeDashoffset="2.47"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M67.88 21.52L24.57 45.02C17.88 48.65 17.88 54.55 24.57 58.18L67.88 81.68C74.57 85.31 85.43 85.31 92.12 81.68L135.43 58.18C142.12 54.55 142.12 48.65 135.43 45.02L92.12 21.52C85.43 17.89 74.57 17.89 67.88 21.52ZM19.55 51.6L19.55 57.4C19.55 59.78 21.23 62.16 24.57 63.98L67.88 87.48C74.57 91.11 85.43 91.11 92.12 87.48L135.43 63.98C138.77 62.16 140.45 59.78 140.45 57.4L140.45 51.6"
-      strokeOpacity="0.56"
-    />
-  </Art>
-);
+export const GoneArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <g transform="translate(80 80) rotate(-45)">
+          {/* Left broken chain link */}
+          <path
+            d="M-9 -16H-33A16 16 0 1 0 -33 16H-9A4.25 4.25 0 0 0 -9 7.5H-33A7.5 7.5 0 1 1 -33 -7.5H-9A4.25 4.25 0 0 0 -9 -16Z"
+            fill={a.fill("mid")}
+            stroke={a.rim}
+            strokeLinejoin="round"
+            strokeWidth="1.2"
+          />
+          {/* Right broken chain link */}
+          <path
+            d="M9 -16H33A16 16 0 1 1 33 16H9A4.25 4.25 0 0 1 9 7.5H33A7.5 7.5 0 1 0 33 -7.5H9A4.25 4.25 0 0 1 9 -16Z"
+            fill={a.fill("front")}
+            stroke={a.rim}
+            strokeLinejoin="round"
+            strokeWidth="1.2"
+          />
+          {/* Subtle separation ticks */}
+          <path
+            d="M0 -19V-26M-7 -17L-12 -23M0 19V26M7 17L12 23"
+            stroke="var(--art-dot-ring)"
+            strokeLinecap="round"
+            strokeWidth="2"
+          />
+        </g>
+      </ShadowGroup>
+    </Art>
+  );
+};
 
-export const CouldntLoadArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M74.57 62.48L74.57 48.79C74.57 47.26 73.49 45.73 71.34 44.56L55.75 36.1C51.45 33.76 44.47 33.76 40.16 36.1L19.38 47.38C17.23 48.55 16.15 50.08 16.15 51.61L16.15 73.61C16.15 75.14 17.23 76.67 19.38 77.84L34.97 86.3C39.27 88.64 46.25 88.64 50.56 86.3L59.04 81.69M16.15 51.61C16.15 53.14 17.23 54.67 19.38 55.84L34.97 64.3C39.27 66.64 46.25 66.64 50.56 64.3L71.34 53.02C73.49 51.85 74.57 50.32 74.57 48.79M42.76 66.05L42.76 88.05"
-      strokeOpacity="0.44"
-    />
-    <path
-      d="M63.55 62.78L57.48 66.07C55.33 67.24 55.33 69.13 57.48 70.3L61.81 72.65C63.97 73.82 67.46 73.82 69.61 72.65L75.67 69.36C77.82 68.19 77.82 66.3 75.67 65.13L71.34 62.78C69.19 61.61 65.7 61.61 63.55 62.78ZM55.87 68.19L55.87 76.69C55.87 77.45 56.41 78.22 57.48 78.8L61.81 81.15C63.97 82.32 67.46 82.32 69.61 81.15L75.67 77.86C76.75 77.28 77.28 76.51 77.28 75.75L77.28 67.25"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M78.87 73.16L87.53 77.86M71.08 77.39L79.74 82.09"
-      strokeDasharray="3.2 3.8"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M99.49 77.06L96.45 75.41C94.3 74.24 90.81 74.24 88.66 75.41L82.6 78.7C80.45 79.87 80.45 81.76 82.6 82.93L85.89 84.71M80.98 80.81L80.98 89.31C80.98 90.08 81.52 90.85 82.6 91.43L83.63 91.99"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M109.44 73.7L88.66 84.98C86.51 86.15 85.43 87.68 85.43 89.21L85.43 111.21C85.43 112.74 86.51 114.27 88.66 115.44L104.25 123.9C108.55 126.24 115.53 126.24 119.84 123.9L140.62 112.62C142.77 111.45 143.85 109.92 143.85 108.39L143.85 86.39C143.85 84.86 142.77 83.33 140.62 82.16L125.03 73.7C120.73 71.36 113.75 71.36 109.44 73.7ZM85.43 89.21C85.43 90.74 86.51 92.27 88.66 93.44L104.25 101.9C108.55 104.24 115.53 104.24 119.84 101.9L140.62 90.62C142.77 89.45 143.85 87.92 143.85 86.39M112.04 103.65L112.04 125.65"
-      strokeOpacity="0.56"
-    />
-  </Art>
-);
+export const CouldntLoadArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M44 108H116C127 108 135 100 135 89.5C135 80 128 72.3 118.8 71.2C116.2 55.6 102.8 44 86.5 44C72.6 44 60.8 52.6 56.2 64.8C54.3 64.3 52.3 64 50.2 64C36.8 64 26 74.8 26 88C26 99.5 33.8 108 44 108Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+      </ShadowGroup>
+      {/* Clean cutout gap + diagonal slash */}
+      <path
+        d="M52 122L108 38"
+        stroke="var(--art-base)"
+        strokeLinecap="round"
+        strokeWidth="10"
+      />
+      <path
+        d="M52 122L108 38"
+        stroke={a.badge}
+        strokeLinecap="round"
+        strokeWidth="5.2"
+      />
+    </Art>
+  );
+};
 
-export const NoAccessArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M61.81 26.27L28.9 44.13C25.8 45.82 24.24 48.03 24.24 50.24L24.24 102.24C24.24 104.45 25.8 106.66 28.9 108.35L75.67 133.73C81.89 137.1 91.97 137.1 98.19 133.73L131.1 115.87C134.2 114.18 135.76 111.97 135.76 109.76L135.76 57.76C135.76 55.55 134.2 53.34 131.1 51.65L84.33 26.27C78.11 22.9 68.03 22.9 61.81 26.27ZM24.24 50.24C24.24 52.45 25.8 54.66 28.9 56.35L75.67 81.73C81.89 85.1 91.97 85.1 98.19 81.73L131.1 63.87C134.2 62.18 135.76 59.97 135.76 57.76M86.93 84.26L86.93 136.26"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M24.24 68.24C24.24 70.45 25.8 72.66 28.9 74.35L42.09 81.51M62.48 92.57L75.67 99.73C81.89 103.1 91.97 103.1 98.19 99.73L131.1 81.87C134.2 80.18 135.76 77.97 135.76 75.76"
-      strokeOpacity="0.40"
-    />
-    <path
-      d="M49.26 75.39L55.32 78.69C57.95 80.11 60.08 83.73 60.08 86.77L60.08 95.77C60.08 98.81 57.95 100.11 55.32 98.69L49.26 95.39C46.63 93.97 44.49 90.35 44.49 87.31L44.49 78.31C44.49 75.27 46.63 73.97 49.26 75.39ZM48.65 86.57L55.92 90.51"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const NoAccessArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M54 70V50C54 35.6 65.6 24 80 24C94.4 24 106 35.6 106 50V70H94V50C94 42.3 87.7 36 80 36C72.3 36 66 42.3 66 50V70H54Z"
+          fill={a.fill("mid")}
+          stroke={a.rim}
+          strokeWidth="1.2"
+        />
+        <CardRect h={68} rx={20} tone="front" w={88} x={36} y={66} />
+        <path
+          d="M80 88C84.2 88 87.6 91.4 87.6 95.6C87.6 98.4 86.1 100.8 83.8 102.1V112C83.8 114.1 82.1 115.8 80 115.8C77.9 115.8 76.2 114.1 76.2 112V102.1C73.9 100.8 72.4 98.4 72.4 95.6C72.4 91.4 75.8 88 80 88Z"
+          fill="var(--art-well)"
+          stroke="var(--art-rim-lo)"
+          strokeLinejoin="round"
+          strokeWidth="1"
+        />
+      </ShadowGroup>
+    </Art>
+  );
+};
 
 export const NothingToPreviewArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M18.69 93.75C16.62 96.61 17.71 100 21.98 102.31L60.08 122.99C65.82 126.1 75.13 126.1 80.87 122.99L138.02 91.97C142.29 89.66 143.38 86.27 141.31 83.41M17.67 96.67L17.67 101.67C17.67 103.71 19.11 105.75 21.98 107.31L60.08 127.99C65.82 131.1 75.13 131.1 80.87 127.99L138.02 96.97C140.89 95.41 142.33 93.37 142.33 91.33L142.33 86.33"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M18.69 79.75C16.62 82.61 17.71 86 21.98 88.31L60.08 108.99C65.82 112.1 75.13 112.1 80.87 108.99L138.02 77.97C142.29 75.66 143.38 72.27 141.31 69.41M17.67 82.67L17.67 87.67C17.67 89.71 19.11 91.75 21.98 93.31L60.08 113.99C65.82 117.1 75.13 117.1 80.87 113.99L138.02 82.97C140.89 81.41 142.33 79.37 142.33 77.33L142.33 72.33"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M79.13 32.01L21.98 63.03C16.24 66.14 16.24 71.2 21.98 74.31L60.08 94.99C65.82 98.1 75.13 98.1 80.87 94.99L138.02 63.97C143.76 60.86 143.76 55.8 138.02 52.69L99.92 32.01C94.18 28.9 84.87 28.9 79.13 32.01ZM17.67 68.67L17.67 73.67C17.67 75.71 19.11 77.75 21.98 79.31L60.08 99.99C65.82 103.1 75.13 103.1 80.87 99.99L138.02 68.97C140.89 67.41 142.33 65.37 142.33 63.33L142.33 58.33"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M77.06 45.92L112.39 65.1M62.33 53.91L87.45 67.54M47.61 61.9L62.55 70.01"
-      strokeDasharray="5.4 6.2"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <WindowCard h={84} rx={11} tone="front" w={108} x={26} y={38}>
+        <rect
+          fill="var(--art-well)"
+          height="52"
+          rx="6"
+          stroke="var(--art-dot-ring)"
+          strokeDasharray="3 4"
+          strokeWidth="1.3"
+          width="84"
+          x="38"
+          y="59"
+        />
+        <circle cx={56} cy={74} fill="var(--art-glyph-muted)" r={5} />
+        <path
+          d="M46 103L65 84L79 97L93 82L112 103Z"
+          fill="var(--art-mid-bot)"
+        />
+      </WindowCard>
+    </ShadowGroup>
   </Art>
 );
 
-export const PageNotFoundArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M114.79 110.7C111.28 110.7 107.91 109.94 105.43 108.59L67.99 88.28C65.51 86.93 64.12 85.1 64.12 83.2C64.12 81.29 65.51 79.46 67.99 78.12L82.97 69.99C85.45 68.64 88.82 67.89 92.33 67.89C95.84 67.89 99.2 68.64 101.69 69.99L139.12 90.31C141.61 91.65 143 93.48 143 95.39C143 97.29 141.61 99.12 139.12 100.47L124.15 108.59C121.67 109.94 118.3 110.7 114.79 110.7ZM143 99.71C143 101.61 141.61 103.44 139.12 104.79L124.15 112.92C121.67 114.26 118.3 115.02 114.79 115.02C111.28 115.02 107.91 114.26 105.43 112.92L91.14 105.16M70.89 94.17L67.99 92.6C65.51 91.25 64.12 89.42 64.12 87.52M143 95.39L143 99.71M64.12 83.2L64.12 87.52"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M38.04 136.27C35.94 136.27 33.92 135.81 32.43 135.01L19.33 127.89C17.84 127.09 17 125.99 17 124.85C17 123.7 17.84 122.61 19.33 121.8L32.43 114.69C33.92 113.88 35.94 113.43 38.04 113.43C40.15 113.43 42.17 113.88 43.66 114.69L44.07 114.91M59.09 124.98C59.02 126.07 58.2 127.12 56.76 127.89L43.66 135.01C42.17 135.81 40.15 136.27 38.04 136.27M59.09 129.17C59.09 130.31 58.25 131.41 56.76 132.22L43.66 139.33C42.17 140.14 40.15 140.59 38.04 140.59C35.94 140.59 33.92 140.14 32.43 139.33L19.33 132.22C17.84 131.41 17 130.31 17 129.17M59.09 124.98L59.09 129.17M17 124.85L17 129.17"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M67.99 120.01C65.89 120.01 63.87 119.56 62.38 118.75L49.28 111.64C47.79 110.83 46.95 109.74 46.95 108.59C46.95 107.45 47.79 106.35 49.28 105.55L62.38 98.43C63.87 97.63 65.89 97.17 67.99 97.17C70.1 97.17 72.12 97.63 73.61 98.43L86.71 105.55C88.2 106.35 89.04 107.45 89.04 108.59C89.04 109.74 88.2 110.83 86.71 111.64L73.61 118.75C72.12 119.56 70.1 120.01 67.99 120.01ZM89.04 112.92C89.04 114.06 88.2 115.16 86.71 115.96L73.61 123.07C72.12 123.88 70.1 124.34 67.99 124.34C65.89 124.34 63.87 123.88 62.38 123.07L49.28 115.96C47.79 115.16 46.95 114.06 46.95 112.92M89.04 108.59L89.04 112.92M46.95 108.59L46.95 112.92"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M121.88 43.4C120.12 40.42 117.74 37.99 115.26 36.64L89.05 22.42C86.57 21.07 84.19 20.92 82.43 21.99C80.68 23.07 79.69 25.28 79.69 28.15L79.69 67.05C79.69 69.92 80.68 73.21 82.43 76.18C84.19 79.16 86.57 81.59 89.05 82.94L115.26 97.16C117.74 98.51 120.12 98.66 121.88 97.59C123.63 96.52 124.62 94.3 124.62 91.44L124.62 52.53C124.62 49.66 123.63 46.38 121.88 43.4ZM124.48 96.19C125.41 95.68 126.15 94.86 126.66 93.78C127.16 92.71 127.42 91.39 127.42 89.91L127.42 51.01C127.42 48.14 126.44 44.86 124.68 41.88C122.93 38.9 120.55 36.47 118.07 35.12L91.86 20.9C89.48 19.6 87.19 19.41 85.45 20.35M121.67 97.71L124.48 96.19M82.64 21.87L85.45 20.35"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+// ============================================================================
+// 2. Pages (3 figures)
+// ============================================================================
 
-export const SomethingWentWrongArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M73.18 121.18C69.29 121.18 65.55 120.34 62.8 118.85L21.3 96.32C18.55 94.83 17 92.8 17 90.69C17 88.58 18.55 86.55 21.3 85.06L27.12 81.9M114.95 101.8C114.86 101.85 114.77 101.9 114.68 101.95L83.55 118.85C80.8 120.34 77.07 121.18 73.18 121.18M118.98 102.31C118.98 104.43 117.43 106.45 114.68 107.94L83.55 124.84C80.8 126.33 77.07 127.17 73.18 127.17C69.29 127.17 65.55 126.33 62.8 124.84L21.3 102.31C18.55 100.82 17 98.79 17 96.68M118.98 100.44L118.98 102.31M17 90.69L17 96.68"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M70.22 105.07C66.43 104.59 63.14 103.32 61.08 101.53L29.97 74.51C27.91 72.72 27.25 70.56 28.12 68.5C29 66.44 31.34 64.66 34.64 63.54L38.93 62.09M119.31 76.96L123.3 80.43C125.36 82.22 126.03 84.38 125.15 86.44C124.28 88.5 121.93 90.28 118.63 91.4L81.3 104.06C78 105.18 74.01 105.54 70.22 105.07M125.53 90.64C125.53 91.99 124.9 93.32 123.69 94.5C122.48 95.68 120.74 96.68 118.63 97.39L81.3 110.05C78 111.17 74.01 111.53 70.22 111.06C66.43 110.58 63.14 109.31 61.08 107.52L29.97 80.51C28.52 79.24 27.74 77.78 27.74 76.29M125.53 84.65L125.53 90.64M27.74 70.29L27.74 76.29"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M73.18 93.22C69.29 93.22 65.55 92.38 62.8 90.89L21.3 68.37C18.55 66.87 17 64.85 17 62.73C17 60.62 18.55 58.6 21.3 57.1L52.43 40.21C54.6 39.03 57.39 38.26 60.38 37.99M101.64 81.08L83.55 90.89C80.8 92.38 77.07 93.22 73.18 93.22"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M111.25 70.35C107.61 71.52 103.67 72.06 100.29 71.84L49.33 68.53C45.95 68.31 43.41 67.35 42.27 65.86C41.14 64.38 41.49 62.49 43.25 60.6L63.24 39.32C65.01 37.43 68.04 35.72 71.68 34.54C75.32 33.37 79.26 32.83 82.64 33.05L133.6 36.36C136.98 36.58 139.52 37.54 140.66 39.02C141.8 40.51 141.44 42.4 139.68 44.28L119.69 65.57C117.92 67.45 114.89 69.17 111.25 70.35ZM142.7 46.46C143 47.72 142.46 49.13 141.15 50.53L121.16 71.81C119.39 73.7 116.36 75.41 112.72 76.59C109.08 77.76 105.14 78.3 101.76 78.08L50.8 74.77C48.7 74.64 46.91 74.21 45.57 73.54C44.24 72.86 43.41 71.96 43.17 70.91M141.23 40.22L142.7 46.46M41.7 64.67L43.17 70.91"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const PageNotFoundArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <CardRect h={110} rx={5} tone="back" w={10} x={75} y={25} />
+        {/* Top right-pointing sign: flat left edge at x=46, arrow begins at x=114 */}
+        <path
+          d="M51 40H114L128 52L114 64H51C48.2 64 46 61.8 46 59V45C46 42.2 48.2 40 51 40Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        {/* Bottom left-pointing sign: flat right edge at x=114, arrow begins at x=46 */}
+        <path
+          d="M109 76H46L32 88L46 100H109C111.8 100 114 97.8 114 95V81C114 78.2 111.8 76 109 76Z"
+          fill={a.fill("mid")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+      </ShadowGroup>
+    </Art>
+  );
+};
 
-export const SignedOutArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M83.45 138.58C79.57 138.58 75.84 137.74 73.09 136.25L21.29 108.13C18.54 106.64 17 104.62 17 102.51C17 100.4 18.54 98.38 21.29 96.89L56.02 78.04M124 92.65L138.71 100.64C141.46 102.13 143 104.15 143 106.26C143 108.37 141.46 110.39 138.71 111.88L93.81 136.25C91.07 137.74 87.34 138.58 83.45 138.58M143 110.25C143 112.36 141.46 114.38 138.71 115.87L93.81 140.23C91.07 141.73 87.34 142.56 83.45 142.56C79.57 142.56 75.84 141.73 73.09 140.23L21.29 112.12C18.54 110.63 17 108.61 17 106.5M143 106.26L143 110.25M17 102.51L17 106.5"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M112.69 45.37C111.23 42.89 109.26 40.88 107.2 39.76L74.39 21.95C72.33 20.83 70.35 20.71 68.89 21.6C67.44 22.49 66.62 24.33 66.62 26.71L66.62 53.82M110.08 106.48C111.05 106.56 111.94 106.37 112.69 105.91C114.15 105.02 114.97 103.18 114.97 100.8L114.97 52.95C114.97 50.57 114.15 47.84 112.69 45.37M72.66 52.57L72.66 33.97C72.66 30.67 74.98 29.25 77.84 30.8L103.74 44.86C105.33 45.72 106.75 47.32 107.7 49.13"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M118.56 102.73C119.33 102.31 119.95 101.63 120.37 100.74C120.79 99.84 121.01 98.75 121.01 97.52L121.01 49.67C121.01 47.29 120.19 44.56 118.73 42.09C117.28 39.61 115.3 37.6 113.24 36.48L80.43 18.67C78.45 17.6 76.55 17.44 75.11 18.22M112.52 106.01L118.56 102.73M69.07 21.5L75.11 18.22"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M62.33 61.66C63.61 60.27 65.35 59.27 67.16 58.9L101.36 51.77C103.17 51.39 104.91 51.66 106.19 52.52C107.48 53.37 108.2 54.74 108.2 56.33L108.2 102.19C108.2 103.78 107.48 105.45 106.19 106.84C104.91 108.23 103.17 109.22 101.36 109.6L67.16 116.72C65.35 117.1 63.61 116.83 62.33 115.98C61.04 115.12 60.32 113.75 60.32 112.16L60.32 66.3C60.32 64.72 61.04 63.05 62.33 61.66ZM59.83 112.98C59.29 112.21 59.01 111.3 59.01 110.31L59.01 64.45C59.01 62.86 59.73 61.19 61.01 59.8C62.3 58.41 64.04 57.42 65.85 57.04L100.05 49.92C101.28 49.66 102.49 49.7 103.55 50.03C104.61 50.36 105.48 50.98 106.07 51.81M61.14 114.83L59.83 112.98M107.38 53.66L106.07 51.81"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const SomethingWentWrongArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M70.6 32.4C74.8 25.1 85.2 25.1 89.4 32.4L133.2 108.4C137.4 115.7 132.1 124.8 123.8 124.8H36.2C27.9 124.8 22.6 115.7 26.8 108.4L70.6 32.4Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.3"
+        />
+        <rect fill={a.badge} height="32" rx="4.5" width="9" x="75.5" y="56" />
+        <circle cx="80" cy="102" fill={a.badge} r="5.2" />
+      </ShadowGroup>
+    </Art>
+  );
+};
+
+export const SignedOutArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <CardRect h={96} rx={9} tone="back" w={72} x={38} y={28} />
+        <CardRect h={84} rx={5} tone="well" w={58} x={45} y={34} />
+        <path
+          d="M45 34L84 44V128L45 118V34Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <circle cx={77} cy={84} fill="var(--art-glyph-muted)" r={2.2} />
+      </ShadowGroup>
+      <BadgeCircle cx={114} cy={110} icon="arrow-right" r={20} />
+    </Art>
+  );
+};
+
+// ============================================================================
+// 3. Make & Connect (19 figures)
+// ============================================================================
 
 export const AgentsArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M112.66 78.43C110.26 78.43 107.97 77.91 106.27 76.99L84.97 65.43C83.28 64.51 82.32 63.26 82.32 61.96C82.32 60.66 83.28 59.41 84.97 58.49L106.27 46.93C107.97 46.01 110.26 45.5 112.66 45.5C115.06 45.5 117.36 46.01 119.05 46.93L140.35 58.49C142.05 59.41 143 60.66 143 61.96C143 63.26 142.05 64.51 140.35 65.43L119.05 76.99C117.36 77.91 115.06 78.43 112.66 78.43ZM143 98.04C143 99.34 142.05 100.59 140.35 101.51L119.05 113.07C117.36 113.99 115.06 114.5 112.66 114.5C110.26 114.5 107.97 113.99 106.27 113.07L84.97 101.51C83.28 100.59 82.32 99.34 82.32 98.04M143 61.96L143 98.04M82.32 61.96L82.32 98.04"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M47.34 78.43C44.94 78.43 42.64 77.91 40.95 76.99L19.65 65.43C17.95 64.51 17 63.26 17 61.96C17 60.66 17.95 59.41 19.65 58.49L40.95 46.93C42.64 46.01 44.94 45.5 47.34 45.5C49.74 45.5 52.03 46.01 53.73 46.93L75.03 58.49C76.72 59.41 77.68 60.66 77.68 61.96C77.68 63.26 76.72 64.51 75.03 65.43L53.73 76.99C52.03 77.91 49.74 78.43 47.34 78.43ZM77.68 98.04C77.68 99.34 76.72 100.59 75.03 101.51L53.73 113.07C52.03 113.99 49.74 114.5 47.34 114.5C44.94 114.5 42.64 113.99 40.95 113.07L19.65 101.51C17.95 100.59 17 99.34 17 98.04M77.68 61.96L77.68 98.04M17 61.96L17 98.04M47.34 78.43L47.34 114.5"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M53.73 65.43C52.03 66.35 49.74 66.87 47.34 66.87C44.94 66.87 42.64 66.35 40.95 65.43C39.25 64.51 38.3 63.26 38.3 61.96C38.3 60.66 39.25 59.41 40.95 58.49C42.64 57.57 44.94 57.06 47.34 57.06C49.74 57.06 52.03 57.57 53.73 58.49C55.42 59.41 56.38 60.66 56.38 61.96C56.38 63.26 55.42 64.51 53.73 65.43ZM106.1 61.96L119.22 61.96M112.66 57.53L112.66 66.39"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={96} rx={20} tone="front" w={96} x={26} y={28} />
+      {/* Minimal sleek bot head pill with subtle side tabs */}
+      <rect
+        fill="var(--art-glyph)"
+        height="13"
+        rx="2.5"
+        width="5"
+        x="42"
+        y="70.5"
+      />
+      <rect
+        fill="var(--art-glyph)"
+        height="13"
+        rx="2.5"
+        width="5"
+        x="101"
+        y="70.5"
+      />
+      <rect
+        height="34"
+        rx="17"
+        stroke="var(--art-glyph)"
+        strokeWidth="4"
+        width="54"
+        x="47"
+        y="60"
+      />
+      <circle cx={64} cy={77} fill="var(--art-glyph)" r={4.2} />
+      <circle cx={84} cy={77} fill="var(--art-glyph)" r={4.2} />
+    </ShadowGroup>
+    <BadgeCircle cx={116} cy={114} icon="plus" />
   </Art>
 );
 
-export const CasesArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M136.66 57.01C135.1 54.36 132.98 52.2 130.77 51L73.35 19.83C71.14 18.63 69.02 18.5 67.46 19.45C65.89 20.41 65.02 22.38 65.02 24.93L65.02 61.29C65.02 61.73 65.04 62.17 65.09 62.62M139.11 99.72L139.11 65.14C139.11 62.59 138.23 59.67 136.66 57.01M141.71 101.88C141.82 101.3 141.88 100.66 141.88 100L141.88 63.64C141.88 61.08 141.01 58.16 139.44 55.51C137.88 52.85 135.76 50.69 133.55 49.49L76.13 18.33C74.01 17.17 71.97 17 70.42 17.84M67.64 19.35L70.42 17.84"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M94.19 132.31C90.72 132.31 87.38 131.56 84.93 130.22L21.95 96.05C19.5 94.71 18.12 92.9 18.12 91.02C18.12 89.13 19.5 87.33 21.95 85.99L55.29 67.9C57.75 66.57 61.08 65.82 64.55 65.82C68.03 65.82 71.36 66.57 73.81 67.9L136.79 102.08C139.25 103.41 140.63 105.22 140.63 107.1C140.63 108.99 139.25 110.8 136.79 112.13L103.45 130.22C100.99 131.56 97.66 132.31 94.19 132.31ZM140.63 117.8C140.63 119.68 139.25 121.49 136.79 122.82L103.45 140.92C100.99 142.25 97.66 143 94.19 143C90.72 143 87.38 142.25 84.93 140.92L21.95 106.74C19.5 105.41 18.12 103.6 18.12 101.71M140.63 107.1L140.63 117.8M18.12 91.02L18.12 101.71M94.19 127.16C91.76 127.16 89.43 126.63 87.71 125.7L30.29 94.54C28.57 93.6 27.6 92.34 27.6 91.02C27.6 89.7 28.57 88.43 30.29 87.5L58.07 72.42C59.79 71.49 62.12 70.96 64.55 70.96C66.98 70.96 69.32 71.49 71.04 72.42L128.46 103.58C130.17 104.52 131.14 105.78 131.14 107.1C131.14 108.42 130.17 109.69 128.46 110.62L100.67 125.7C98.95 126.63 96.62 127.16 94.19 127.16Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M92.34 97.53C89.91 97.53 87.57 97.01 85.85 96.08L39.55 70.95C37.83 70.01 36.86 68.75 36.86 67.43C36.86 66.11 37.83 64.84 39.55 63.91L63.63 50.84C65.35 49.91 67.68 49.38 70.11 49.38C72.54 49.38 74.87 49.91 76.59 50.84L122.9 75.97C124.62 76.91 125.58 78.17 125.58 79.49C125.58 80.81 124.62 82.08 122.9 83.01L98.82 96.08C97.1 97.01 94.77 97.53 92.34 97.53ZM125.58 82.7C125.58 84.02 124.62 85.28 122.9 86.22L98.82 99.29C97.1 100.22 94.77 100.74 92.34 100.74C89.91 100.74 87.57 100.22 85.85 99.29L39.55 74.15C37.83 73.22 36.86 71.96 36.86 70.64M125.58 79.49L125.58 82.7M36.86 67.43L36.86 70.64"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M72.67 73.46L89.78 73.46M81.22 67.68L81.22 79.23"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const CasesArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M26 48C26 43.6 29.6 40 34 40H58C61.2 40 64 41.6 65.6 44.4L68 48H120C124.4 48 128 51.6 128 56V116C128 120.4 124.4 124 120 124H34C29.6 124 26 120.4 26 116V48Z"
+          fill={a.fill("back")}
+          stroke={a.rim}
+          strokeWidth="1.2"
+        />
+        <DocSheet fold={13} h={62} rx={7} tone="sheet" w={72} x={41} y={30}>
+          <path
+            d="M52 46H92M52 54H78"
+            stroke="var(--art-glyph-muted)"
+            strokeLinecap="round"
+            strokeWidth="2"
+          />
+        </DocSheet>
+        <path
+          d="M24 68C24 63.6 27.6 60 32 60H122C126.4 60 130 63.6 130 68V116C130 120.4 126.4 124 122 124H32C27.6 124 24 120.4 24 116V68Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeWidth="1.2"
+        />
+        <path
+          d="M38 96H72M38 106H56"
+          stroke="var(--art-glyph-muted)"
+          strokeLinecap="round"
+          strokeWidth="2.2"
+        />
+      </ShadowGroup>
+      <BadgeCircle cx={118} cy={114} icon="plus" />
+    </Art>
+  );
+};
 
-export const DeploymentsArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M128.2 125.72C126.78 125.72 125.42 125.41 124.42 124.87L18.57 67.41C17.56 66.87 17 66.13 17 65.36C17 64.59 17.56 63.86 18.57 63.31L27.58 58.42M84.95 84.98L141.43 115.63C142.44 116.18 143 116.91 143 117.68C143 118.45 142.44 119.19 141.43 119.74L131.98 124.87C130.98 125.41 129.62 125.72 128.2 125.72M143 124.23C143 125 142.44 125.74 141.43 126.28L131.98 131.41C130.98 131.96 129.62 132.26 128.2 132.26C126.78 132.26 125.42 131.96 124.42 131.41L18.57 73.96C17.56 73.42 17 72.68 17 71.91M143 117.68L143 124.23M17 65.36L17 71.91"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M49.98 40.94C48.92 39.13 47.48 37.66 45.97 36.85L36.52 31.72C35.02 30.9 33.58 30.81 32.51 31.46C31.45 32.11 30.85 33.45 30.85 35.19L30.85 61.38C30.85 63.12 31.45 65.11 32.51 66.91C33.58 68.72 35.02 70.19 36.52 71.01L45.97 76.14C47.48 76.95 48.92 77.04 49.98 76.39C51.05 75.74 51.65 74.4 51.65 72.66L51.65 46.47C51.65 44.73 51.05 42.74 49.98 40.94ZM57.01 41.11C56.73 40.02 56.27 38.91 55.66 37.86C54.59 36.06 53.15 34.58 51.65 33.77L42.19 28.64C40.75 27.85 39.36 27.74 38.31 28.31M49.86 76.47L52.17 75.21M32.64 31.38L38.31 28.31M74.56 54.28C73.5 52.47 72.05 51 70.55 50.18L61.1 45.05C59.59 44.24 58.15 44.14 57.09 44.79C56.02 45.45 55.43 46.79 55.43 48.52L55.43 74.72C55.43 76.45 56.02 78.44 57.09 80.25C58.15 82.05 59.59 83.53 61.1 84.34L70.55 89.47C72.05 90.29 73.5 90.38 74.56 89.73C75.62 89.08 76.22 87.74 76.22 86L76.22 59.81C76.22 58.07 75.62 56.08 74.56 54.28ZM80.1 86.73C80.67 86.42 81.12 85.92 81.42 85.27C81.73 84.62 81.89 83.82 81.89 82.92L81.89 56.73C81.89 54.99 81.29 53 80.23 51.2C79.17 49.39 77.72 47.92 76.22 47.1L66.77 41.97C65.32 41.19 63.94 41.07 62.88 41.64M74.43 89.8L80.1 86.73M57.21 44.72L62.88 41.64"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M108.58 72.74C107.52 70.94 106.08 69.46 104.57 68.65L95.12 63.52C93.62 62.7 92.18 62.61 91.11 63.26C90.05 63.91 89.45 65.25 89.45 66.99L89.45 93.18C89.45 94.92 90.05 96.91 91.11 98.71C92.18 100.52 93.62 101.99 95.12 102.81L104.57 107.94C106.08 108.75 107.52 108.85 108.58 108.2C109.65 107.55 110.24 106.2 110.24 104.47L110.24 78.27C110.24 76.54 109.65 74.55 108.58 72.74ZM114.13 105.19C114.69 104.89 115.14 104.39 115.45 103.74C115.76 103.08 115.92 102.28 115.92 101.39L115.92 75.2C115.92 73.46 115.32 71.47 114.25 69.66C113.19 67.86 111.75 66.39 110.24 65.57L100.79 60.44C99.35 59.66 97.96 59.54 96.91 60.11M108.46 108.27L114.13 105.19M91.24 63.19L96.91 60.11"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M93.95 84.19L111.41 84.19M102.68 78.3L102.68 90.08"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const DeploymentsArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <g transform="rotate(45 76 78)">
+          {/* Swept side fins */}
+          <path
+            d="M55 82L34 100L40 112L58 103Z"
+            fill={a.fill("mid")}
+            stroke={a.rim}
+            strokeLinejoin="round"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M97 82L118 100L112 112L94 103Z"
+            fill={a.fill("mid")}
+            stroke={a.rim}
+            strokeLinejoin="round"
+            strokeWidth="1.2"
+          />
+          {/* Rocket fuselage */}
+          <path
+            d="M76 20C94 37 100 62 97.5 98C97.2 103 93.2 107 88 107H64C58.8 107 54.8 103 54.5 98C52 62 58 37 76 20Z"
+            fill={a.fill("front")}
+            stroke={a.rim}
+            strokeLinejoin="round"
+            strokeWidth="1.2"
+          />
+          {/* Nose-cone seam */}
+          <path
+            d="M60 46Q76 52 92 46"
+            stroke="var(--art-rim-lo)"
+            strokeLinecap="round"
+            strokeWidth="1.4"
+          />
+          {/* Porthole window */}
+          <circle
+            cx={76}
+            cy={67}
+            fill={a.fill("mid")}
+            r={13}
+            stroke={a.rim}
+            strokeWidth="1.2"
+          />
+          <circle cx={76} cy={67} fill="var(--art-well)" r={8.5} />
+          {/* Dorsal fin spine */}
+          <rect
+            fill={a.fill("mid")}
+            height="26"
+            rx="3.5"
+            stroke={a.rim}
+            strokeWidth="1.1"
+            width="7"
+            x="72.5"
+            y="88"
+          />
+        </g>
+      </ShadowGroup>
+      <BadgeCircle cx={118} cy={114} icon="plus" />
+    </Art>
+  );
+};
 
-export const ApiKeysArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M70.6 121.15C67.07 121.15 63.69 120.39 61.19 119.04L20.89 97.16C18.4 95.81 17 93.98 17 92.06C17 90.15 18.4 88.31 20.89 86.96L80 54.88C82.49 53.53 85.88 52.77 89.4 52.77C92.93 52.77 96.31 53.53 98.81 54.88L139.11 76.75C141.6 78.1 143 79.94 143 81.85C143 83.77 141.6 85.6 139.11 86.96L80 119.04C77.51 120.39 74.12 121.15 70.6 121.15ZM143 84.96C143 86.87 141.6 88.71 139.11 90.06L80 122.14C77.51 123.49 74.12 124.25 70.6 124.25C67.07 124.25 63.69 123.49 61.19 122.14L20.89 100.27C18.4 98.91 17 97.08 17 95.16M143 81.85L143 84.96M17 92.06L17 95.16"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M95.31 52.55C94.36 49.02 92.53 45.5 90.13 42.6C87.73 39.7 84.91 37.6 82.18 36.67C79.46 35.75 76.98 36.05 75.2 37.54C73.42 39.02 72.44 41.59 72.44 44.79C72.44 47.99 73.42 51.62 75.2 55.04C76.98 58.46 79.46 61.45 82.18 63.48C84.91 65.52 87.73 66.47 90.13 66.18C92.53 65.88 94.36 64.35 95.31 61.86M95.31 52.55L126.41 69.37C127.15 69.77 127.75 70.79 127.75 71.65L127.75 79.52L121.51 76.13C120.95 75.83 120.5 76.11 120.5 76.75L120.5 81.23C120.5 81.87 120.05 82.15 119.49 81.84L116.07 79.98C115.51 79.68 115.06 78.92 115.06 78.27L115.06 73.8C115.06 73.15 114.61 72.39 114.05 72.09L108.81 69.24C108.26 68.94 107.81 69.22 107.81 69.86L107.81 73.29C107.81 73.93 107.36 74.21 106.8 73.91L103.37 72.05C102.82 71.75 102.37 70.98 102.37 70.34L102.37 66.91C102.37 66.26 101.91 65.49 101.36 65.19L95.31 61.86M85.59 51.93C85.59 50.68 85.16 49.25 84.4 47.95C83.63 46.65 82.59 45.59 81.51 45C80.43 44.41 79.39 44.35 78.63 44.82C77.86 45.28 77.43 46.25 77.43 47.5C77.43 48.75 77.86 50.18 78.63 51.48C79.39 52.78 80.43 53.84 81.51 54.42C82.59 55.01 83.63 55.08 84.4 54.61C85.16 54.14 85.59 53.18 85.59 51.93Z"
-      strokeDasharray="3.4 4.6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M52.32 75.87C51.37 72.35 49.54 68.83 47.14 65.93C44.74 63.03 41.93 60.93 39.2 60C36.47 59.08 34 59.38 32.22 60.87C30.43 62.35 29.46 64.92 29.46 68.12C29.46 71.32 30.43 74.95 32.22 78.37C34 81.79 36.47 84.78 39.2 86.81C41.93 88.85 44.74 89.8 47.14 89.5C49.54 89.21 51.37 87.68 52.32 85.19M52.32 75.87L83.43 92.7C84.17 93.1 84.77 94.12 84.77 94.98L84.77 102.85L78.52 99.46C77.97 99.16 77.51 99.44 77.51 100.08L77.51 104.56C77.51 105.2 77.06 105.48 76.51 105.17L73.08 103.31C72.53 103.01 72.07 102.25 72.07 101.6L72.07 97.12C72.07 96.48 71.62 95.72 71.07 95.41L65.83 92.57C65.27 92.27 64.82 92.55 64.82 93.19L64.82 96.62C64.82 97.26 64.37 97.54 63.81 97.24L60.39 95.38C59.83 95.08 59.38 94.31 59.38 93.67L59.38 90.24C59.38 89.59 58.93 88.82 58.37 88.52L52.32 85.19M42.61 75.26C42.61 74.01 42.18 72.58 41.41 71.28C40.65 69.98 39.61 68.92 38.53 68.33C37.44 67.74 36.41 67.68 35.64 68.14C34.88 68.61 34.45 69.58 34.45 70.83C34.45 72.08 34.88 73.51 35.64 74.81C36.41 76.11 37.44 77.17 38.53 77.75C39.61 78.34 40.65 78.41 41.41 77.94C42.18 77.47 42.61 76.51 42.61 75.26Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M119.47 49.64L131.88 49.64M125.67 45.45L125.67 53.83"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const ApiKeysArt = (props: ArtProps) => {
+  const a = useArtScope();
+  const keyPath =
+    "M-6.5 18.9V62L0 68.5L6 63V56.5L2 53L6.5 49.5V43.5L2 40L6.5 36.5V18.9A20 20 0 1 0 -6.5 18.9ZM8.2 -7A5.2 5.2 0 1 0 -2.2 -7A5.2 5.2 0 1 0 8.2 -7Z";
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        {/* Back key */}
+        <g transform="translate(94 58) rotate(28)">
+          <path
+            d={keyPath}
+            fill={a.fill("back")}
+            fillRule="evenodd"
+            stroke={a.rim}
+            strokeLinejoin="round"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M-2 22V58"
+            stroke="var(--art-rim-lo)"
+            strokeLinecap="round"
+            strokeWidth="1.5"
+          />
+        </g>
+        {/* Keyring loop */}
+        <circle
+          cx={88}
+          cy={38}
+          r={13.5}
+          stroke="var(--art-glyph-muted)"
+          strokeWidth="3.2"
+        />
+        {/* Front key */}
+        <g transform="translate(72 52) rotate(44)">
+          <path
+            d={keyPath}
+            fill={a.fill("front")}
+            fillRule="evenodd"
+            stroke={a.rim}
+            strokeLinejoin="round"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M-2 22V58"
+            stroke="var(--art-rim-lo)"
+            strokeLinecap="round"
+            strokeWidth="1.6"
+          />
+        </g>
+      </ShadowGroup>
+      <BadgeCircle cx={118} cy={114} icon="plus" />
+    </Art>
+  );
+};
 
 export const WebhooksArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M46.85 100.17C44.57 100.17 42.39 99.67 40.78 98.8L19.52 87.26C17.91 86.39 17 85.2 17 83.96C17 82.73 17.91 81.54 19.52 80.67L40.78 69.13C42.39 68.25 44.57 67.76 46.85 67.76C49.13 67.76 51.31 68.25 52.93 69.13L74.19 80.67C75.8 81.54 76.7 82.73 76.7 83.96C76.7 85.2 75.8 86.39 74.19 87.26L52.93 98.8C51.31 99.67 49.13 100.17 46.85 100.17ZM76.7 110.27C76.7 111.5 75.8 112.69 74.19 113.56L52.93 125.1C51.31 125.98 49.13 126.47 46.85 126.47C44.57 126.47 42.39 125.98 40.78 125.1L19.52 113.56C17.91 112.69 17 111.5 17 110.27M76.7 83.96L76.7 110.27M17 83.96L17 110.27M46.85 100.17L46.85 126.47M52.17 86.85C50.76 87.61 48.84 88.04 46.85 88.04C44.86 88.04 42.95 87.61 41.54 86.85C40.13 86.08 39.33 85.05 39.33 83.96C39.33 82.88 40.13 81.84 41.54 81.08C42.95 80.31 44.86 79.88 46.85 79.88C48.84 79.88 50.76 80.31 52.17 81.08C53.58 81.84 54.37 82.88 54.37 83.96C54.37 85.05 53.58 86.08 52.17 86.85Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M46.85 82.21C68.11 33.53 113.67 59.31 125.82 103.04M125.82 117.63C121.26 117.63 116.89 116.65 113.67 114.9C110.45 113.15 108.64 110.78 108.64 108.3C108.64 105.83 110.45 103.46 113.67 101.71C116.89 99.96 121.26 98.98 125.82 98.98C130.38 98.98 134.75 99.96 137.97 101.71C141.19 103.46 143 105.83 143 108.3C143 110.78 141.19 113.15 137.97 114.9C134.75 116.65 130.38 117.63 125.82 117.63ZM143 113.56C143 116.04 141.19 118.41 137.97 120.16C134.75 121.91 130.38 122.89 125.82 122.89C121.26 122.89 116.89 121.91 113.67 120.16C110.45 118.41 108.64 116.04 108.64 113.56M143 108.3L143 113.56M108.64 108.3L108.64 113.56"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M118.8 96.03L132.83 96.03M125.82 91.29L125.82 100.76"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={96} rx={20} tone="front" w={96} x={26} y={28} />
+      <g transform="translate(74 78)">
+        {[0, 120, 240].map((deg) => (
+          <g key={deg} transform={`rotate(${deg})`}>
+            <circle cx={15.6} cy={9} fill="var(--art-glyph)" r={4.5} />
+            <path
+              d="M15.6 9H-4.6A11 11 0 0 1 -15.6 20A11 11 0 0 1 -23.38 1.22"
+              stroke="var(--art-glyph)"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="4.2"
+            />
+          </g>
+        ))}
+      </g>
+    </ShadowGroup>
+    <BadgeCircle cx={116} cy={114} icon="plus" />
   </Art>
 );
 
 export const SecretsArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M85.35 112.92C82.84 112.92 80.44 112.38 78.66 111.42L19.77 79.46C18 78.5 17 77.19 17 75.83C17 74.46 18 73.16 19.77 72.2L30.48 66.38C32.25 65.42 34.66 64.88 37.17 64.88C39.68 64.88 42.09 65.42 43.86 66.38L102.75 98.35C104.53 99.31 105.52 100.61 105.52 101.98C105.52 103.34 104.53 104.65 102.75 105.61L92.05 111.42C90.27 112.38 87.86 112.92 85.35 112.92ZM105.52 111.25C105.52 112.61 104.53 113.92 102.75 114.88L92.05 120.69C90.27 121.66 87.86 122.2 85.35 122.2C82.84 122.2 80.44 121.66 78.66 120.69L19.77 88.73C18 87.77 17 86.46 17 85.1M105.52 101.98L105.52 111.25M17 75.83L17 85.1"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M45.34 80.26C44.59 80.66 43.58 80.89 42.52 80.89C41.47 80.89 40.46 80.66 39.71 80.26C38.97 79.85 38.55 79.3 38.55 78.73C38.55 78.16 38.97 77.61 39.71 77.21C40.46 76.8 41.47 76.58 42.52 76.58C43.58 76.58 44.59 76.8 45.34 77.21C46.08 77.61 46.5 78.16 46.5 78.73C46.5 79.3 46.08 79.85 45.34 80.26ZM54.7 85.34C53.96 85.75 52.95 85.97 51.89 85.97C50.84 85.97 49.83 85.75 49.08 85.34C48.34 84.94 47.92 84.39 47.92 83.82C47.92 83.25 48.34 82.7 49.08 82.29C49.83 81.89 50.84 81.66 51.89 81.66C52.95 81.66 53.96 81.89 54.7 82.29C55.45 82.7 55.87 83.25 55.87 83.82C55.87 84.39 55.45 84.94 54.7 85.34ZM64.07 90.43C63.33 90.83 62.32 91.06 61.26 91.06C60.21 91.06 59.2 90.83 58.45 90.43C57.71 90.02 57.29 89.47 57.29 88.9C57.29 88.33 57.71 87.78 58.45 87.38C59.2 86.97 60.21 86.74 61.26 86.74C62.32 86.74 63.33 86.97 64.07 87.38C64.82 87.78 65.24 88.33 65.24 88.9C65.24 89.47 64.82 90.02 64.07 90.43ZM73.44 95.51C72.7 95.92 71.69 96.14 70.63 96.14C69.58 96.14 68.57 95.92 67.82 95.51C67.08 95.11 66.66 94.56 66.66 93.99C66.66 93.41 67.08 92.87 67.82 92.46C68.57 92.06 69.58 91.83 70.63 91.83C71.69 91.83 72.7 92.06 73.44 92.46C74.19 92.87 74.61 93.41 74.61 93.99C74.61 94.56 74.19 95.11 73.44 95.51ZM122.83 74.9L135.19 74.9M129.01 70.73L129.01 79.07"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M122.83 85.85C120.32 85.85 117.91 85.31 116.14 84.34L57.25 52.38C55.47 51.42 54.48 50.11 54.48 48.75C54.48 47.39 55.47 46.08 57.25 45.12L67.95 39.31C69.73 38.34 72.14 37.8 74.65 37.8C77.16 37.8 79.56 38.34 81.34 39.31L140.23 71.27C142 72.23 143 73.54 143 74.9C143 76.26 142 77.57 140.23 78.53L129.52 84.34C127.75 85.31 125.34 85.85 122.83 85.85ZM143 84.17C143 85.54 142 86.84 140.23 87.8L129.52 93.62C127.75 94.58 125.34 95.12 122.83 95.12C120.32 95.12 117.91 94.58 116.14 93.62L57.25 61.65C55.47 60.69 54.48 59.39 54.48 58.02M143 74.9L143 84.17M54.48 48.75L54.48 58.02"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={76} rx={11} tone="front" w={100} x={26} y={38} />
+      <CardRect h={24} rx={7} tone="well" w={72} x={40} y={64} />
+      {[50, 63, 76, 89, 102].map((cx) => (
+        <path
+          d={`M${cx} 72V80M${cx - 3.5} 74L${cx + 3.5} 78M${cx + 3.5} 74L${cx - 3.5} 78`}
+          key={cx}
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeWidth="1.8"
+        />
+      ))}
+    </ShadowGroup>
+    <BadgeCircle cx={118} cy={108} icon="lock" r={21} />
   </Art>
 );
 
 export const McpServersArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M114.95 65.13C112.81 65.13 110.76 64.67 109.25 63.85L89.27 53.01C87.76 52.18 86.91 51.07 86.91 49.91C86.91 48.75 87.76 47.63 89.27 46.81L109.25 35.97C110.76 35.15 112.81 34.69 114.95 34.69C117.1 34.69 119.15 35.15 120.66 35.97L140.64 46.81C142.15 47.63 143 48.75 143 49.91C143 51.07 142.15 52.18 140.64 53.01L120.66 63.85C119.15 64.67 117.1 65.13 114.95 65.13ZM143 110.87C143 112.03 142.15 113.14 140.64 113.96L120.66 124.8C119.15 125.63 117.1 126.09 114.95 126.09C112.81 126.09 110.76 125.63 109.25 124.8L89.27 113.96C87.76 113.14 86.91 112.03 86.91 110.87M143 49.91L143 110.87M86.91 49.91L86.91 110.87"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M45.05 64.35C42.9 64.35 40.85 63.89 39.34 63.07L19.36 52.23C17.85 51.41 17 50.3 17 49.13C17 47.97 17.85 46.86 19.36 46.04L39.34 35.2C40.85 34.37 42.9 33.91 45.05 33.91C47.19 33.91 49.24 34.37 50.75 35.2L70.73 46.04C72.24 46.86 73.09 47.97 73.09 49.13C73.09 50.3 72.24 51.41 70.73 52.23L50.75 63.07C49.24 63.89 47.19 64.35 45.05 64.35ZM73.09 110.09C73.09 111.25 72.24 112.37 70.73 113.19L50.75 124.03C49.24 124.85 47.19 125.31 45.05 125.31C42.9 125.31 40.85 124.85 39.34 124.03L19.36 113.19C17.85 112.37 17 111.25 17 110.09M73.09 49.13L73.09 110.09M17 49.13L17 110.09M45.05 64.35L45.05 125.31"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M71.44 68.32L60.74 74.13M71.44 78.2L60.74 84.01M71.44 88.09L60.74 93.9M108.36 49.91L121.54 49.91M114.95 45.46L114.95 54.36"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <rect fill="var(--art-well)" height="8" width="76" x="39" y="73" />
+      <CardRect h={32} rx={8} tone="mid" w={102} x={26} y={42} />
+      <circle cx={39} cy={58} fill="var(--art-glyph)" r={4.2} />
+      <circle cx={96} cy={58} fill="var(--art-glyph-muted)" r={2.4} />
+      <circle cx={105} cy={58} fill="var(--art-glyph-muted)" r={2.4} />
+      <circle cx={114} cy={58} fill="var(--art-glyph-muted)" r={2.4} />
+
+      <CardRect h={32} rx={8} tone="front" w={102} x={26} y={80} />
+      <circle cx={39} cy={96} fill="var(--art-glyph)" r={4.2} />
+      <circle cx={96} cy={96} fill="var(--art-glyph-muted)" r={2.4} />
+      <circle cx={105} cy={96} fill="var(--art-glyph-muted)" r={2.4} />
+    </ShadowGroup>
+    <BadgeCircle cx={118} cy={112} icon="plus" />
   </Art>
 );
 
-export const NetworkRulesArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M28.91 69.92C27.6 69.92 26.35 69.64 25.42 69.14L18.44 65.35C17.52 64.85 17 64.17 17 63.46C17 62.75 17.52 62.07 18.44 61.56L25.42 57.78C26.35 57.28 27.6 56.99 28.91 56.99C30.22 56.99 31.47 57.28 32.4 57.78L39.37 61.56C40.3 62.07 40.82 62.75 40.82 63.46C40.82 64.17 40.3 64.85 39.37 65.35L32.4 69.14C31.47 69.64 30.22 69.92 28.91 69.92ZM40.82 123.3C40.82 124.01 40.3 124.69 39.37 125.19L32.4 128.98C31.47 129.48 30.22 129.76 28.91 129.76C27.6 129.76 26.35 129.48 25.42 128.98L18.44 125.19C17.52 124.69 17 124.01 17 123.3M40.82 63.46L40.82 123.3M17 63.46L17 123.3M96.67 33.14C95.37 33.14 94.11 32.86 93.19 32.36L86.21 28.57C85.29 28.07 84.77 27.39 84.77 26.68C84.77 25.97 85.29 25.29 86.21 24.79L93.19 21C94.11 20.5 95.37 20.22 96.67 20.22C97.98 20.22 99.24 20.5 100.16 21L107.14 24.79C108.06 25.29 108.58 25.97 108.58 26.68C108.58 27.39 108.06 28.07 107.14 28.57L100.16 32.36C99.24 32.86 97.98 33.14 96.67 33.14ZM108.58 86.52C108.58 87.23 108.06 87.91 107.14 88.41L100.16 92.2C99.24 92.7 97.98 92.98 96.67 92.98C95.37 92.98 94.11 92.7 93.19 92.2L86.21 88.41C85.29 87.91 84.77 87.23 84.77 86.52M108.58 26.68L108.58 86.52M84.77 26.68L84.77 86.52M28.91 77.27L96.67 40.49M28.91 88.77L96.67 52"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M114.61 119.07C112.37 119.07 110.22 118.59 108.63 117.73L88.7 106.91C87.12 106.05 86.23 104.88 86.23 103.66C86.23 102.45 87.12 101.28 88.7 100.42L108.63 89.6C110.22 88.74 112.37 88.26 114.61 88.26C116.86 88.26 119.01 88.74 120.59 89.6L140.52 100.42C142.11 101.28 143 102.45 143 103.66C143 104.88 142.11 106.05 140.52 106.91L120.59 117.73C119.01 118.59 116.86 119.07 114.61 119.07ZM143 124.38C143 125.6 142.11 126.76 140.52 127.62L120.59 138.44C119.01 139.3 116.86 139.78 114.61 139.78C112.37 139.78 110.22 139.3 108.63 138.44L88.7 127.62C87.12 126.76 86.23 125.6 86.23 124.38M143 103.66L143 124.38M86.23 103.66L86.23 124.38"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M105.41 103.66L123.82 103.66M114.61 97.45L114.61 109.88"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const NetworkRulesArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M76 26L120 42V76C120 103 100 120 76 128C52 120 32 103 32 76V42L76 26Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <CardRect h={18} rx={9} tone="well" w={44} x={54} y={54} />
+        <circle cx={89} cy={63} fill="var(--art-glyph)" r={6.2} />
+        <CardRect h={18} rx={9} tone="well" w={44} x={54} y={80} />
+        <circle cx={63} cy={89} fill="var(--art-glyph-muted)" r={6.2} />
+      </ShadowGroup>
+      <BadgeCircle cx={116} cy={112} icon="plus" />
+    </Art>
+  );
+};
 
 export const GroupsArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M110.39 95.63C101.74 95.63 93.45 93.76 87.34 90.44C86.8 90.15 86.28 89.85 85.78 89.54M92.13 63.27C97.49 61.31 103.84 60.23 110.39 60.23C119.04 60.23 127.33 62.1 133.45 65.42C139.56 68.74 143 73.24 143 77.93C143 82.62 139.56 87.13 133.45 90.44C127.33 93.76 119.04 95.63 110.39 95.63M143 90.03C143 94.73 139.56 99.23 133.45 102.55C127.33 105.86 119.04 107.73 110.39 107.73C101.74 107.73 93.45 105.86 87.34 102.55C86.82 102.27 86.32 101.98 85.85 101.68M143 77.93L143 90.03"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M34.79 70.95C34.12 70.64 33.47 70.31 32.84 69.97C26.72 66.65 23.29 62.15 23.29 57.45C23.29 52.76 26.72 48.26 32.84 44.94C38.95 41.62 47.25 39.76 55.9 39.76C64.54 39.76 72.84 41.62 78.95 44.94C85.07 48.26 88.5 52.76 88.5 57.45C88.5 62.15 85.07 66.65 78.95 69.97C76.59 71.25 73.91 72.31 71 73.14M88.5 69.56C88.5 73.5 86.08 77.3 81.68 80.39M24.74 74.78C23.79 73.1 23.29 71.34 23.29 69.56M88.5 57.45L88.5 69.56M23.29 57.45L23.29 69.56"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M49.61 108.14C40.96 108.14 32.67 106.28 26.55 102.96C20.44 99.64 17 95.14 17 90.44C17 85.75 20.44 81.25 26.55 77.93C32.67 74.61 40.96 72.75 49.61 72.75C58.26 72.75 66.55 74.61 72.66 77.93C78.78 81.25 82.21 85.75 82.21 90.44C82.21 95.14 78.78 99.64 72.66 102.96C66.55 106.28 58.26 108.14 49.61 108.14ZM82.21 102.55C82.21 107.24 78.78 111.74 72.66 115.06C66.55 118.38 58.26 120.24 49.61 120.24C40.96 120.24 32.67 118.38 26.55 115.06C20.44 111.74 17 107.24 17 102.55M82.21 90.44L82.21 102.55M17 90.44L17 102.55"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M100.71 77.93L120.07 77.93M110.39 71.4L110.39 84.47"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={76} rx={10} tone="back" w={76} x={28} y={32} />
+      <CardRect h={78} rx={11} tone="front" w={80} x={44} y={44} />
+      <UserBust cx={96} cy={85} muted scale={0.8} />
+      <UserBust cx={73} cy={86} scale={0.98} />
+    </ShadowGroup>
+    <BadgeCircle cx={118} cy={114} icon="plus" />
   </Art>
 );
 
-export const GroupMembersArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M80 116.45C64.25 116.45 49.15 113.06 38.02 107.02C26.89 100.97 20.63 92.78 20.63 84.23C20.63 75.69 26.89 67.49 38.02 61.45C49.15 55.41 64.25 52.01 80 52.01C95.75 52.01 110.85 55.41 121.98 61.45C133.11 67.49 139.37 75.69 139.37 84.23C139.37 92.78 133.11 100.97 121.98 107.02C110.85 113.06 95.75 116.45 80 116.45ZM139.37 89.43C139.37 97.97 133.11 106.17 121.98 112.21C110.85 118.25 95.75 121.65 80 121.65C64.25 121.65 49.15 118.25 38.02 112.21C26.89 106.17 20.63 97.97 20.63 89.43M139.37 84.23L139.37 89.43M20.63 84.23L20.63 89.43"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M124.98 83.63C120.2 83.63 115.61 82.6 112.23 80.76C108.85 78.93 106.96 76.44 106.96 73.84C106.96 71.25 108.85 68.76 112.23 66.93C115.61 65.09 120.2 64.06 124.98 64.06C129.76 64.06 134.34 65.09 137.72 66.93C141.1 68.76 143 71.25 143 73.84C143 76.44 141.1 78.93 137.72 80.76C134.34 82.6 129.76 83.63 124.98 83.63ZM143 84.23C143 86.83 141.1 89.31 137.72 91.15C134.34 92.98 129.76 94.01 124.98 94.01C120.2 94.01 115.61 92.98 112.23 91.15C108.85 89.31 106.96 86.83 106.96 84.23M143 73.84L143 84.23M106.96 73.84L106.96 84.23M35.02 83.63C30.24 83.63 25.66 82.6 22.28 80.76C18.9 78.93 17 76.44 17 73.84C17 71.25 18.9 68.76 22.28 66.93C25.66 65.09 30.24 64.06 35.02 64.06C39.8 64.06 44.39 65.09 47.77 66.93C51.15 68.76 53.04 71.25 53.04 73.84C53.04 76.44 51.15 78.93 47.77 80.76C44.39 82.6 39.8 83.63 35.02 83.63ZM53.04 84.23C53.04 86.83 51.15 89.31 47.77 91.15C44.39 92.98 39.8 94.01 35.02 94.01C30.24 94.01 25.66 92.98 22.28 91.15C18.9 89.31 17 86.83 17 84.23M53.04 73.84L53.04 84.23M17 73.84L17 84.23"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M80 81.31C74.66 81.31 69.53 80.16 65.76 78.11C61.98 76.06 59.86 73.28 59.86 70.38C59.86 67.48 61.98 64.7 65.76 62.65C69.53 60.6 74.66 59.45 80 59.45C85.34 59.45 90.47 60.6 94.24 62.65C98.02 64.7 100.14 67.48 100.14 70.38C100.14 73.28 98.02 76.06 94.24 78.11C90.47 80.16 85.34 81.31 80 81.31ZM100.14 84.23C100.14 87.13 98.02 89.91 94.24 91.96C90.47 94.01 85.34 95.16 80 95.16C74.66 95.16 69.53 94.01 65.76 91.96C61.98 89.91 59.86 87.13 59.86 84.23M100.14 70.38L100.14 84.23M59.86 70.38L59.86 84.23M91.25 49.61C91.25 52.59 90.07 55.45 87.96 57.56C85.85 59.67 82.98 60.86 80 60.86C77.02 60.86 74.15 59.67 72.04 57.56C69.93 55.45 68.75 52.59 68.75 49.61C68.75 46.62 69.93 43.76 72.04 41.65C74.15 39.54 77.02 38.35 80 38.35C82.98 38.35 85.85 39.54 87.96 41.65C90.07 43.76 91.25 46.62 91.25 49.61Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M118.05 73.84L131.9 73.84M124.98 69.17L124.98 78.52M28.1 73.84L41.95 73.84M35.02 69.17L35.02 78.52"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const GroupMembersArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        {/* Secondary member silhouette behind */}
+        <circle
+          cx={92}
+          cy={50}
+          fill={a.fill("back")}
+          r={15.5}
+          stroke={a.rim}
+          strokeWidth="1.1"
+        />
+        <path
+          d="M66 104C66 88 77 77 93 77C109 77 120 88 120 104C120 106.8 117.8 109 115 109H71C68.2 109 66 106.8 66 104Z"
+          fill={a.fill("back")}
+          stroke={a.rim}
+          strokeWidth="1.1"
+        />
+        {/* Primary sculptural member bust */}
+        <circle
+          cx={67}
+          cy={51}
+          fill={a.fill("front")}
+          r={20}
+          stroke={a.rim}
+          strokeWidth="1.2"
+        />
+        <path
+          d="M29 115C29 94 45 81 67 81C89 81 105 94 105 115C105 118.9 101.9 122 98 122H36C32.1 122 29 118.9 29 115Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeWidth="1.2"
+        />
+      </ShadowGroup>
+      <BadgeCircle cx={115} cy={114} icon="plus" />
+    </Art>
+  );
+};
 
 export const GroupAgentAccessArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M45.94 105.22C38.27 105.22 30.9 103.56 25.48 100.61C20.05 97.67 17 93.67 17 89.51C17 85.34 20.05 81.35 25.48 78.4C30.9 75.46 38.27 73.8 45.94 73.8C53.62 73.8 60.98 75.46 66.41 78.4C71.83 81.35 74.88 85.34 74.88 89.51C74.88 93.67 71.83 97.67 66.41 100.61C60.98 103.56 53.62 105.22 45.94 105.22ZM74.88 102.23C74.88 106.4 71.83 110.39 66.41 113.34C60.98 116.28 53.62 117.94 45.94 117.94C38.27 117.94 30.9 116.28 25.48 113.34C20.05 110.39 17 106.4 17 102.23M74.88 89.51L74.88 102.23M17 89.51L17 102.23M112.06 77.22C109.69 77.22 107.43 76.71 105.76 75.8L83.72 63.84C82.05 62.93 81.11 61.71 81.11 60.42C81.11 59.14 82.05 57.91 83.72 57.01L105.76 45.05C107.43 44.14 109.69 43.63 112.06 43.63C114.42 43.63 116.68 44.14 118.35 45.05L140.39 57.01C142.06 57.91 143 59.14 143 60.42C143 61.71 142.06 62.93 140.39 63.84L118.35 75.8C116.68 76.71 114.42 77.22 112.06 77.22ZM143 102.23C143 103.51 142.06 104.74 140.39 105.65L118.35 117.61C116.68 118.52 114.42 119.03 112.06 119.03C109.69 119.03 107.43 118.52 105.76 117.61L83.72 105.65C82.05 104.74 81.11 103.51 81.11 102.23M143 60.42L143 102.23M81.11 60.42L81.11 102.23M112.06 77.22L112.06 119.03"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M45.94 87.69C64.83 60.42 86.87 53.15 102.61 58.61"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M63.86 45.88L78.4 45.88M71.13 40.97L71.13 50.79"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={96} rx={20} tone="front" w={96} x={26} y={28} />
+      <UserBust cx={74} cy={78} scale={1.55} />
+    </ShadowGroup>
+    <BadgeCircle cx={116} cy={114} icon="key" />
   </Art>
 );
 
-export const EvalRunsArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M110.45 89.64C109.88 89.64 109.33 89.62 108.78 89.56M73.36 60.35L93.03 49.67C94.69 48.77 96.95 48.26 99.3 48.26C101.65 48.26 103.91 48.77 105.57 49.67L140.4 68.58C142.07 69.48 143 70.7 143 71.98C143 73.25 142.07 74.48 140.4 75.38L116.72 88.24C115.05 89.14 112.8 89.64 110.45 89.64"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M68.65 103.69C66.04 103.69 63.53 103.13 61.68 102.13L19.89 79.44C18.04 78.44 17 77.08 17 75.66C17 74.24 18.04 72.88 19.89 71.88L47.75 56.76C49.6 55.76 52.1 55.19 54.72 55.19C57.33 55.19 59.84 55.76 61.68 56.76L103.48 79.44C105.33 80.45 106.37 81.81 106.37 83.22C106.37 84.64 105.33 86 103.48 87L75.62 102.13C73.77 103.13 71.26 103.69 68.65 103.69ZM106.37 91.27C106.37 92.69 105.33 94.05 103.48 95.05L75.62 110.17C73.77 111.17 71.26 111.74 68.65 111.74C66.04 111.74 63.53 111.17 61.68 110.17L19.89 87.49C18.04 86.48 17 85.12 17 83.71M106.37 83.22L106.37 91.27M17 75.66L17 83.71M46.36 71.13C50.42 68.92 55.94 67.68 61.68 67.68C67.43 67.68 72.94 68.92 77.01 71.13M77.01 71.13C81.07 73.33 83.36 76.32 83.36 79.44C83.36 82.56 81.07 85.55 77.01 87.76"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M61.68 79.44L79.8 78.69M98.44 69.03L111.31 69.03M104.87 64.69L104.87 73.38"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const EvalRunsArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <rect
+          fill="var(--art-glyph-muted)"
+          height="8"
+          width="6"
+          x="73"
+          y="31"
+        />
+        <CardRect h={9} rx={3.5} tone="mid" w={22} x={65} y={23} />
+        <g transform="rotate(42 109 45)">
+          <CardRect h={8} rx={3} tone="mid" w={14} x={102} y={41} />
+        </g>
+        <circle
+          cx={76}
+          cy={82}
+          fill={a.fill("front")}
+          r={45}
+          stroke={a.rim}
+          strokeWidth="1.2"
+        />
+        <circle
+          cx={76}
+          cy={82}
+          fill="var(--art-well)"
+          r={35}
+          stroke="var(--art-rim-lo)"
+          strokeWidth="1"
+        />
+        <path
+          d="M76 52V57M76 107V112M46 82H51M101 82H106M55 61L58.5 64.5M93.5 99.5L97 103M55 103L58.5 99.5"
+          stroke="var(--art-glyph-muted)"
+          strokeLinecap="round"
+          strokeWidth="2"
+        />
+        <path
+          d="M76 82L95 63"
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeWidth="3.2"
+        />
+        <circle
+          cx={76}
+          cy={82}
+          fill="var(--art-well)"
+          r={4.5}
+          stroke="var(--art-glyph)"
+          strokeWidth="2.4"
+        />
+      </ShadowGroup>
+      <BadgeCircle cx={116} cy={114} icon="play" />
+    </Art>
+  );
+};
 
 export const EvalSuiteCasesArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M95.72 109.15C92.44 109.15 89.3 108.44 86.99 107.19L20.62 71.17C18.3 69.91 17 68.2 17 66.43C17 64.65 18.3 62.94 20.62 61.69L55.55 42.73C57.86 41.47 61.01 40.77 64.28 40.77C67.56 40.77 70.7 41.47 73.01 42.73L139.38 78.75C141.7 80.01 143 81.71 143 83.49C143 85.27 141.7 86.97 139.38 88.23L104.45 107.19C102.14 108.44 98.99 109.15 95.72 109.15ZM143 93.57C143 95.35 141.7 97.06 139.38 98.31L104.45 117.27C102.14 118.53 98.99 119.23 95.72 119.23C92.44 119.23 89.3 118.53 86.99 117.27L20.62 81.25C18.3 79.99 17 78.29 17 76.51M143 83.49L143 93.57M17 66.43L17 76.51M95.72 104.3C93.43 104.3 91.23 103.8 89.61 102.92L28.48 69.74C26.86 68.86 25.94 67.67 25.94 66.43C25.94 65.18 26.86 63.99 28.48 63.11L58.17 47C59.79 46.12 61.99 45.62 64.28 45.62C66.57 45.62 68.77 46.12 70.39 47L131.52 80.17C133.14 81.05 134.06 82.24 134.06 83.49C134.06 84.73 133.14 85.93 131.52 86.81L101.83 102.92C100.21 103.8 98.01 104.3 95.72 104.3Z"
-      strokeOpacity="0.56"
+    <ShadowGroup>
+      <CardRect h={94} rx={12} tone="back" w={96} x={26} y={30} />
+      <CardRect h={30} rx={7} tone="front" w={76} x={36} y={42} />
+      <path
+        d="M45 57L49 61L56 53"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.2"
+      />
+      <path
+        d="M64 54H100M64 61H86"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+    </ShadowGroup>
+    <rect
+      fill="var(--art-glass)"
+      height="28"
+      rx="7"
+      stroke="var(--art-dot-ring)"
+      strokeDasharray="3 4"
+      strokeWidth="1.4"
+      width="76"
+      x="36"
+      y="80"
     />
-    <path
-      d="M59.04 81.54C56.75 81.54 54.55 81.04 52.93 80.16L33.72 69.73C32.1 68.85 31.18 67.66 31.18 66.42C31.18 65.17 32.1 63.98 33.72 63.1L58.17 49.83C59.79 48.95 61.99 48.45 64.28 48.45C66.57 48.45 68.77 48.95 70.39 49.83L89.61 60.26C91.23 61.14 92.14 62.33 92.14 63.57C92.14 64.82 91.23 66.01 89.61 66.89L65.15 80.16C63.53 81.04 61.33 81.54 59.04 81.54ZM92.14 63.58C92.14 64.83 91.23 66.02 89.61 66.9L65.15 80.17C63.53 81.05 61.33 81.55 59.04 81.55C56.75 81.55 54.55 81.05 52.93 80.17L33.72 69.74C32.1 68.86 31.18 67.67 31.18 66.43M92.14 63.57L92.14 63.58M31.18 66.42L31.18 66.43M95.72 101.44C93.43 101.44 91.23 100.95 89.61 100.07L70.39 89.64C68.77 88.76 67.86 87.57 67.86 86.32C67.86 85.08 68.77 83.88 70.39 83.01L94.85 69.73C96.47 68.85 98.67 68.36 100.96 68.36C103.25 68.36 105.45 68.85 107.07 69.73L126.28 80.16C127.9 81.04 128.82 82.23 128.82 83.48C128.82 84.72 127.9 85.92 126.28 86.8L101.83 100.07C100.21 100.95 98.01 101.44 95.72 101.44ZM128.82 83.49C128.82 84.73 127.9 85.93 126.28 86.81L101.83 100.08C100.21 100.96 98.01 101.45 95.72 101.45C93.43 101.45 91.23 100.96 89.61 100.08L70.39 89.65C68.77 88.77 67.86 87.58 67.86 86.33M128.82 83.48L128.82 83.49M67.86 86.32L67.86 86.33"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M90.27 84.91L106.41 84.91M98.34 79.47L98.34 90.36"
-      strokeOpacity="0.92"
-    />
+    <BadgeCircle cx={118} cy={114} icon="plus" />
   </Art>
 );
 
 export const DatasetsArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M89.25 116.38C85.78 116.38 82.45 115.63 80 114.3L20.83 82.19C18.38 80.86 17 79.05 17 77.17C17 75.29 18.38 73.48 20.83 72.15L61.51 50.08C63.96 48.74 67.29 48 70.75 48C74.22 48 77.55 48.74 80 50.08L139.17 82.19C141.62 83.52 143 85.32 143 87.21C143 89.09 141.62 90.89 139.17 92.22L98.49 114.3C96.04 115.63 92.71 116.38 89.25 116.38ZM143 104.29C143 106.17 141.62 107.97 139.17 109.31L98.49 131.38C96.04 132.71 92.71 133.46 89.25 133.46C85.78 133.46 82.45 132.71 80 131.38L20.83 99.27C18.38 97.94 17 96.13 17 94.25M143 87.21L143 104.29M17 77.17L17 94.25"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M96.64 59.11L37.47 91.22M122.53 73.16L63.36 105.27M51.34 55.59L129 97.74M31 66.63L108.66 108.78"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M89.25 94.92C85.78 94.92 82.45 94.17 80 92.84L20.83 60.73C18.38 59.4 17 57.59 17 55.71C17 53.83 18.38 52.03 20.83 50.69L61.51 28.62C63.96 27.29 67.29 26.54 70.75 26.54C74.22 26.54 77.55 27.29 80 28.62L139.17 60.73C141.62 62.06 143 63.87 143 65.75C143 67.63 141.62 69.43 139.17 70.77L98.49 92.84C96.04 94.17 92.71 94.92 89.25 94.92Z"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path d="M71.46 60.84L88.54 60.84M80 55.07L80 66.6" strokeOpacity="0.92" />
+    <ShadowGroup>
+      <WindowCard h={64} rx={9} tone="back" w={74} x={24} y={28} />
+      <WindowCard h={68} rx={9} tone="mid" w={78} x={36} y={40} />
+      <WindowCard h={72} rx={9} tone="front" w={82} x={48} y={52}>
+        {[72, 84, 96, 108].map((ry, idx) => (
+          <g key={ry}>
+            <rect
+              fill={idx === 0 ? "var(--art-glyph-muted)" : "var(--art-well)"}
+              height="7.5"
+              rx="2"
+              width="14"
+              x="57"
+              y={ry}
+            />
+            <rect
+              fill={idx === 0 ? "var(--art-glyph-muted)" : "var(--art-well)"}
+              height="7.5"
+              rx="2"
+              width="27"
+              x="75"
+              y={ry}
+            />
+            <rect
+              fill={idx === 0 ? "var(--art-glyph-muted)" : "var(--art-well)"}
+              height="7.5"
+              rx="2"
+              width="15"
+              x="106"
+              y={ry}
+            />
+          </g>
+        ))}
+      </WindowCard>
+    </ShadowGroup>
+    <BadgeCircle cx={120} cy={116} icon="plus" />
   </Art>
 );
 
-export const CustomModelsArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M88.96 118.87C85.32 118.87 81.83 118.08 79.25 116.69L55.02 103.54M20.31 84.67C18.18 83.32 17 81.6 17 79.82C17 77.84 18.45 75.95 21.02 74.55L61.34 52.67C63.91 51.27 67.4 50.49 71.04 50.49C74.68 50.49 78.17 51.27 80.75 52.67L138.98 84.27C141.55 85.67 143 87.56 143 89.54C143 91.52 141.55 93.41 138.98 94.81L98.66 116.69C96.09 118.08 92.6 118.87 88.96 118.87M143 93.85C143 95.83 141.55 97.72 138.98 99.12L98.66 121C96.09 122.4 92.6 123.18 88.96 123.18C85.32 123.18 81.83 122.4 79.25 121L21.02 89.39C18.45 88 17 86.1 17 84.13M143 89.54L143 93.85M17 79.82L17 84.13"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M109.86 72.4C107.9 72.4 106.02 71.97 104.64 71.22L79.25 57.44C77.87 56.69 77.09 55.67 77.09 54.61C77.09 53.54 77.87 52.52 79.25 51.77L104.64 37.99C106.02 37.24 107.9 36.82 109.86 36.82C111.82 36.82 113.7 37.24 115.09 37.99L140.47 51.77C141.86 52.52 142.64 53.54 142.64 54.61C142.64 55.67 141.86 56.69 140.47 57.44L115.09 71.22C113.7 71.97 111.82 72.4 109.86 72.4ZM142.64 61.5C142.64 62.57 141.86 63.59 140.47 64.34L115.09 78.12C113.7 78.87 111.82 79.29 109.86 79.29C107.9 79.29 106.02 78.87 104.64 78.12L79.25 64.34C77.87 63.59 77.09 62.57 77.09 61.5M142.64 54.61L142.64 61.5M77.09 54.61L77.09 61.5"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M53.12 95.91C51.44 95.91 49.83 95.55 48.64 94.9L24.75 81.94C23.57 81.29 22.9 80.42 22.9 79.51C22.9 78.59 23.57 77.72 24.75 77.07L48.64 64.11C49.83 63.46 51.44 63.1 53.12 63.1C54.8 63.1 56.41 63.46 57.6 64.11L81.49 77.07C82.68 77.72 83.35 78.59 83.35 79.51C83.35 80.42 82.68 81.29 81.49 81.94L57.6 94.9C56.41 95.55 54.8 95.91 53.12 95.91ZM83.35 84.68C83.35 85.59 82.68 86.46 81.49 87.11L57.6 100.07C56.41 100.72 54.8 101.08 53.12 101.08C51.44 101.08 49.83 100.72 48.64 100.07L24.75 87.11C23.57 86.46 22.9 85.59 22.9 84.68M83.35 79.51L83.35 84.68M22.9 79.51L22.9 84.68M77.01 86.95L82.99 90.2M29.23 86.95L23.26 90.2M69.55 91.01L75.52 94.25M36.7 91.01L30.73 94.25M62.08 95.06L68.05 98.3M44.16 95.06L38.19 98.3"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M53.12 87.71C52.28 87.71 51.48 87.53 50.88 87.2L38.94 80.72C38.34 80.4 38.01 79.96 38.01 79.51C38.01 79.05 38.34 78.61 38.94 78.29L50.88 71.81C51.48 71.48 52.28 71.3 53.12 71.3C53.96 71.3 54.77 71.48 55.36 71.81L67.31 78.29C67.9 78.61 68.24 79.05 68.24 79.51C68.24 79.96 67.9 80.4 67.31 80.72L55.36 87.2C54.77 87.53 53.96 87.71 53.12 87.71ZM102.97 54.61L116.76 54.61M109.86 49.95L109.86 59.26"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const CustomModelsArt = (props: ArtProps) => {
+  const a = useArtScope();
+  const pins = [48, 64, 80, 96];
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        {pins.map((p) => (
+          <g key={p}>
+            <rect
+              fill="var(--art-glyph-muted)"
+              height="9"
+              rx="2"
+              width="5.5"
+              x={p - 2.75}
+              y={26}
+            />
+            <rect
+              fill="var(--art-glyph-muted)"
+              height="9"
+              rx="2"
+              width="5.5"
+              x={p - 2.75}
+              y={113}
+            />
+            <rect
+              fill="var(--art-glyph-muted)"
+              height="5.5"
+              rx="2"
+              width="9"
+              x={26}
+              y={p - 2.75}
+            />
+            <rect
+              fill="var(--art-glyph-muted)"
+              height="5.5"
+              rx="2"
+              width="9"
+              x={113}
+              y={p - 2.75}
+            />
+          </g>
+        ))}
+        <CardRect h={78} rx={11} tone="front" w={78} x={35} y={35} />
+        <CardRect h={52} rx={7} tone="well" w={52} x={48} y={48} />
+        <rect
+          fill={a.fill("mid")}
+          height="40"
+          rx="5"
+          stroke="var(--art-rim-lo)"
+          strokeWidth="1"
+          width="40"
+          x="54"
+          y="54"
+        />
+      </ShadowGroup>
+      <BadgeCircle cx={116} cy={114} icon="plus" />
+    </Art>
+  );
+};
 
 export const SsoIdentityProviderArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M62.73 136.01C58.85 136.01 55.12 135.17 52.37 133.68L21.29 116.81C18.54 115.32 17 113.3 17 111.19C17 109.08 18.54 107.05 21.29 105.56L38.2 96.39M81.26 73.01L86.91 69.95C89.65 68.46 93.38 67.62 97.27 67.62C101.15 67.62 104.88 68.46 107.63 69.95L138.71 86.82C141.46 88.31 143 90.33 143 92.44C143 94.55 141.46 96.57 138.71 98.07L73.09 133.68C70.35 135.17 66.62 136.01 62.73 136.01M143 97.43C143 99.54 141.46 101.56 138.71 103.05L73.09 138.66C70.35 140.15 66.62 140.99 62.73 140.99C58.85 140.99 55.12 140.15 52.37 138.66L21.29 121.79C18.54 120.3 17 118.28 17 116.17M143 92.44L143 97.43M17 111.19L17 116.17"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M114.92 37.92C113.79 36 112.25 34.43 110.65 33.56L88.2 21.38C86.6 20.51 85.06 20.41 83.93 21.1C82.8 21.79 82.16 23.22 82.16 25.07L82.16 66.95C82.16 68.8 82.8 70.92 83.93 72.84C85.06 74.77 86.6 76.33 88.2 77.2L110.65 89.39C112.25 90.26 113.79 90.36 114.92 89.66C116.06 88.97 116.69 87.54 116.69 85.69L116.69 43.82C116.69 41.97 116.06 39.85 114.92 37.92ZM117.38 88.33C117.98 88.01 118.46 87.48 118.79 86.78C119.11 86.09 119.28 85.24 119.28 84.28L119.28 42.41C119.28 40.56 118.65 38.44 117.51 36.52C116.38 34.59 114.84 33.02 113.24 32.15L90.79 19.97C89.25 19.13 87.77 19.01 86.65 19.62M114.79 89.74L117.38 88.33M84.06 21.02L86.65 19.62"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M73.05 62.64C71.92 60.72 70.38 59.15 68.78 58.28L46.33 46.09C44.73 45.23 43.19 45.13 42.06 45.82C40.92 46.51 40.29 47.94 40.29 49.79L40.29 91.67C40.29 93.52 40.92 95.64 42.06 97.56C43.19 99.48 44.73 101.05 46.33 101.92L68.78 114.11C70.38 114.98 71.92 115.08 73.05 114.38C74.18 113.69 74.82 112.26 74.82 110.41L74.82 68.54C74.82 66.69 74.18 64.56 73.05 62.64ZM76.37 112.59C76.97 112.26 77.45 111.73 77.78 111.03C78.1 110.34 78.27 109.49 78.27 108.53L78.27 66.66C78.27 64.81 77.64 62.69 76.5 60.77C75.37 58.84 73.83 57.27 72.23 56.4L49.78 44.22C48.24 43.39 46.76 43.26 45.64 43.87M72.92 114.46L76.37 112.59M42.19 45.74L45.64 43.87"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M58.33 69.65C58.33 67.8 57.69 65.68 56.56 63.75C55.43 61.83 53.89 60.26 52.29 59.39C50.68 58.52 49.15 58.42 48.01 59.12C46.88 59.81 46.24 61.24 46.24 63.09C46.24 64.94 46.88 67.06 48.01 68.99C49.15 70.91 50.68 72.48 52.29 73.35C53.89 74.22 55.43 74.32 56.56 73.62C57.69 72.93 58.33 71.5 58.33 69.65ZM92.75 54.68L108.7 54.68M100.72 49.3L100.72 60.06"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M47.11 81.5L67.83 92.75M47.11 89.48L62.65 97.91"
-      strokeOpacity="0.35"
-    />
+    <ShadowGroup>
+      <CardRect h={84} rx={10} tone="front" w={74} x={38} y={40} />
+      <CardRect h={8} rx={4} tone="well" w={28} x={61} y={47} />
+      <CardRect h={27} rx={4} tone="mid" w={14} x={68} y={24} />
+      <UserBust cx={75} cy={88} scale={0.95} />
+    </ShadowGroup>
+    <BadgeCircle cx={114} cy={114} icon="plus" />
   </Art>
 );
 
 export const SsoDomainsArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M76.66 120.46C72.92 120.46 69.33 119.66 66.69 118.22L21.13 93.5C18.48 92.06 17 90.12 17 88.09C17 86.06 18.48 84.11 21.13 82.68L37.94 73.55M92.56 61.17L132.18 82.68C134.83 84.11 136.31 86.06 136.31 88.09C136.31 90.12 134.83 92.06 132.18 93.5L86.62 118.22C83.98 119.66 80.39 120.46 76.66 120.46M136.31 92.2C136.31 94.23 134.83 96.17 132.18 97.61L86.62 122.33C83.98 123.77 80.39 124.57 76.66 124.57C72.92 124.57 69.33 123.77 66.69 122.33L21.13 97.61C18.48 96.17 17 94.23 17 92.2M136.31 88.09L136.31 92.2M17 88.09L17 92.2"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M90.15 61.73C90.15 68.71 87.38 75.4 82.44 80.33C77.51 85.27 70.82 88.04 63.84 88.04C56.87 88.04 50.17 85.27 45.24 80.33C40.31 75.4 37.54 68.71 37.54 61.73C37.54 54.75 40.31 48.06 45.24 43.13C50.17 38.2 56.87 35.43 63.84 35.43C70.82 35.43 77.51 38.2 82.44 43.13C87.38 48.06 90.15 54.75 90.15 61.73Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M90.15 61.73C90.15 64.52 87.38 67.2 82.44 69.17C77.51 71.15 70.82 72.25 63.84 72.25C56.87 72.25 50.17 71.15 45.24 69.17C40.31 67.2 37.54 64.52 37.54 61.73C37.54 58.94 40.31 56.26 45.24 54.29C50.17 52.32 56.87 51.21 63.84 51.21C70.82 51.21 77.51 52.32 82.44 54.29C87.38 56.26 90.15 58.94 90.15 61.73ZM74.89 61.73C74.89 68.71 73.73 75.4 71.65 80.33C69.58 85.27 66.77 88.04 63.84 88.04C60.91 88.04 58.1 85.27 56.03 80.33C53.96 75.4 52.79 68.71 52.79 61.73C52.79 54.75 53.96 48.06 56.03 43.13C58.1 38.2 60.91 35.43 63.84 35.43C66.77 35.43 69.58 38.2 71.65 43.13C73.73 48.06 74.89 54.75 74.89 61.73Z"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M127.2 94.43C125.47 94.43 123.8 94.06 122.57 93.39L100.51 81.42C99.28 80.75 98.59 79.85 98.59 78.9C98.59 77.96 99.28 77.06 100.51 76.39L109.76 71.37C110.99 70.7 112.65 70.33 114.39 70.33C116.12 70.33 117.79 70.7 119.01 71.37L141.08 83.35C142.31 84.01 143 84.92 143 85.86C143 86.8 142.31 87.7 141.08 88.37L131.83 93.39C130.6 94.06 128.94 94.43 127.2 94.43ZM143 90.79C143 91.73 142.31 92.64 141.08 93.3L131.83 98.33C130.6 98.99 128.94 99.37 127.2 99.37C125.47 99.37 123.8 98.99 122.57 98.33L100.51 86.35C99.28 85.68 98.59 84.78 98.59 83.84M143 85.86L143 90.79M98.59 78.9L98.59 83.84"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M114.22 82.38L127.37 82.38M120.79 77.94L120.79 86.82"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={92} rx={12} tone="front" w={92} x={28} y={32} />
+      <circle
+        cx={74}
+        cy={78}
+        r={27}
+        stroke="var(--art-glyph)"
+        strokeWidth="2.1"
+      />
+      <ellipse
+        cx={74}
+        cy={78}
+        rx={12.5}
+        ry={27}
+        stroke="var(--art-glyph)"
+        strokeWidth="1.9"
+      />
+      <path
+        d="M74 51V105M47 78H101M50 66C58 70 90 70 98 66M50 90C58 86 90 86 98 90"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeWidth="1.8"
+      />
+    </ShadowGroup>
+    <BadgeCircle cx={116} cy={114} icon="plus" />
   </Art>
 );
 
 export const DirectorySyncArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M56.04 74.91C53.62 74.91 51.3 74.39 49.59 73.46L29.32 62.46C27.61 61.53 26.65 60.27 26.65 58.95C26.65 57.64 27.61 56.38 29.32 55.45L45.91 46.45C47.62 45.52 49.94 45 52.36 45C54.78 45 57.1 45.52 58.81 46.45L75.06 55.27M75.06 66.64L62.49 73.46C60.78 74.39 58.46 74.91 56.04 74.91M81.75 129.05C81.75 130.36 80.79 131.62 79.08 132.55L62.49 141.55C60.78 142.48 58.46 143 56.04 143C53.62 143 51.3 142.48 49.59 141.55L29.32 130.55C27.61 129.62 26.65 128.36 26.65 127.05M81.75 106.63L81.75 129.05M26.65 58.95L26.65 127.05M56.04 74.91L56.04 143M107.64 46.9C105.22 46.9 102.9 46.38 101.19 45.45L80.92 34.45C79.21 33.52 78.25 32.26 78.25 30.95C78.25 29.64 79.21 28.38 80.92 27.45L97.51 18.45C99.22 17.52 101.54 17 103.96 17C106.38 17 108.7 17.52 110.41 18.45L130.68 29.45C132.39 30.38 133.35 31.64 133.35 32.95C133.35 34.26 132.39 35.52 130.68 36.45L114.09 45.45C112.38 46.38 110.06 46.9 107.64 46.9ZM133.35 101.05C133.35 102.36 132.39 103.62 130.68 104.55L114.09 113.55C112.38 114.48 110.06 115 107.64 115C105.22 115 102.9 114.48 101.19 113.55L80.92 102.55C79.21 101.62 78.25 100.36 78.25 99.04M133.35 32.95L133.35 101.05M78.25 30.95L78.25 99.04M107.64 46.9L107.64 115"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M78.16 71.98L94.74 62.98M96.59 85.38L80 94.38"
-      strokeDasharray="3.4 4.6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M89.21 60.66L95.66 62.48L89.21 71.3M85.53 86.06L79.08 94.88L85.53 96.7M97.29 31.95L114.31 31.95M105.8 26.21L105.8 37.7"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={104} rx={22} tone="front" w={104} x={28} y={28} />
+      {[0, 180].map((deg) => (
+        <g key={deg} transform={`rotate(${deg} 80 80)`}>
+          <path
+            d="M57.5 71A24 24 0 0 1 101 68.5"
+            stroke="var(--art-glyph)"
+            strokeLinecap="round"
+            strokeWidth="5.2"
+          />
+          <path
+            d="M94.5 71.5L105.5 74.5L104.5 62.5Z"
+            fill="var(--art-glyph)"
+            stroke="var(--art-glyph)"
+            strokeLinejoin="round"
+            strokeWidth="1.6"
+          />
+        </g>
+      ))}
+    </ShadowGroup>
   </Art>
 );
 
 export const GithubRepositoriesArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M87.42 74.63C84.29 74.63 81.29 73.96 79.07 72.75L40.09 51.6C37.88 50.4 36.63 48.77 36.63 47.07C36.63 45.37 37.88 43.73 40.09 42.53L64.22 29.44C66.44 28.23 69.44 27.56 72.58 27.56C75.71 27.56 78.71 28.23 80.93 29.44L119.91 50.59C122.12 51.79 123.37 53.42 123.37 55.12C123.37 56.83 122.12 58.46 119.91 59.66L95.78 72.75C93.56 73.96 90.56 74.63 87.42 74.63ZM123.37 102.28C123.37 103.98 122.12 105.61 119.91 106.81L95.78 119.91C93.56 121.11 90.56 121.79 87.42 121.79C84.29 121.79 81.29 121.11 79.07 119.91L40.09 98.75C37.88 97.55 36.63 95.92 36.63 94.22M123.37 55.12L123.37 102.28M36.63 47.07L36.63 94.22M87.42 74.63L87.42 121.79"
-      strokeOpacity="0.56"
-    />
-    <path d="M120.84 65.58L120.84 97.73" strokeOpacity="0.35" />
-    <path
-      d="M124.55 122.43C112.73 128.84 96.71 132.44 80 132.44C63.29 132.44 47.27 128.84 35.45 122.43C23.64 116.01 17 107.32 17 98.25C17 89.18 23.64 80.48 35.45 74.07C47.27 67.66 63.29 64.06 80 64.06C96.71 64.06 112.73 67.66 124.55 74.07C136.36 80.48 143 89.18 143 98.25C143 107.32 136.36 116.01 124.55 122.43Z"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={104} rx={22} tone="front" w={104} x={28} y={28} />
+      <path
+        d="M66 65V95M66 89C66 77 96 81 96 69"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeWidth="5"
+      />
+      <circle
+        cx={66}
+        cy={57}
+        fill="var(--art-well)"
+        r={7.5}
+        stroke="var(--art-glyph)"
+        strokeWidth="4.6"
+      />
+      <circle
+        cx={66}
+        cy={103}
+        fill="var(--art-well)"
+        r={7.5}
+        stroke="var(--art-glyph)"
+        strokeWidth="4.6"
+      />
+      <circle
+        cx={96}
+        cy={61}
+        fill="var(--art-well)"
+        r={7.5}
+        stroke="var(--art-glyph)"
+        strokeWidth="4.6"
+      />
+    </ShadowGroup>
   </Art>
 );
 
-export const InboxListArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M90.96 122.94C86.85 122.94 82.91 122.05 80 120.47L21.54 88.75C18.63 87.17 17 85.03 17 82.8C17 80.57 18.63 78.43 21.54 76.85L58.08 57.02C60.98 55.44 64.93 54.55 69.04 54.55C73.15 54.55 77.09 55.44 80 57.02L138.46 88.75C141.37 90.32 143 92.46 143 94.7C143 96.93 141.37 99.07 138.46 100.64L101.92 120.47C99.02 122.05 95.07 122.94 90.96 122.94ZM143 109.46C143 111.69 141.37 113.83 138.46 115.41L101.92 135.24C99.02 136.82 95.07 137.7 90.96 137.7C86.85 137.7 82.91 136.82 80 135.24L21.54 103.51C18.63 101.94 17 99.8 17 97.56M143 94.7L143 109.46M17 82.8L17 97.56M90.96 117.86C87.88 117.86 84.92 117.2 82.74 116.01L29.76 87.26C27.58 86.08 26.36 84.47 26.36 82.8C26.36 81.12 27.58 79.52 29.76 78.34L60.82 61.48C63 60.3 65.96 59.63 69.04 59.63C72.12 59.63 75.08 60.3 77.26 61.48L130.24 90.23C132.42 91.42 133.64 93.02 133.64 94.7C133.64 96.37 132.42 97.97 130.24 99.16L99.18 116.01C97 117.2 94.04 117.86 90.96 117.86Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M89.13 72C87.42 72 85.78 71.63 84.57 70.97L38.9 46.19C37.68 45.53 37 44.64 37 43.71C37 42.78 37.68 41.89 38.9 41.23L66.3 26.36C67.51 25.7 69.15 25.33 70.87 25.33C72.58 25.33 74.22 25.7 75.43 26.36L121.1 51.14C122.32 51.8 123 52.69 123 53.62C123 54.55 122.32 55.44 121.1 56.1L93.7 70.97C92.49 71.63 90.85 72 89.13 72ZM123 55.73C123 56.66 122.32 57.55 121.1 58.21L93.7 73.08C92.49 73.74 90.85 74.11 89.13 74.11C87.42 74.11 85.78 73.74 84.57 73.08L38.9 48.3C37.68 47.64 37 46.75 37 45.82M123 53.62L123 55.73M37 43.71L37 45.82M79.09 24.37L81.58 45.57C81.72 46.73 83.56 47.73 85.69 47.81L124.76 49.16"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M66.57 36.01L66.57 26.51M80 31.79L80 22.3M93.43 36.01L93.43 26.51"
-      strokeOpacity="0.35"
-    />
-  </Art>
-);
+// ============================================================================
+// 4. Arrives (11 figures — no "+" badge)
+// ============================================================================
 
-export const CaseChatArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M85.22 138.98C81.3 138.98 77.55 138.14 74.78 136.63L26.06 110.19C23.29 108.69 21.73 106.65 21.73 104.53C21.73 102.4 23.29 100.36 26.06 98.86L38.59 92.06M81.8 76.7C83.05 77.07 84.2 77.53 85.22 78.08L133.94 104.53C136.71 106.03 138.27 108.07 138.27 110.19C138.27 112.32 136.71 114.36 133.94 115.86L95.66 136.63C92.89 138.14 89.14 138.98 85.22 138.98M138.27 114.21C138.27 116.34 136.71 118.37 133.94 119.88L95.66 140.65C92.89 142.16 89.14 143 85.22 143C81.3 143 77.55 142.16 74.78 140.65L26.06 114.21C23.29 112.71 21.73 110.67 21.73 108.54M138.27 110.19L138.27 114.21M21.73 104.53L21.73 108.54"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M77.89 81.6C76.26 78.83 74.04 76.57 71.73 75.32L43.89 60.21C41.59 58.95 39.37 58.81 37.74 59.81C36.11 60.81 35.19 62.87 35.19 65.53L35.19 77.59C35.19 80.25 36.11 83.3 37.74 86.07C39.37 88.84 41.59 91.1 43.89 92.35L71.73 107.46C74.04 108.72 76.26 108.86 77.89 107.86C79.52 106.86 80.44 104.8 80.44 102.14L80.44 90.08C80.44 87.42 79.52 84.37 77.89 81.6ZM80.3 106.56C81.17 106.09 81.86 105.33 82.33 104.32C82.8 103.32 83.05 102.09 83.05 100.72L83.05 88.67C83.05 86 82.13 82.95 80.5 80.18C78.87 77.41 76.65 75.15 74.34 73.9L46.5 58.79C44.29 57.59 42.16 57.41 40.54 58.28M77.69 107.97L80.3 106.56M37.93 59.7L40.54 58.28M42.41 91.55L39.8 100.18L52.86 97.22"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M124.87 48.62C123.24 45.85 121.02 43.59 118.72 42.34L90.88 27.23C88.57 25.98 86.35 25.84 84.72 26.84C83.09 27.83 82.18 29.89 82.18 32.56L82.18 40.59C82.18 43.26 83.09 46.31 84.72 49.08C86.35 51.85 88.57 54.11 90.88 55.36L118.72 70.47C121.02 71.73 123.24 71.87 124.87 70.87C126.5 69.87 127.42 67.81 127.42 65.15L127.42 57.11C127.42 54.45 126.5 51.39 124.87 48.62ZM127.29 69.56C128.15 69.09 128.84 68.33 129.31 67.33C129.78 66.33 130.03 65.1 130.03 63.73L130.03 55.69C130.03 53.03 129.11 49.98 127.48 47.21C125.85 44.44 123.63 42.18 121.33 40.93L93.49 25.82C91.27 24.61 89.14 24.43 87.53 25.31M124.68 70.98L127.29 69.56M84.92 26.72L87.53 25.31M109.76 65.61L122.81 82.74L120.2 71.28"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M93.31 30.06L93.31 21.02M106.1 26.04L106.1 17M118.89 30.06L118.89 21.02"
-      strokeOpacity="0.35"
-    />
-  </Art>
-);
+export const InboxListArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M28 74L42 40H118L132 74V100H28V74Z"
+          fill={a.fill("back")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <CardRect h={28} rx={5} tone="back" w={52} x={54} y={30} />
+        <CardRect h={32} rx={5.5} tone="mid" w={68} x={46} y={42} />
+        <CardRect h={34} rx={6} tone="sheet" w={84} x={38} y={54} />
+        <path
+          d="M64 68H96"
+          stroke="var(--art-well)"
+          strokeLinecap="round"
+          strokeWidth="2.8"
+        />
+        <path
+          d="M24 74H58C61 74 62.6 75.8 63.6 79C64.8 82.8 67.6 85 72 85H88C92.4 85 95.2 82.8 96.4 79C97.4 75.8 99 74 102 74H136V116C136 122.6 130.6 128 124 128H36C29.4 128 24 122.6 24 116V74Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M98 108H122M98 115H113"
+          stroke="var(--art-glyph-muted)"
+          strokeLinecap="round"
+          strokeWidth="2"
+        />
+      </ShadowGroup>
+    </Art>
+  );
+};
+
+export const CaseChatArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M32 34H88C93.5 34 98 38.5 98 44V74C98 79.5 93.5 84 88 84H48L36 95V84H32C26.5 84 22 79.5 22 74V44C22 38.5 26.5 34 32 34Z"
+          fill={a.fill("mid")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M35 49H82M35 59H84M35 69H64"
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeWidth="2.4"
+        />
+
+        <path
+          d="M72 72H128C133.5 72 138 76.5 138 82V112C138 117.5 133.5 122 128 122H122V133L110 122H72C66.5 122 62 117.5 62 112V82C62 76.5 66.5 72 72 72Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M76 87H123M76 97H124M76 107H104"
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeWidth="2.4"
+        />
+      </ShadowGroup>
+    </Art>
+  );
+};
 
 export const ReviewTabArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M89.29 139.42C85.81 139.42 82.46 138.67 80 137.33L39.73 115.48C37.27 114.14 35.88 112.33 35.88 110.44C35.88 108.55 37.27 106.73 39.73 105.39L49.72 99.98M104.36 106.85L120.27 115.48C122.73 116.82 124.12 118.63 124.12 120.52C124.12 122.42 122.73 124.23 120.27 125.57L98.58 137.33C96.12 138.67 92.78 139.42 89.29 139.42M124.12 124.1C124.12 125.99 122.73 127.81 120.27 129.14L98.58 140.91C96.12 142.25 92.78 143 89.29 143C85.81 143 82.46 142.25 80 140.91L39.73 119.06C37.27 117.72 35.88 115.91 35.88 114.01M124.12 120.52L124.12 124.1M35.88 110.44L35.88 114.01"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M96.54 67.48C95.24 65.26 93.46 63.45 91.62 62.45L59.09 44.79C57.24 43.79 55.47 43.68 54.16 44.48C52.86 45.28 52.12 46.93 52.12 49.06L52.12 97.35C52.12 99.48 52.86 101.93 54.16 104.14C55.47 106.36 57.24 108.17 59.09 109.18L91.62 126.83C93.46 127.83 95.24 127.94 96.54 127.14C97.85 126.35 98.58 124.7 98.58 122.56L98.58 74.28C98.58 72.14 97.85 69.7 96.54 67.48ZM99.49 125.55C100.18 125.18 100.73 124.57 101.11 123.76C101.49 122.96 101.68 121.98 101.68 120.88L101.68 72.59C101.68 70.46 100.95 68.01 99.64 65.8C98.33 63.58 96.56 61.77 94.71 60.76L62.19 43.11C60.42 42.15 58.71 42 57.42 42.71M96.39 127.23L99.49 125.55M54.32 44.39L57.42 42.71"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M91.29 75.6C90.64 74.49 89.75 73.59 88.83 73.09L61.72 58.38C60.8 57.88 59.91 57.82 59.26 58.22C58.61 58.62 58.24 59.44 58.24 60.51C58.24 61.58 58.61 62.8 59.26 63.91C59.91 65.02 60.8 65.92 61.72 66.43L88.83 81.14C89.75 81.64 90.64 81.69 91.29 81.29C91.95 80.89 92.31 80.07 92.31 79C92.31 77.94 91.95 76.71 91.29 75.6ZM91.29 88.12C90.64 87.01 89.75 86.11 88.83 85.61L61.72 70.9C60.8 70.4 59.91 70.34 59.26 70.74C58.61 71.14 58.24 71.96 58.24 73.03C58.24 74.1 58.61 75.32 59.26 76.43C59.91 77.54 60.8 78.44 61.72 78.95L88.83 93.65C89.75 94.16 90.64 94.21 91.29 93.81C91.95 93.41 92.31 92.59 92.31 91.52C92.31 90.45 91.95 89.23 91.29 88.12ZM58.24 85.55L81.47 98.16M58.24 96.28L87.67 112.25M63.9 28.62L63.9 20.58M75.28 25.05L75.28 17M86.66 28.62L86.66 20.58"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M99.56 46.85C98.26 44.63 96.48 42.82 94.64 41.81L55.92 20.8C54.07 19.8 52.3 19.68 50.99 20.48C49.68 21.28 48.95 22.93 48.95 25.07C48.95 27.2 49.68 29.65 50.99 31.86C52.3 34.08 54.07 35.89 55.92 36.9L94.64 57.91C96.48 58.91 98.26 59.03 99.56 58.23C100.87 57.43 101.6 55.78 101.6 53.64C101.6 51.51 100.87 49.06 99.56 46.85Z"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
+    <ShadowGroup>
+      <CardRect h={104} rx={11} tone="front" w={96} x={32} y={28} />
+      <path
+        d="M44 43H66"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+      <CardRect h={18} rx={5} tone="well" w={72} x={44} y={49} />
+      <path
+        d="M52 58H96"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeWidth="2.2"
+      />
+
+      <path
+        d="M44 76H62"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+      <CardRect h={18} rx={5} tone="well" w={72} x={44} y={82} />
+      <path
+        d="M52 91H86"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeWidth="2.2"
+      />
+    </ShadowGroup>
+    <rect
+      fill="var(--art-glass)"
+      height="14"
+      rx="4.5"
+      stroke="var(--art-dot-ring)"
+      strokeDasharray="2.6 3.6"
+      strokeWidth="1.3"
+      width="72"
+      x="44"
+      y="108"
     />
   </Art>
 );
 
 export const RunTabArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M128.84 119.23C127.29 119.23 125.79 118.89 124.69 118.3L71.09 89.21M52.72 79.24L45.29 75.2M26.92 65.23L18.72 60.78C17.62 60.18 17 59.37 17 58.53C17 57.69 17.62 56.88 18.72 56.28L27.01 51.78C27.66 51.43 28.45 51.16 29.31 51.01M85.17 78.84L141.28 109.29C142.38 109.89 143 110.7 143 111.55C143 112.39 142.38 113.2 141.28 113.8L132.99 118.3C131.89 118.89 130.4 119.23 128.84 119.23M143 116.87C143 117.71 142.38 118.52 141.28 119.12L132.99 123.62C131.89 124.22 130.4 124.55 128.84 124.55C127.29 124.55 125.79 124.22 124.69 123.62L18.72 66.1C17.62 65.5 17 64.7 17 63.85M143 111.55L143 116.87M17 58.53L17 63.85M84.89 49.28L84.89 39.71M98.43 45.03L98.43 35.45M111.97 49.28L111.97 39.71"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M43.14 63.59C39.68 63.59 36.37 62.85 33.92 61.52C31.48 60.19 30.11 58.4 30.11 56.52C30.11 54.64 31.48 52.84 33.92 51.52C36.37 50.19 39.68 49.45 43.14 49.45C46.59 49.45 49.91 50.19 52.35 51.52C54.8 52.84 56.17 54.64 56.17 56.52C56.17 58.4 54.8 60.19 52.35 61.52C49.91 62.85 46.59 63.59 43.14 63.59ZM52.77 69.8C52.63 69.88 52.5 69.96 52.35 70.03C49.91 71.36 46.59 72.11 43.14 72.11C39.68 72.11 36.37 71.36 33.92 70.03C31.48 68.71 30.11 66.91 30.11 65.03M56.17 56.52L56.17 64.05M30.11 56.52L30.11 65.03M68.94 77.6C65.49 77.6 62.17 76.85 59.73 75.52C57.28 74.2 55.91 72.4 55.91 70.52C55.91 68.65 57.28 66.85 59.73 65.52C62.17 64.2 65.49 63.45 68.94 63.45C72.4 63.45 75.71 64.2 78.16 65.52C80.6 66.85 81.97 68.65 81.97 70.52C81.97 72.4 80.6 74.2 78.16 75.52C75.71 76.85 72.4 77.6 68.94 77.6ZM81.97 79.04C81.97 80.91 80.6 82.71 78.16 84.04C75.71 85.36 72.4 86.11 68.94 86.11C65.49 86.11 62.17 85.36 59.73 84.04C57.28 82.71 55.91 80.91 55.91 79.04M81.97 70.52L81.97 79.04M55.91 70.52L55.91 79.04M52.35 61.52L59.73 65.52"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M98.43 62.74C94.97 62.74 91.66 62 89.22 60.67C86.77 59.34 85.4 57.54 85.4 55.67C85.4 53.79 86.77 51.99 89.22 50.67C91.66 49.34 94.97 48.59 98.43 48.59C101.89 48.59 105.2 49.34 107.65 50.67C110.09 51.99 111.46 53.79 111.46 55.67C111.46 57.54 110.09 59.34 107.65 60.67C105.2 62 101.89 62.74 98.43 62.74ZM111.46 64.18C111.46 66.06 110.09 67.86 107.65 69.18C105.2 70.51 101.89 71.25 98.43 71.25C94.97 71.25 91.66 70.51 89.22 69.18C86.77 67.86 85.4 66.06 85.4 64.18M111.46 55.67L111.46 64.18M85.4 55.67L85.4 64.18"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
+    <ShadowGroup>
+      <CardRect h={36} rx={10} tone="front" w={36} x={16} y={62} />
+      <path
+        d="M30.5 73.5L41 80L30.5 86.5Z"
+        fill="var(--art-glyph)"
+        stroke="var(--art-glyph)"
+        strokeLinejoin="round"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M55.5 80H58.5"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2.6"
+      />
+      <CardRect h={36} rx={10} tone="mid" w={36} x={62} y={62} />
+      <circle cx={80} cy={80} fill="var(--art-glyph-muted)" r={4.5} />
+      <path
+        d="M101.5 80H104.5"
+        stroke="var(--art-dot-ring)"
+        strokeLinecap="round"
+        strokeWidth="2.6"
+      />
+    </ShadowGroup>
+    <rect
+      fill="var(--art-glass)"
+      height="36"
+      rx="10"
+      stroke="var(--art-dot-ring)"
+      strokeDasharray="2.8 3.8"
+      strokeWidth="1.5"
+      width="36"
+      x="108"
+      y="62"
     />
   </Art>
 );
 
 export const InputTabArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M88.71 134.96C84.79 134.96 81.03 134.11 78.26 132.61L22.52 102.36C19.75 100.85 18.19 98.81 18.19 96.69C18.19 94.56 19.75 92.52 22.52 91.01L60.84 70.22C63.61 68.71 67.37 67.87 71.29 67.87C75.21 67.87 78.97 68.71 81.74 70.22L137.48 100.47C140.25 101.97 141.81 104.01 141.81 106.14C141.81 108.27 140.25 110.31 137.48 111.81L99.16 132.61C96.39 134.11 92.63 134.96 88.71 134.96ZM141.81 114.18C141.81 116.31 140.25 118.35 137.48 119.85L99.16 140.65C96.39 142.15 92.63 143 88.71 143C84.79 143 81.03 142.15 78.26 140.65L22.52 110.4C19.75 108.9 18.19 106.86 18.19 104.73M141.81 106.14L141.81 114.18M18.19 96.69L18.19 104.73M88.71 129.31C85.93 129.31 83.27 128.71 81.31 127.64L31.67 100.7C29.7 99.64 28.6 98.19 28.6 96.69C28.6 95.18 29.7 93.73 31.67 92.67L63.89 75.18C65.85 74.11 68.51 73.52 71.29 73.52C74.07 73.52 76.73 74.11 78.69 75.18L128.33 102.12C130.3 103.19 131.4 104.63 131.4 106.14C131.4 107.64 130.3 109.09 128.33 110.16L96.11 127.64C94.15 128.71 91.49 129.31 88.71 129.31Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M66.07 73.86L66.07 28.6C66.07 26.94 67.24 26.22 68.68 27.01L86.97 36.93C88.41 37.71 90.41 39.75 91.43 41.49L95.57 48.52C96.59 50.25 97.42 53 97.42 54.67L97.42 87.86C97.42 89.52 96.25 90.24 94.8 89.45L66.07 73.86ZM89.58 38.35L89.58 47.4L97.42 51.65"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M68.94 30.07L68.94 21.02M81.74 26.05L81.74 17M94.54 30.07L94.54 21.02"
-      strokeOpacity="0.35"
-    />
+    <ShadowGroup>
+      {/* Left fanned image card — higher contrast & wider spread */}
+      <g transform="rotate(-19 42 80)">
+        <CardRect h={58} rx={8} tone="mid" w={54} x={14} y={48} />
+        <CardRect h={42} rx={4.5} tone="well" w={42} x={20} y={54} />
+        <circle cx={31} cy={65} fill="var(--art-glyph)" r={3.8} />
+        <path d="M23 92L36 75L45 84L52 77L59 92Z" fill="var(--art-glyph)" />
+      </g>
+      {/* Right fanned text sheet — higher contrast & wider spread */}
+      <DocSheet
+        fold={12}
+        h={68}
+        rx={7}
+        rotate="rotate(19 118 80)"
+        tone="mid"
+        w={52}
+        x={94}
+        y={46}
+      >
+        <path
+          d="M103 64H132M103 73H136M103 82H128M103 91H122"
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeWidth="2.1"
+        />
+      </DocSheet>
+      {/* Front upload sheet */}
+      <DocSheet fold={14} h={82} rx={8} tone="front" w={64} x={48} y={44}>
+        <path
+          d="M58 58H78M58 65H70"
+          stroke="var(--art-glyph-muted)"
+          strokeLinecap="round"
+          strokeWidth="2"
+        />
+      </DocSheet>
+    </ShadowGroup>
+    <BadgeCircle cx={80} cy={93} icon="arrow-up" r={17} />
   </Art>
 );
 
 export const LogsArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M90.87 123.7C87.13 123.7 83.55 122.9 80.91 121.46L21.13 89.02C18.48 87.59 17 85.64 17 83.61C17 81.58 18.48 79.64 21.13 78.21L59.17 57.56C61.81 56.13 65.39 55.32 69.13 55.32C72.87 55.32 76.45 56.13 79.09 57.56L138.87 90C141.52 91.44 143 93.38 143 95.41C143 97.44 141.52 99.38 138.87 100.82L100.83 121.46C98.19 122.9 94.61 123.7 90.87 123.7ZM143 103.78C143 105.81 141.52 107.75 138.87 109.18L100.83 129.83C98.19 131.26 94.61 132.07 90.87 132.07C87.13 132.07 83.55 131.26 80.91 129.83L21.13 97.39C18.48 95.95 17 94.01 17 91.98M143 95.41L143 103.78M17 83.61L17 91.98"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M65.51 67.88L116.23 95.41M54.64 73.78L87.25 91.48M43.77 79.68L87.25 103.28M70.31 41.53L70.31 32.11M83.62 37.34L83.62 27.93M96.93 41.53L96.93 32.11"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M105.36 66.54C101.96 66.54 98.71 65.81 96.3 64.5L52.83 40.91C50.43 39.61 49.08 37.84 49.08 35.99C49.08 34.15 50.43 32.38 52.83 31.08C55.23 29.77 58.49 29.04 61.89 29.04C65.28 29.04 68.54 29.77 70.94 31.08L114.42 54.67C116.82 55.98 118.17 57.74 118.17 59.59C118.17 61.43 116.82 63.2 114.42 64.5C112.02 65.81 108.76 66.54 105.36 66.54ZM118.17 59.6C118.17 61.44 116.82 63.21 114.42 64.51C112.02 65.82 108.76 66.55 105.36 66.55C101.96 66.55 98.71 65.82 96.3 64.51L52.83 40.92C50.43 39.62 49.08 37.85 49.08 36M118.17 59.59L118.17 59.6M49.08 35.99L49.08 36"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <WindowCard h={96} rx={11} tone="front" w={112} x={24} y={32}>
+        <path
+          d="M40 60L50 69L40 78M55 78H69"
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2.8"
+        />
+        <path
+          d="M40 94H92M100 94H116M40 105H78M86 105H98"
+          stroke="var(--art-glyph-muted)"
+          strokeLinecap="round"
+          strokeWidth="2.6"
+        />
+        <path
+          d="M40 116H90"
+          stroke="var(--art-dot-ring)"
+          strokeDasharray="2.5 3.8"
+          strokeLinecap="round"
+          strokeWidth="2.4"
+        />
+      </WindowCard>
+    </ShadowGroup>
   </Art>
 );
 
-export const MemoriesArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M143 103.14C143 104.76 141.81 106.32 139.7 107.46L95.92 131.23C93.81 132.37 90.95 133.02 87.96 133.02C84.97 133.02 82.11 132.37 80 131.23L20.3 98.82C18.19 97.68 17 96.12 17 94.5M143 96.95L143 103.14M17 88.31L17 94.5M65.38 45.97L65.38 35.63M80 41.37L80 31.03M94.62 45.97L94.62 35.63"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M87.96 118.53C85.35 118.53 82.84 117.97 81 116.97L23.28 85.64C21.44 84.64 20.4 83.28 20.4 81.86C20.4 80.45 21.44 79.09 23.28 78.08L65.07 55.4C66.92 54.4 69.43 53.84 72.04 53.84C74.65 53.84 77.16 54.4 79 55.4L136.72 86.72C138.56 87.73 139.6 89.09 139.6 90.51C139.6 91.92 138.56 93.28 136.72 94.29L94.93 116.97C93.08 117.97 90.57 118.53 87.96 118.53ZM139.6 96.25C139.6 97.67 138.56 99.03 136.72 100.03L94.93 122.71C93.08 123.71 90.57 124.28 87.96 124.28C85.35 124.28 82.84 123.71 81 122.71L23.28 91.39C21.44 90.39 20.4 89.03 20.4 87.61M139.6 90.51L139.6 96.25M20.4 81.86L20.4 87.61M44.18 66.74L115.82 105.63"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M87.96 78.72C85.35 78.72 82.84 78.16 81 77.15L35.22 52.31C33.38 51.31 32.34 49.95 32.34 48.53C32.34 47.11 33.38 45.75 35.22 44.75L65.07 28.55C66.92 27.55 69.43 26.98 72.04 26.98C74.65 26.98 77.16 27.55 79 28.55L124.78 53.39C126.62 54.39 127.66 55.75 127.66 57.17C127.66 58.59 126.62 59.95 124.78 60.95L94.93 77.15C93.08 78.16 90.57 78.72 87.96 78.72ZM127.66 57.18C127.66 58.6 126.62 59.96 124.78 60.96L94.93 77.16C93.08 78.17 90.57 78.73 87.96 78.73C85.35 78.73 82.84 78.17 81 77.16L35.22 52.32C33.38 51.32 32.34 49.96 32.34 48.54M127.66 57.17L127.66 57.18M32.34 48.53L32.34 48.54"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const MemoriesArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <path
+          d="M30 76L42 44H118L130 76V102H30V76Z"
+          fill={a.fill("back")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        {/* Back note card with left index tab */}
+        <path
+          d="M48 34H68L71 39H112V68H48V34Z"
+          fill={a.fill("back")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.1"
+        />
+        {/* Middle note card with center index tab */}
+        <path
+          d="M43 49H70L73 44H93L96 49H117V78H43V49Z"
+          fill={a.fill("mid")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.1"
+        />
+        {/* Front note card with right index tab */}
+        <path
+          d="M38 61H88L91 56H114L117 61H122V88H38V61Z"
+          fill={a.fill("sheet")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.1"
+        />
+        <CardRect h={50} rx={10} tone="front" w={112} x={24} y={76} />
+        <CardRect h={16} rx={4} tone="well" w={42} x={59} y={93} />
+        <path
+          d="M68 101H92"
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeWidth="2.4"
+        />
+      </ShadowGroup>
+    </Art>
+  );
+};
 
-export const EvalSuitesArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M80 121.07C76.12 121.07 72.39 120.23 69.64 118.74L24.76 94.38C22.01 92.89 20.47 90.87 20.47 88.76C20.47 86.65 22.01 84.63 24.76 83.14L69.64 58.78C72.39 57.29 76.12 56.45 80 56.45C83.88 56.45 87.61 57.29 90.36 58.78L135.24 83.14C137.99 84.63 139.53 86.65 139.53 88.76C139.53 90.87 137.99 92.89 135.24 94.38L90.36 118.74C87.61 120.23 83.88 121.07 80 121.07ZM139.53 110.69C139.53 112.8 137.99 114.82 135.24 116.31L90.36 140.67C87.61 142.16 83.88 143 80 143C76.12 143 72.39 142.16 69.64 140.67L24.76 116.31C22.01 114.82 20.47 112.8 20.47 110.69M139.53 88.76L139.53 110.69M20.47 88.76L20.47 110.69M80 116.27C77.09 116.27 74.29 115.65 72.23 114.53L32.53 92.98C30.47 91.86 29.31 90.34 29.31 88.76C29.31 87.18 30.47 85.67 32.53 84.55L72.23 63C74.29 61.88 77.09 61.25 80 61.25C82.91 61.25 85.71 61.88 87.77 63L127.47 84.55C129.53 85.67 130.69 87.18 130.69 88.76C130.69 90.34 129.53 91.86 127.47 92.98L87.77 114.53C85.71 115.65 82.91 116.27 80 116.27Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M80 67.68C78.38 67.68 76.83 67.33 75.68 66.71L61.87 59.21C60.73 58.59 60.09 57.75 60.09 56.87C60.09 55.99 60.73 55.15 61.87 54.53L75.68 47.03C76.83 46.41 78.38 46.06 80 46.06C81.62 46.06 83.17 46.41 84.32 47.03L98.13 54.53C99.27 55.15 99.91 55.99 99.91 56.87C99.91 57.75 99.27 58.59 98.13 59.21L84.32 66.71C83.17 67.33 81.62 67.68 80 67.68ZM99.91 74.81C99.91 75.69 99.27 76.53 98.13 77.15L84.32 84.65C83.17 85.27 81.62 85.62 80 85.62C78.38 85.62 76.83 85.27 75.68 84.65L61.87 77.15C60.73 76.53 60.09 75.69 60.09 74.81M99.91 56.87L99.91 74.81M60.09 56.87L60.09 74.81M80 43.15C78.71 43.15 77.46 42.87 76.55 42.38L64.46 35.82C63.55 35.32 63.03 34.65 63.03 33.94C63.03 33.24 63.55 32.57 64.46 32.07L76.55 25.51C77.46 25.01 78.71 24.74 80 24.74C81.29 24.74 82.54 25.01 83.45 25.51L95.54 32.07C96.45 32.57 96.97 33.24 96.97 33.94C96.97 34.65 96.45 35.32 95.54 35.82L83.45 42.38C82.54 42.87 81.29 43.15 80 43.15ZM96.97 48.89C96.97 49.6 96.45 50.27 95.54 50.77L83.45 57.33C82.54 57.82 81.29 58.1 80 58.1C78.71 58.1 77.46 57.82 76.55 57.33L64.46 50.77C63.55 50.27 63.03 49.6 63.03 48.89M96.97 33.94L96.97 48.89M63.03 33.94L63.03 48.89"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M67.31 29.96L67.31 20.99M80 25.97L80 17M92.69 29.96L92.69 20.99"
-      strokeOpacity="0.35"
-    />
-  </Art>
-);
+export const EvalSuitesArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        <CardRect h={104} rx={9} tone="back" w={90} x={35} y={28} />
+        <CardRect h={90} rx={5} tone="mid" w={78} x={41} y={36} />
+        {/* Curled front checklist sheet */}
+        <path
+          d="M41 36H119V84C119 103 101 117 77 117H34C38 107 41 94 41 80V36Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M119 84C110 87 101 92 97 101C94 108 88 114 77 117C101 117 119 103 119 84Z"
+          fill={a.fill("sheet")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.1"
+        />
+        {/* Checkmarks & lines */}
+        <path
+          d="M52 55L56 59L63 51M52 73L56 77L63 69M52 91L56 95L63 87"
+          stroke="var(--art-glyph)"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="2.1"
+        />
+        <path
+          d="M70 53H106M70 59H92M70 71H104M70 77H86M70 89H92M70 95H82"
+          stroke="var(--art-glyph-muted)"
+          strokeLinecap="round"
+          strokeWidth="1.9"
+        />
+        {/* Top clipboard clip */}
+        <path
+          d="M62 28C62 25.8 63.8 24 66 24H74C75 20.5 77.2 19 80 19C82.8 19 85 20.5 86 24H94C96.2 24 98 25.8 98 28V35C98 37.2 96.2 39 94 39H66C63.8 39 62 37.2 62 35V28Z"
+          fill={a.fill("mid")}
+          stroke={a.rim}
+          strokeWidth="1.2"
+        />
+        <circle cx={80} cy={25} fill="var(--art-well)" r={2.2} />
+      </ShadowGroup>
+    </Art>
+  );
+};
 
 export const EvalRunCasesArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M86.6 139.19C83.2 139.19 79.93 138.45 77.52 137.15L39.57 116.55C37.16 115.24 35.81 113.47 35.81 111.62C35.81 109.78 37.16 108 39.57 106.7L51.42 100.27M105.96 106.01L120.43 113.86C122.84 115.17 124.19 116.94 124.19 118.79C124.19 120.64 122.84 122.41 120.43 123.71L95.68 137.15C93.27 138.45 90.01 139.19 86.6 139.19M124.19 122.6C124.19 124.45 122.84 126.22 120.43 127.53L95.68 140.96C93.27 142.27 90.01 143 86.6 143C83.2 143 79.93 142.27 77.52 140.96L39.57 120.36C37.16 119.05 35.81 117.28 35.81 115.43M124.19 118.79L124.19 122.6M35.81 111.62L35.81 115.43"
-      strokeOpacity="0.18"
-    />
-    <path
-      d="M97.63 73.7C96.23 71.34 94.35 69.41 92.38 68.34L61.02 51.32C59.05 50.25 57.16 50.13 55.77 50.98C54.38 51.84 53.6 53.59 53.6 55.87L53.6 95.88C53.6 98.16 54.38 100.76 55.77 103.13C57.16 105.49 59.05 107.42 61.02 108.49L92.38 125.51C94.35 126.57 96.23 126.7 97.63 125.84C99.02 124.99 99.8 123.24 99.8 120.96L99.8 80.94C99.8 78.67 99.02 76.06 97.63 73.7ZM100.76 124.15C101.5 123.75 102.09 123.1 102.49 122.24C102.9 121.39 103.1 120.34 103.1 119.17L103.1 79.15C103.1 76.88 102.32 74.27 100.93 71.91C99.54 69.54 97.65 67.62 95.68 66.55L64.32 49.53C62.43 48.51 60.61 48.35 59.24 49.1M97.46 125.94L100.76 124.15M55.94 50.89L59.24 49.1"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M74.97 74.22L91.47 83.18M74.97 91.37L91.47 100.33M64.49 29.39L64.49 20.81M76.62 25.58L76.62 17M88.74 29.39L88.74 20.81"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M61.77 66.11L65.89 73.11L71.67 66.72M61.77 83.26L65.89 90.26L71.67 83.87"
-      strokeOpacity="0.92"
-    />
-    <path
-      d="M102.5 48.8C101.1 46.44 99.21 44.51 97.24 43.44L55.99 21.05C54.02 19.98 52.13 19.86 50.74 20.71C49.35 21.56 48.56 23.32 48.56 25.59C48.56 27.87 49.35 30.47 50.74 32.84C52.13 35.2 54.02 37.13 55.99 38.2L97.24 60.59C99.21 61.66 101.1 61.78 102.5 60.93C103.89 60.08 104.67 58.32 104.67 56.04C104.67 53.77 103.89 51.17 102.5 48.8Z"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
+    <ShadowGroup>
+      <CardRect h={86} rx={10} tone="back" w={92} x={34} y={28} />
+      <CardRect h={88} rx={11} tone="front" w={104} x={28} y={40} />
+
+      <CardRect h={16} rx={5} tone="well" w={18} x={40} y={52} />
+      <path
+        d="M45 60L48 63L53.5 57"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2"
+      />
+      <path
+        d="M66 57H114M66 63H94"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+
+      <CardRect h={16} rx={5} tone="well" w={18} x={40} y={76} />
+      <path
+        d="M45 84L48 87L53.5 81"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2"
+      />
+      <path
+        d="M66 81H110M66 87H88"
+        stroke="var(--art-glyph-muted)"
+        strokeLinecap="round"
+        strokeWidth="2"
+      />
+    </ShadowGroup>
+    <rect
+      fill="var(--art-glass)"
+      height="16"
+      rx="5"
+      stroke="var(--art-dot-ring)"
+      strokeDasharray="2.6 3.6"
+      strokeWidth="1.3"
+      width="80"
+      x="40"
+      y="100"
     />
   </Art>
 );
 
 export const AuditLogArt = (props: ArtProps) => (
   <Art {...props}>
-    <path
-      d="M88.03 117.43C84.64 117.43 81.39 116.7 79 115.4L20.74 83.78C18.35 82.48 17 80.72 17 78.88C17 77.04 18.35 75.27 20.74 73.97L62.93 51.08C65.32 49.78 68.58 49.05 71.97 49.05C75.36 49.05 78.61 49.78 81 51.08L139.26 82.69C141.65 83.99 143 85.76 143 87.6C143 89.44 141.65 91.2 139.26 92.51L97.07 115.4C94.68 116.7 91.42 117.43 88.03 117.43ZM143 106.16C143 108 141.65 109.76 139.26 111.06L97.07 133.95C94.68 135.26 91.42 135.99 88.03 135.99C84.64 135.99 81.39 135.26 79 133.95L20.74 102.34C18.35 101.04 17 99.27 17 97.43M143 87.6L143 106.16M17 78.88L17 97.43M96.34 120.74C97.1 119.46 98.12 118.42 99.18 117.84L105.21 114.57C106.27 113.99 107.3 113.93 108.05 114.39C108.8 114.85 109.23 115.8 109.23 117.03C109.23 118.26 108.8 119.67 108.05 120.95C107.3 122.23 106.27 123.27 105.21 123.85L99.18 127.12C98.12 127.7 97.1 127.76 96.34 127.3C95.59 126.84 95.17 125.89 95.17 124.66C95.17 123.43 95.59 122.02 96.34 120.74ZM108.39 114.2C109.15 112.92 110.17 111.88 111.23 111.3L117.26 108.03C118.33 107.45 119.35 107.39 120.1 107.85C120.86 108.31 121.28 109.26 121.28 110.49C121.28 111.72 120.86 113.13 120.1 114.41C119.35 115.69 118.33 116.73 117.26 117.31L111.23 120.58C110.17 121.16 109.15 121.22 108.39 120.76C107.64 120.3 107.22 119.35 107.22 118.12C107.22 116.89 107.64 115.48 108.39 114.2Z"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M69.96 58.17L128.21 89.78M57.9 64.71L116.16 96.32M45.85 71.25L104.1 102.86M65.24 46.13L65.24 35.69M80 41.49L80 31.05M94.76 46.13L94.76 35.69"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M90.04 82.13C87.03 82.13 84.14 81.48 82.01 80.33L29.78 51.98C27.65 50.83 26.46 49.26 26.46 47.62C26.46 45.99 27.65 44.42 29.78 43.26L61.92 25.82C64.05 24.66 66.94 24.01 69.96 24.01C72.97 24.01 75.86 24.66 77.99 25.82L130.22 54.16C132.35 55.32 133.54 56.89 133.54 58.52C133.54 60.16 132.35 61.73 130.22 62.89L98.08 80.33C95.95 81.48 93.06 82.13 90.04 82.13ZM133.54 58.54C133.54 60.17 132.35 61.74 130.22 62.9L98.08 80.34C95.95 81.5 93.06 82.15 90.04 82.15C87.03 82.15 84.14 81.5 82.01 80.34L29.78 52C27.65 50.84 26.46 49.27 26.46 47.63M133.54 58.52L133.54 58.54M26.46 47.62L26.46 47.63"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
+    <ShadowGroup>
+      <CardRect h={104} rx={22} tone="front" w={104} x={28} y={28} />
+      {/* 270-degree counter-clockwise history arc */}
+      <path
+        d="M61 62.5A26 26 0 1 1 59.5 96"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeWidth="5"
+      />
+      {/* Arrowhead at top-left */}
+      <path
+        d="M54 53L56 67L69 64Z"
+        fill="var(--art-glyph)"
+        stroke="var(--art-glyph)"
+        strokeLinejoin="round"
+        strokeWidth="1.6"
+      />
+      {/* Clock hands */}
+      <path
+        d="M80 65V81L90 89"
+        stroke="var(--art-glyph)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="4.6"
+      />
+    </ShadowGroup>
   </Art>
 );
 
-export const SandboxesArt = (props: ArtProps) => (
-  <Art {...props}>
-    <path
-      d="M100.85 109.81C98.71 109.81 96.67 109.36 95.16 108.54L19.35 67.39C17.85 66.58 17 65.47 17 64.31C17 63.15 17.85 62.04 19.35 61.22L53.47 42.71C54.98 41.89 57.02 41.43 59.15 41.43C61.29 41.43 63.33 41.89 64.84 42.71L140.65 83.85C142.15 84.67 143 85.78 143 86.94C143 88.09 142.15 89.2 140.65 90.02L106.53 108.54C105.02 109.36 102.98 109.81 100.85 109.81ZM143 119.76C143 120.92 142.15 122.03 140.65 122.85L106.53 141.36C105.02 142.18 102.98 142.64 100.85 142.64C98.71 142.64 96.67 142.18 95.16 141.36L19.35 100.22C17.85 99.4 17 98.29 17 97.14M143 86.94L143 119.76M17 64.31L17 97.14"
-      strokeOpacity="0.56"
-    />
-    <path
-      d="M26.75 98.97L26.75 77.08M38.12 105.14L38.12 83.25M49.49 111.31L49.49 89.43M60.86 117.48L60.86 95.6M72.23 123.65L72.23 101.77M83.6 129.82L83.6 107.94M66.07 47.17L66.07 37.33M80 42.8L80 32.95M93.93 47.17L93.93 37.33"
-      strokeOpacity="0.35"
-    />
-    <path
-      d="M100.85 85.74C98.71 85.74 96.67 85.28 95.16 84.46L19.35 43.32C17.85 42.5 17 41.39 17 40.24C17 39.08 17.85 37.97 19.35 37.15L53.47 18.64C54.98 17.82 57.02 17.36 59.15 17.36C61.29 17.36 63.33 17.82 64.84 18.64L140.65 59.78C142.15 60.6 143 61.71 143 62.86C143 64.02 142.15 65.13 140.65 65.95L106.53 84.46C105.02 85.28 102.98 85.74 100.85 85.74ZM143 67.24C143 68.4 142.15 69.51 140.65 70.33L106.53 88.84C105.02 89.66 102.98 90.12 100.85 90.12C98.71 90.12 96.67 89.66 95.16 88.84L19.35 47.7C17.85 46.88 17 45.77 17 44.61M143 62.86L143 67.24M17 40.24L17 44.61"
-      strokeDasharray="4.4 6"
-      strokeOpacity="0.92"
-    />
-  </Art>
-);
+export const SandboxesArt = (props: ArtProps) => {
+  const a = useArtScope();
+  return (
+    <Art artId={a.id} {...props}>
+      <ShadowGroup>
+        {/* Outer isometric hexagonal frame */}
+        <path
+          d="M80 24L128.5 52V108L80 136L31.5 108V52L80 24ZM80 34.5L40.5 57.2V102.8L80 125.5L119.5 102.8V57.2L80 34.5Z"
+          fill={a.fill("mid")}
+          fillRule="evenodd"
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M80 34.5V56M119.5 102.8L100.8 92M40.5 102.8L59.2 92"
+          stroke="var(--art-rim-lo)"
+          strokeLinecap="round"
+          strokeWidth="1.8"
+        />
+        {/* Floating inner solid cube */}
+        <path
+          d="M80 56L101.6 68.5L80 81L58.4 68.5Z"
+          fill={a.fill("sheet")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.1"
+        />
+        <path
+          d="M58.4 68.5L80 81V105.5L58.4 93Z"
+          fill={a.fill("front")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.1"
+        />
+        <path
+          d="M80 81L101.6 68.5V93L80 105.5Z"
+          fill={a.fill("back")}
+          stroke={a.rim}
+          strokeLinejoin="round"
+          strokeWidth="1.1"
+        />
+      </ShadowGroup>
+    </Art>
+  );
+};
