@@ -1706,4 +1706,44 @@ describe("deleting an organization", () => {
     expect(routes).toContainEqual(["track", "model_usage_credits"]);
     expect(routes.at(-1)).toEqual(["billing.update", "cancel_end_of_cycle"]);
   });
+
+  it("ends Internal at once, with no usage or seats to report", async () => {
+    const gone = await organizationWithAgent("Ourco");
+    stubAutumn();
+    customer = {
+      subscriptions: [{ plan_id: "internal", status: "active" }],
+      flags: {},
+      balances: {},
+    };
+    failUpdate = false;
+    calls = [];
+    expect((await deleting(gone.owner, gone.org)).status).toBe(200);
+    expect(await exists(gone.org)).toBe(false);
+    expect(calls.filter((c) => c.route === "track")).toEqual([]);
+    expect(calls.at(-1)).toMatchObject({
+      route: "billing.update",
+      body: {
+        customer_id: gone.org,
+        plan_id: "internal",
+        cancel_action: "cancel_immediately",
+      },
+    });
+  });
+
+  it("leaves Free alone, since it bills nothing", async () => {
+    const gone = await organizationWithAgent("Freeco");
+    stubAutumn();
+    customer = {
+      subscriptions: [{ plan_id: "free", status: "active" }],
+      flags: {},
+      balances: { model_credit: balance(300) },
+    };
+    failUpdate = false;
+    calls = [];
+    expect((await deleting(gone.owner, gone.org)).status).toBe(200);
+    expect(await exists(gone.org)).toBe(false);
+    expect(
+      calls.filter((c) => c.route === "billing.update" || c.route === "track"),
+    ).toEqual([]);
+  });
 });
