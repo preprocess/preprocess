@@ -11,8 +11,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@preprocess/ui/components/select";
-import { fontWeights } from "@preprocess/ui/lib/font-weight";
-import { Check, Plus, X } from "@preprocess/ui/lib/icons";
+import { Plus, X } from "@preprocess/ui/lib/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -33,8 +32,10 @@ import {
   SettingsSection,
   SettingsSkeletonRows,
   actionErrorMessage,
+  formatDate,
 } from "../settings/kit";
-import { useCanAdminister } from "../settings/use-role";
+import { useGuardrailRequests } from "../settings/guardrails-panel";
+import { useSettingsRole } from "../settings/use-role";
 import { sortRules, validatePattern } from "./network-rules";
 import type { NetworkRule, NetworkRuleKind } from "./platform-store";
 import {
@@ -43,30 +44,18 @@ import {
 } from "../../components/validated-field";
 
 /**
- * Developers → Network: the organization's network guardrail
- * (/v1/orgs/:org/guardrails). Agent code reaches a host when no block
- * pattern matches it and the allow list is empty or matches it. Agents can
- * only narrow these rules.
+ * Policies › Network, the only editor of the organization's network
+ * guardrail (/v1/orgs/:org/guardrails). Agent code reaches a host when no
+ * block pattern matches it and the allow list is empty or matches it. Agents
+ * can only narrow these rules. Developers read them and request a host.
  */
 
 type Rules = { allow: string[]; block: string[] };
 
 const KIND = {
-  allow: { label: "Allow", color: "green", icon: Check },
-  block: { label: "Block", color: "red", icon: X },
+  allow: { label: "Allow", color: "green" },
+  block: { label: "Block", color: "red" },
 } as const;
-
-function KindBadge({ kind }: Readonly<{ kind: NetworkRuleKind }>) {
-  const { label, color, icon: Icon } = KIND[kind];
-  return (
-    <Badge className="shrink-0" color={color} size="sm">
-      <span className="flex items-center gap-1">
-        <Icon aria-hidden="true" className="size-3" />
-        {label}
-      </span>
-    </Badge>
-  );
-}
 
 function toRules(rules: Rules): NetworkRule[] {
   return [
@@ -183,21 +172,114 @@ function AddRuleDialog({
   );
 }
 
-/** The organization's allowlist and blocklist, which every agent inherits. */
-export function OrgNetworkSection() {
+// A host Developers ask for: a network guardrail request an Owner or Admin
+// approves under Guardrails.
+function RequestHostDialog({
+  onOpenChange,
+}: Readonly<{ onOpenChange: (open: boolean) => void }>) {
   const organizationId = useOrganizationId();
   const queryClient = useQueryClient();
-  const canEdit = useCanAdminister();
+  const patternRef = useRef<ValidatedFieldHandle>(null);
+  const saveRef = useRef<LoadingButtonHandle>(null);
+  const [pattern, setPattern] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function request() {
+    setError(null);
+    if (!patternRef.current?.commit()) throw new AsyncActionAbortError();
+    try {
+      await orgApi(organizationId, "/guardrail-requests", {
+        method: "POST",
+        body: JSON.stringify({
+          change: { kind: "network", hosts: [pattern.trim().toLowerCase()] },
+        }),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ["guardrail-requests", organizationId],
+      });
+      window.setTimeout(() => onOpenChange(false), 400);
+    } catch (cause) {
+      setError(actionErrorMessage(cause, "Could not add the rule."));
+      throw cause;
+    }
+  }
+
+  return (
+    <SettingsDialogShell
+      onOpenChange={onOpenChange}
+      open
+      title="Request a host"
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault();
+          saveRef.current?.run();
+        }}
+      >
+        <ValidatedField
+          autoFocus
+          hint="A host, or *.example.com for every subdomain."
+          id="network-request-pattern"
+          label="Host"
+          onChange={setPattern}
+          placeholder="api.example.com"
+          ref={patternRef}
+          validate={(value) => validatePattern(value)}
+          value={pattern}
+        />
+        {error ? (
+          <SettingsPanelMessage tone="danger">{error}</SettingsPanelMessage>
+        ) : null}
+        <SettingsDialogActions
+          onCancel={() => onOpenChange(false)}
+          pending={pending}
+        >
+          <LoadingButton
+            onAction={request}
+            onStatusChange={(status) => setPending(status === "pending")}
+            ref={saveRef}
+            type="submit"
+          >
+            Request a host
+          </LoadingButton>
+        </SettingsDialogActions>
+      </form>
+    </SettingsDialogShell>
+  );
+}
+
+/** The organization's allowlist and blocklist, which every agent inherits. */
+export function NetworkSection() {
+  const organizationId = useOrganizationId();
+  const queryClient = useQueryClient();
+  const role = useSettingsRole();
+  const canEdit = role === "owner" || role === "admin";
   const queryKey = ["guardrails", organizationId];
   const guardrails = useQuery({
     queryKey,
+    meta: { notices: ["settings:network", "settings:guardrails"] },
     queryFn: () => orgApi<{ network: Rules }>(organizationId, "/guardrails"),
   });
+  const requests = useGuardrailRequests();
   const [adding, setAdding] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const [deleting, setDeleting] = useState<
     (NetworkRule & { lastAllow: boolean }) | null
   >(null);
   const saved = guardrails.data?.network;
+
+  // Rules carry no author; a host an approved request added says so.
+  const approved = new Map<string, string>();
+  for (const request of requests.data ?? [])
+    if (
+      request.status === "approved" &&
+      request.change.kind === "network" &&
+      request.decidedAt
+    )
+      for (const host of request.change.hosts)
+        if (!approved.has(host)) approved.set(host, request.decidedAt);
 
   async function save(next: Rules) {
     await orgApi(organizationId, "/guardrails/network", {
@@ -221,10 +303,19 @@ export function OrgNetworkSection() {
           >
             Add rule
           </Button>
+        ) : role === "developer" ? (
+          <Button
+            onClick={() => setRequesting(true)}
+            size="compact"
+            type="button"
+            variant="secondary"
+          >
+            Request a host
+          </Button>
         ) : null
       }
-      description="Hosts every agent's code may reach. With no allow rules, every host that isn't blocked is reachable. Agents can only narrow these."
-      title="Allowlist and blocklist"
+      description="Hosts agent code may reach. Agents can only narrow these."
+      title="Network"
     >
       {guardrails.isError ? (
         <SettingsError error={guardrails.error} />
@@ -233,43 +324,57 @@ export function OrgNetworkSection() {
       ) : saved.allow.length + saved.block.length === 0 ? (
         <SettingsEmpty
           art={<NetworkRulesArt />}
-          description="Agents can reach every host. Add host rules to control which external domains agents can reach."
+          description="Every host is reachable."
           title="No network rules yet"
         />
       ) : (
         <SettingsRows>
-          {sortRules(toRules(saved)).map((rule) => (
-            <SettingsRow
-              key={`${rule.kind}:${rule.pattern}`}
-              label={
-                <span
-                  className="truncate text-body text-foreground"
-                  style={{ fontVariationSettings: fontWeights.medium }}
-                >
-                  {rule.pattern}
-                </span>
-              }
-            >
-              <KindBadge kind={rule.kind} />
-              {canEdit ? (
-                <SettingsRowMenu
-                  actions={[
-                    {
-                      label: "Delete",
-                      icon: X,
-                      onSelect: () =>
-                        setDeleting({
-                          ...rule,
-                          lastAllow:
-                            rule.kind === "allow" && saved.allow.length === 1,
-                        }),
-                    },
-                  ]}
-                  label={`Actions for ${rule.pattern}`}
-                />
-              ) : null}
-            </SettingsRow>
-          ))}
+          {sortRules(toRules(saved)).map((rule) => {
+            const approvedAt =
+              rule.kind === "allow" ? approved.get(rule.pattern) : undefined;
+            return (
+              <SettingsRow
+                description={
+                  approvedAt
+                    ? `Approved request · ${formatDate(approvedAt)}`
+                    : undefined
+                }
+                key={`${rule.kind}:${rule.pattern}`}
+                label={
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Badge
+                      className="shrink-0"
+                      color={KIND[rule.kind].color}
+                      variant="dot"
+                    >
+                      {KIND[rule.kind].label}
+                    </Badge>
+                    <code className="truncate font-mono text-caption text-foreground">
+                      {rule.pattern}
+                    </code>
+                  </span>
+                }
+              >
+                {canEdit ? (
+                  <SettingsRowMenu
+                    actions={[
+                      {
+                        label: "Remove",
+                        icon: X,
+                        onSelect: () =>
+                          setDeleting({
+                            ...rule,
+                            lastAllow:
+                              rule.kind === "allow" && saved.allow.length === 1,
+                          }),
+                      },
+                    ]}
+                    label={`Actions for ${rule.pattern}`}
+                  />
+                ) : null}
+              </SettingsRow>
+            );
+          })}
         </SettingsRows>
       )}
       {adding && saved ? (
@@ -281,6 +386,7 @@ export function OrgNetworkSection() {
           onOpenChange={setAdding}
         />
       ) : null}
+      {requesting ? <RequestHostDialog onOpenChange={setRequesting} /> : null}
       <SettingsConfirmDialog
         confirmLabel="Delete"
         description={

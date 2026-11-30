@@ -10,7 +10,7 @@ import { AddCaseButton } from "../../features/agent-cases/case-start-dialog";
 import { loadAgentsPage } from "../../features/agent-cases/list-org-cases";
 
 export const Route = createFileRoute("/agents/")({
-  staticData: { ownsHeader: true },
+  staticData: { ownsHeader: true, notices: () => ["agents", "directory"] },
   validateSearch: (search: Record<string, unknown>): AgentListSearchParams =>
     agentSearchForUrl(parseAgentSearch(search)),
   loader: () => loadAgentsPage(),

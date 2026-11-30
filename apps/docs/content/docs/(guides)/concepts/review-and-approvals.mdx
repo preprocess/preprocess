@@ -5,77 +5,56 @@ description:
   approvals gate risky actions and completions.
 ---
 
-Review and approvals are the two human-in-the-loop mechanisms in Preprocess.
-They live together in the case room's Review tab, but they serve different
-purposes:
+Review, approvals, and team handoffs let you put people in the loop at the exact
+moment they matter—without slowing down everything else.
 
-- **Review** is checking and correcting the agent's structured answers. Any
-  operator of the agent can review any visible field.
-- **Approval** is a hard gate declared in code: a named group (or any operator)
-  must explicitly approve before a tool runs, a field value stands, or a case
-  completes.
+## Choosing the right human step
 
-## Why review and approvals are separate
+| Mechanism            | Declared on                    | Use when                                                                     | Who can act                                                   |
+| -------------------- | ------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `review: "required"` | Schema field or group          | An operator should verify or correct an answer before completion             | Any operator of the agent                                     |
+| `approval`           | Tool, schema field, or `agent` | A specific team (or any operator) must explicitly authorize an action/result | Named approving group or any operator (never API keys or MCP) |
+| `ctx.waitOn(slug)`   | Inside a tool `run`            | The agent hits an exception and needs to hand the case to a team             | Members of that group                                         |
+| `ctx.tag(slug, msg)` | Inside a tool `run` / thread   | You want to alert a team in the thread without blocking the run              | Notifies members of that group                                |
 
-Agents deliver value long before they are 100% autonomous. Review lets a team
-deploy an invoice agent today while keeping human eyes on only the fields that
-carry risk—say `vendor` and `total`, rather than every line item. Approvals
-solve a different problem: organizational authority. An accounts-payable
-operator may be allowed to code an invoice, while only a member of
-`finance-leads` is allowed to approve a payment over $5,000.
+## Working cases in Review
 
-Separating the two keeps everyday review fast while letting engineers enforce
-strict governance in code.
+In the Review tab (or through the API and MCP), operators see every visible
+field with its value, status (`agent`, `confirmed`, `stale`, or empty), and any
+failing checks:
 
-## How review works
+- **Confirm** an agent's answer (`confirmed`) or **edit** it (which also marks
+  dependent fields `stale`).
+- **Search** a field's full `s.source()` option list directly.
+- **Accept or ignore suggestions** when a rerun proposes a different value for a
+  confirmed field.
+- **Rerun** the agent with a summary of what changed, or **Complete** the case
+  once all checks, success rules, and approvals pass.
 
-In the case room's Review tab (or through the API and MCP), every visible field
-displays its current value, status (`agent`, `confirmed`, `stale`, or empty),
-and any failing check message right beside it. Operators can:
+Every edit uses version checking so two operators cannot silently overwrite each
+other, and every action writes an attributed review event. On a rerun, the agent
+sees _what_ changed—never _who_ changed it.
 
-- **Confirm** an agent's answer, turning its status to `confirmed`.
-- **Edit** an answer, which also marks it `confirmed` and marks dependent fields
-  `stale` so nothing downstream silently stays out of sync. Operators can fix
-  stale fields by hand or leave them for the agent to recompute on a rerun.
-- **Search** a field's full `s.source()` option list—not just the subset the
-  agent considered.
-- **Accept or ignore a suggestion.** On a rerun, the agent never overwrites a
-  `confirmed` human answer. If it arrives at a different value, that value sits
-  beside the operator's answer as a suggestion until a person accepts or
-  dismisses it.
-- **Rerun** the agent (sending a delta prompt of what changed) or **Complete**
-  the case once every check, success condition, and approval is satisfied.
+## The Inbox
 
-### Concurrency and attribution
+Each person's **Inbox** gathers items needing their attention, newest first:
 
-Two operators working the same case cannot silently overwrite each other: every
-field edit carries the answer version it was made against, and a stale write is
-refused. Every confirm, edit, suggestion decision, and approval writes a durable
-**review event** recording the field, before/after values, actor, and timestamp.
-On a rerun, the runtime tells the agent _what_ changed—never _who_ changed it.
-Every completed case's human corrections become the expected answers when that
-case is replayed in an eval suite.
+| Inbox item | When it appears                                             |
+| ---------- | ----------------------------------------------------------- |
+| Waiting    | A case is waiting on one of the person's groups             |
+| Review     | A case they can work has visible fields requiring review    |
+| Approval   | A pending approval their group (or any operator) can decide |
+| Memory     | An agent proposed a new rule to remember across cases       |
+| Mention    | A person or agent tagged one of their groups with `@slug`   |
+| Assigned   | An Owner, Admin, or API key assigned the case to them       |
+| Guardrail  | (Owners and Admins) A deployment is waiting on a guardrail  |
 
-## Where work surfaces in the inbox
-
-Each person's inbox gathers every item that needs their attention, newest first:
-
-| Inbox item | When it appears                                              |
-| ---------- | ------------------------------------------------------------ |
-| Waiting    | A case is waiting on one of the person's groups.             |
-| Review     | A case they can work has visible fields requiring review.    |
-| Approval   | A pending approval their group (or any operator) can decide. |
-| Memory     | An agent proposed a new rule to remember across cases.       |
-| Mention    | A person or agent tagged one of their groups with `@slug`.   |
-| Assigned   | An Owner, Admin, or API key assigned the case to them.       |
-| Guardrail  | (Owners and Admins) A deployment is waiting on a guardrail.  |
-
-Group waits, `@slug` tags, and assignments also send immediate email
-notifications unless the person has muted them in settings.
+Group waits, `@slug` mentions, and assignments also send email notifications
+unless muted in settings.
 
 ## Approvals in code
 
-Approvals are declared directly in TypeScript at three levels:
+Declare `approval` in TypeScript at three levels:
 
 | Level      | Where it's declared   | What pauses until approved                     | `when` receives   |
 | ---------- | --------------------- | ---------------------------------------------- | ----------------- |
@@ -110,60 +89,49 @@ export default agent({
 });
 ```
 
-- `approval: true` allows any operator of the agent to approve.
-- `{ group }` restricts approval to members of that group (which must also be
-  listed in the agent's `groups`).
-- `when` is a synchronous predicate that decides per call or per case whether
-  the gate applies. **It fails closed:** if `when` throws an error, Preprocess
-  treats the approval as required rather than skipping it.
+- `approval: true` lets any operator of the agent approve.
+- `{ group }` restricts approval to members of that group (which must be listed
+  in `agent({ groups })` and hold operator access).
+- `when` is a synchronous predicate that **fails closed**: if it throws,
+  approval is required.
 
-### Lifecycle and failure modes at each level
+### How each level behaves
 
-- **Tool approvals.** When the model invokes a gated tool and `when` matches,
-  the runtime halts before calling `run` and moves the case to `waiting`. If a
-  person approves, `run` executes with the exact input that was approved and the
-  agent resumes with its return value. If a person rejects, `run` never
-  executes; the agent continues knowing the call was rejected and why, so it can
-  adjust or hand off to a team.
-- **Field approvals.** When a run finishes, each field requiring approval opens
-  a request bound to its current value. If anyone edits that value before a
-  decision is made, the old request becomes `stale` and a new request opens for
-  the updated value. Rejecting a field approval keeps the case `waiting` with
-  the rejection reason until the value changes and is approved.
-- **Completion approvals.** Evaluated only after all checks pass and the success
-  condition is met. Instead of completing, the case enters `waiting`. Approving
-  completes the case immediately; rejecting keeps it `waiting` with the reason
-  and asks again on the next run.
+- **Tool approvals:** The case moves to `waiting` before `run` executes.
+  Approving runs the tool with the exact approved input and resumes the agent;
+  rejecting skips `run` and tells the agent why it was rejected so it can adjust
+  or hand off.
+- **Field approvals:** Opened when a run finishes, bound to the field's current
+  value. Editing the value marks the old request `stale` and opens a new one.
+- **Completion approvals:** Checked after all checks pass and `success` is met.
+  Approving completes the case immediately; rejecting keeps it `waiting` with
+  the reason.
 
 ### Who can approve
 
-Approving is strictly a human act:
+Approving is always a human action:
 
-- The approver must have **operator access** to the agent (via an operator group
-  or Developers) and, if the code names a group, belong to that group.
-- Viewers, API keys, and the organization's MCP server can never approve.
-- Rejecting always requires a written reason, which is shown in the case thread
-  and fed back to the agent. Every approval and rejection is logged in the audit
-  log (with the rejection/approval note stored in review events).
+- The approver must hold **operator access** to the agent (via an operator group
+  or Developers) and belong to the named `group` if one is specified.
+- Viewers, API keys, and MCP clients can never approve.
+- Rejecting always requires a written reason, shown in the thread and passed
+  back to the agent.
 
-Because an approving group must hold operator access, Preprocess enforces that
-link at deploy time: if the group lacks operator access, the deployment enters
-`waiting` until an Admin grants it. While any live deployment names that group
-as an approver, its operator access cannot be lowered or removed.
+If a deployment names an approving group that lacks operator access, the
+deployment enters `waiting` until an Admin grants it. While any live deployment
+names that group as an approver, its operator access cannot be removed or
+lowered.
 
 ## Proposed memories
 
-During a case, the agent can call `memory_propose` to suggest a reusable rule
-(for example, `"Northwind Paper invoices are always billed in EUR"`). Proposals
-land in the inbox for an operator to accept or dismiss—API keys and MCP cannot
-accept them. Accepted rules are injected into the context of every subsequent
-case for that agent (up to 100 active rules per agent), and can be audited or
-deleted from the agent's Memories view at any time.
+During a case, an agent can propose a reusable rule via `memory_propose` (such
+as `"Northwind Paper invoices are always billed in EUR"`). Proposals appear in
+the Inbox for an operator to accept or dismiss. See [Memory](/concepts/memory).
 
 ## Related
 
+- [SDK: Approvals](/sdk/approvals): TypeScript reference for `approval`.
 - [Output schema](/concepts/output-schema): field review settings, staleness,
   and `allReviewed`.
 - [Groups and access](/concepts/groups-and-access): operator access and group
   locks.
-- [Cases](/concepts/cases): `waiting`, reruns, and completion.

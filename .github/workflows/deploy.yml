@@ -46,13 +46,65 @@ permissions:
   contents: read
 
 jobs:
+  # A push whose tree is exactly what CI already passed on its pull request
+  # skips the CI re-run below. That holds when the pull request's head has the
+  # same tree as this commit and already contained main as it was before the
+  # merge, so the merge ref CI tested had that same tree. Anything else, and
+  # any error here, runs CI as before.
+  reuse:
+    name: Reuse the pull request's CI
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - name: Look for a passing CI run on the same tree
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "passed=false" >> "$GITHUB_OUTPUT"
+          set -o pipefail
+          head=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // empty') || exit 0
+          if [ -z "$head" ]; then
+            echo "No merged pull request for $SHA; running CI."
+            exit 0
+          fi
+          tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha) || exit 0
+          head_tree=$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha) || exit 0
+          parent=$(gh api "repos/$REPO/git/commits/$SHA" --jq '.parents[0].sha') || exit 0
+          behind=$(gh api "repos/$REPO/compare/$parent...$head" --jq .behind_by) || exit 0
+          if [ "$tree" != "$head_tree" ] || [ "$behind" != 0 ]; then
+            echo "Pull request head $head differs from $SHA (tree $head_tree vs $tree, $behind behind main); running CI."
+            exit 0
+          fi
+          runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count) || exit 0
+          if [ "$runs" -lt 1 ]; then
+            echo "No successful CI run on pull request head $head; running CI."
+            exit 0
+          fi
+          echo "CI passed on pull request head $head, which has this commit's tree; skipping the re-run." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+
   ci:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.passed != 'true' }}
     uses: ./.github/workflows/ci.yml
 
   staging:
     name: Deploy staging
-    needs: ci
-    if: github.ref == 'refs/heads/main'
+    needs: [reuse, ci]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && (needs.ci.result ==
+      'success' || (needs.ci.result == 'skipped' && needs.reuse.outputs.passed
+      == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: staging

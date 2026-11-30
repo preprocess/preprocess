@@ -65,7 +65,6 @@ describe("effective settings", () => {
       ocr: false,
       timeoutSeconds: null,
       toolRetries: null,
-      sandboxImage: null,
       evals: { onPush: false },
       schedules: {},
     });
@@ -86,7 +85,6 @@ describe("effective settings", () => {
         ocr: true,
         timeoutSeconds: null,
         toolRetries: null,
-        sandboxImage: null,
         evals: { onPush: false },
         schedules: {},
       },

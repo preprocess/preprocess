@@ -5,20 +5,15 @@ description:
   preprocess.config.json before deploying.
 ---
 
-`config pull` and `groups pull` keep your local git repository in sync with
-changes made in the Preprocess app by writing them into `preprocess.config.json`
-beside your `package.json`.
+`config pull` and `groups pull` sync changes made in the app back into
+`preprocess.config.json` beside your `package.json`.
 
-## Why pull before deploying
+## Save dashboard overrides before deploying
 
-Between releases, operators and developers can override operational settings
-(`model`, `reasoning`, `ocr`, `searchCases`, `timeoutSeconds` and `toolRetries`)
-directly in the app. A sandbox's size is set in code only. Because **code is the
-truth at deploy**, promoting a new deployment clears every temporary dashboard
-override so production never silently drifts away from git.
-
-When an override performed well and should stay in production, pull it into
-`preprocess.config.json` and commit it before running `preprocess deploy`:
+Between releases, developers and Admins can override settings (`model`,
+`reasoning`, `ocr`, `searchCases`, `timeoutSeconds`, `toolRetries`) in the app.
+Because promoting a new deployment clears all dashboard overrides, pull any
+overrides you want to keep before deploying:
 
 ```sh
 npx preprocess config pull
@@ -27,28 +22,23 @@ git commit -am "chore: keep agent setting overrides"
 npx preprocess deploy
 ```
 
-Where both your TypeScript `agent()` definition and `preprocess.config.json` set
-the same option, `preprocess.config.json` wins and `deploy` prints a warning so
-the precedence is explicit.
+When both `agent()` and `preprocess.config.json` set the same option,
+`preprocess.config.json` wins and `deploy` prints a warning.
 
-## Keeping group slugs in sync
+## Sync organization group slugs
 
-Agent code references organization teams by group slug (`groups: [...]`). Run
-`groups pull` to record the organization's current group slugs in
-`preprocess.config.json`:
+Record your organization's current group slugs in `preprocess.config.json` so
+`preprocess deploy` warns immediately if your code names a slug that does not
+exist:
 
 ```sh
 npx preprocess groups pull
 ```
-
-With the group list saved locally, `preprocess deploy` warns you immediately if
-your code references a slug that does not exist in the file before the API
-rejects it.
 
 ## Related
 
 - [Deployments](/concepts/deployments#code-is-truth-over-overrides): why
   promoting clears dashboard overrides.
 - [Groups and access](/concepts/groups-and-access#how-code-and-guardrails-stay-in-sync):
-  the three-way contract between code, `preprocess.config.json`, and grants.
-- [Deploy](/cli/deploy): shipping `preprocess.config.json` with your bundle.
+  how code, `preprocess.config.json`, and group grants stay in sync.
+- [Deploy](/cli/deploy): shipping `preprocess.config.json` with your deployment.

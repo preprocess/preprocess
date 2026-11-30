@@ -35,6 +35,7 @@ const rememberAttribution = (search: Attribution) => {
 };
 
 export const Route = createFileRoute("/sign-up")({
+  head: () => ({ meta: [{ title: "Sign up | Preprocess" }] }),
   validateSearch: (
     search,
   ): { redirect?: string; email?: string } & Attribution => ({

@@ -6,7 +6,11 @@ Auth is Better Auth, served by the API Worker. The app forwards `/api/auth/*`
 and `/v1/*` to it through the `API` service binding, so session cookies stay
 first-party. Keep the app fail-closed: the root loader redirects people without
 a session to `/sign-in` and people without an organization to `/onboarding`. The
-only public routes are sign-in, sign-up, `/invitations/$id` and `/api/auth/*`.
+only public routes are sign-in, sign-up, `/invitations/$id` and `/api/auth/*`. A
+path no route matches renders the 404 page instead of redirecting
+(`server/unknown-path.ts`). The whole app is noindex: `src/server.ts` sends
+`X-Robots-Tag` on every response, serves `/robots.txt` (Allow, so crawlers see
+the noindex), 404s `/sitemap.xml`, and 308s `/x/` to `/x`.
 
 Reach the API only through `features/auth/client.ts` in the browser and
 `server/api.server.ts` in server functions; never import API source into this
@@ -24,11 +28,16 @@ are placeholders in `features/agents/agent-knowledge.tsx`. Settings
 (`features/settings/settings-nav.tsx`) in the groups of the spec's 2026-11-28
 amendment: Account, Organization (People holds Members and Groups as tabs),
 Runtime, Developers (Integrations holds GitHub and MCP servers) and Security.
-Pages the API keeps to Owners and Admins are left out of everyone else's nav. A
+Pages are shown per role (`useSettingsRole`: Owner, Admin, Developer for a
+Member in the Developers group, Operator for any other Member). A page's `roles`
+keep it out of other roles' nav and command menu, and a direct visit keeps the
+header over the no-access state. Developers see Runtime read-only; Operators see
+Account and Organization only. Runtime's Policies page holds Guardrails,
+Defaults, Network and Sandboxes as anchored sections, and each setting has one
+editor: the spending limit is edited in Billing, by the Owner only. A
 merged-away route redirects to its new page and section, and the command menu
-follows. The old `/developers/*` settings URLs redirect there;
-`/developers/observability` stays a main-sidebar page. Scrolling panes use
-`ScrollArea` with `scroll-fade`.
+follows. The old `/developers/*` settings URLs redirect there. Scrolling panes
+use `ScrollArea` with `scroll-fade`.
 
 Agents inherit the organization's secrets and network rules. An agent may
 override a network rule for itself, and the UI marks it "Overrides

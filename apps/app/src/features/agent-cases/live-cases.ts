@@ -4,9 +4,9 @@
 // filter, group and count in memory (list-org-cases.ts). Seeded scenarios
 // hand their table in instead.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { ServerMessage, SyncCase } from "@preprocess/sync/protocol";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 
 import {
   syncConnection,
@@ -87,7 +87,6 @@ export function useOrgCases(
   );
   const rows = useSyncedRows(connection?.cases ?? null, seedRows);
   const { status, ready } = useSyncStatus(connection);
-  const queryClient = useQueryClient();
   const key = ["case-directory", organizationId];
   const people = useQuery({
     queryKey: key,
@@ -95,14 +94,8 @@ export function useOrgCases(
     initialData: directory ?? undefined,
     enabled: connection !== null,
     staleTime: Number.POSITIVE_INFINITY,
+    meta: { notices: ["directory"] },
   });
-  useEffect(
-    () =>
-      connection?.onDirectoryChange(
-        () => void queryClient.invalidateQueries({ queryKey: key }),
-      ),
-    [connection, queryClient, organizationId],
-  );
   const groups = people.data?.groups;
   const cases = useMemo(
     () =>

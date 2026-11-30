@@ -52,8 +52,9 @@ export const session = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     activeOrganizationId: text("active_organization_id"),
-    // "sso" for a session an SSO sign-in started; null for every other way
-    // in. Require SSO ends the others (routes/sso.ts).
+    // "sso" for a session an SSO sign-in started, "cli" for one
+    // `preprocess login` received, null for every other way in. Require SSO
+    // ends every session but "sso" (routes/sso.ts).
     signInMethod: text("sign_in_method"),
   },
   (table) => [index("session_userId_idx").on(table.userId)],

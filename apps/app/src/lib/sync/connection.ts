@@ -8,6 +8,7 @@
 import { reconnectDelay, SyncClient } from "@preprocess/sync/client";
 import {
   CLOSE,
+  type ChangeKind,
   type ServerMessage,
   type SyncCase,
 } from "@preprocess/sync/protocol";
@@ -29,7 +30,7 @@ export class SyncConnection {
   #status: SyncStatus = "connecting";
   #ready = false;
   #listeners = new Set<() => void>();
-  #directory = new Set<() => void>();
+  #notices = new Set<(kinds: readonly ChangeKind[] | null) => void>();
   #ws: WebSocket | null = null;
   #attempt = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
@@ -52,22 +53,19 @@ export class SyncConnection {
           ),
         ready: () => {
           this.#attempt = 0;
+          // Notices sent while the tab was away are lost: after a reconnect,
+          // everything listening refreshes once.
+          if (this.#status === "reconnecting") this.#notify(null);
           this.#ready = true;
           this.cases.markReady();
           // Seeded rows are current, but the pipe isn't open yet.
           if (!this.#seeding) this.#set("live");
         },
-        directoryChanged: () => {
-          for (const listener of this.#directory) listener();
-        },
+        changed: (kinds) => this.#notify(kinds),
       },
       (message) => this.#ws?.send(JSON.stringify(message)),
     );
-    if (seed) {
-      this.#seeding = true;
-      this.#client.seed(seed);
-      this.#seeding = false;
-    }
+    if (seed) this.seed(seed);
     this.#connect();
   }
 
@@ -87,12 +85,30 @@ export class SyncConnection {
     };
   };
 
-  /** Called when who may see what changed, so lookups refresh. */
-  onDirectoryChange(listener: () => void) {
-    this.#directory.add(listener);
+  /**
+   * A page's snapshot, applied only while the socket hasn't said hello, so
+   * the socket then resumes after it (design doc 11, Seeding).
+   */
+  seed(frames: readonly ServerMessage[]) {
+    if (this.#ready || this.#ws?.readyState === WebSocket.OPEN) return;
+    this.#seeding = true;
+    this.#client.seed(frames);
+    this.#seeding = false;
+  }
+
+  /**
+   * Change notices (design doc 11): `kinds` that changed, or null after a
+   * reconnect, when any may have.
+   */
+  onNotice(listener: (kinds: readonly ChangeKind[] | null) => void) {
+    this.#notices.add(listener);
     return () => {
-      this.#directory.delete(listener);
+      this.#notices.delete(listener);
     };
+  }
+
+  #notify(kinds: readonly ChangeKind[] | null) {
+    for (const listener of this.#notices) listener(kinds);
   }
 
   close() {
@@ -153,7 +169,7 @@ export function syncConnection(
   if (current?.organizationId !== organizationId) {
     current?.close();
     current = new SyncConnection(organizationId, seed);
-  }
+  } else if (seed) current.seed(seed);
   return current;
 }
 

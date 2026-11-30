@@ -16,10 +16,12 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { orgId, withOrg, withoutOrgRead } from "@preprocess/db/client";
+import { agents } from "@preprocess/db/schema/access";
 import { member, session } from "@preprocess/db/schema/auth";
 import {
   CLOSE,
   SNAPSHOT_CHUNK,
+  type ChangeKind,
   type ClientMessage,
   type ServerMessage,
   type SyncCase,
@@ -33,6 +35,7 @@ import type { OrgRole } from "../caller.ts";
 import type { Env } from "../env.ts";
 import { casesAfter, changedCases, syncHead } from "./projection.ts";
 import { reportSync } from "./health.ts";
+import { mayHear } from "./notices.ts";
 
 /** Changes read from Postgres per query. */
 const PULL_BATCH = 1000;
@@ -245,12 +248,70 @@ export class OrgSync extends DurableObject<Env> {
     }
   }
 
-  /** The API, after a commit that may have changed synced rows or access. */
-  async poke(org: string): Promise<boolean> {
+  /**
+   * The API, after a commit that may have changed synced rows or access, and
+   * with what else it changed (change notices).
+   */
+  async poke(org: string, kinds: readonly string[] = []): Promise<boolean> {
     if (!this.#claim(org)) return false;
     if (this.ctx.getWebSockets().length > 0)
-      await this.#serial(() => this.#pullAndSend());
+      await this.#serial(async () => {
+        await this.#pullAndSend();
+        if (kinds.length) await this.#notify([...new Set(kinds)]);
+      });
     return true;
+  }
+
+  // Send each connection the notices it may hear: agent kinds by the
+  // agents it may see (already rechecked by the pull), and only for agents
+  // of this organization; settings kinds by its person's role, read now.
+  // When Postgres can't answer, nobody hears anything (fail closed); a lost
+  // notice only delays a refresh.
+  async #notify(kinds: readonly string[]) {
+    const sockets = this.#sockets().filter((s) => s.conn.ready);
+    if (!sockets.length) return;
+    const named = [
+      ...new Set(kinds.flatMap((kind) => kind.split(":").slice(1, 2))),
+    ];
+    let known: { agents: Set<string>; roles: Map<string, OrgRole> };
+    try {
+      known = await withOrg(this.env, this.#org, async (tx) => {
+        const roles = await tx
+          .select({ userId: member.userId, role: member.role })
+          .from(member)
+          .where(
+            inArray(member.userId, [
+              ...new Set(sockets.map((s) => s.conn.userId)),
+            ]),
+          );
+        const ours = named.length
+          ? await tx
+              .select({ id: agents.id })
+              .from(agents)
+              .where(inArray(agents.id, named))
+          : [];
+        return {
+          agents: new Set(ours.map((a) => a.id)),
+          roles: new Map(roles.map((r) => [r.userId, r.role as OrgRole])),
+        };
+      });
+    } catch (error) {
+      console.error(
+        JSON.stringify({ event: "sync.notify_failed", error: String(error) }),
+      );
+      reportSync(this.env, "access_failed");
+      return;
+    }
+    for (const { ws, conn } of sockets) {
+      const heard = kinds.filter(
+        (kind): kind is ChangeKind =>
+          mayHear(kind, conn.agents, known.roles.get(conn.userId)) &&
+          (kind.startsWith("settings:") ||
+            kind === "directory" ||
+            known.agents.has(kind.slice(kind.indexOf(":") + 1))),
+      );
+      if (heard.length) this.#send(ws, { t: "changed", kinds: heard });
+    }
   }
 
   override async alarm() {
@@ -638,7 +699,7 @@ export class OrgSync extends DurableObject<Env> {
         deletes,
         access: await accessToken(next ?? null),
       });
-      this.#send(ws, { t: "directory" });
+      this.#send(ws, { t: "changed", kinds: ["directory"] });
       this.#sql.exec(
         "UPDATE conns SET agents = ? WHERE id = ?",
         next === null ? null : JSON.stringify(next),

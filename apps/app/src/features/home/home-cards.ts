@@ -2,6 +2,7 @@ import type { ProductProperties } from "@preprocess/logs";
 
 import { billingShown, type Billing } from "../billing/billing-types";
 import type { InboxItem } from "../inbox/notification";
+import { CLI_PUBLISHED } from "./cli-published";
 import type { ApiHomeCard, HomeData, SetupCard } from "./home-api";
 
 // The "To do" row (PRE-178, redesigned in PRE-180): what waits on the
@@ -418,7 +419,10 @@ export function homeCards(
   const broken = home.cards.filter((c) => c.kind === "broken");
   const setup = home.cards.filter(
     (c) =>
-      c.kind === "setup" && (home.deployed || c.card !== "deploy-first-agent"),
+      c.kind === "setup" &&
+      (home.deployed || c.card !== "deploy-first-agent") &&
+      (CLI_PUBLISHED ||
+        (c.card !== "install-cli" && c.card !== "deploy-template")),
   );
   const needsCard =
     paying &&

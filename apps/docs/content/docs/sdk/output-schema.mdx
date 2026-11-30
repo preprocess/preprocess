@@ -5,26 +5,19 @@ description:
   live option sources, fetched fields, checks, and completion rules.
 ---
 
-`schema` declares the structured answer a case produces: a root `s.group` of
+`schema` declares the structured answer a case produces as a root `s.group` of
 typed fields, nested groups, and repeatable lists. Preprocess renders the case
-room's Review tab directly from this tree, evaluates your schema hooks inside
-your Dynamic Worker whenever answers change, and delivers the visible JSON
-object on `case.completed`.
+room's Review tab directly from this tree and delivers the visible JSON object
+on `case.completed`.
 
-## Why schema functions run with a tracked accessor
-
-In real operational workflows, fields depend on each other: changing a vendor
-invalidates line-item GL accounts and re-fetches payment terms; changing a
-currency toggles whether a VAT number is visible. Every schema function receives
-`a`, a tracked accessor over the current answers. Whenever your function calls
-`a.get(...)`, `a.all(...)`, `a.sum(...)`, `a.fetched(...)`, or `a.sibling(...)`,
-Preprocess records which paths it read—so it automatically knows which answers
-turn `stale` when an upstream value changes, without you maintaining a separate
-dependency graph.
+Every schema hook (`visible`, `review`, dynamic `options`, `s.fetched`,
+`checks`, `success`) receives `a` (`Answers`), a tracked accessor. Any path read
+through `a` is recorded automatically so editing an upstream answer marks
+dependent fields `stale` without maintaining a manual dependency graph.
 
 ## Example
 
-```ts
+```ts title="src/index.ts"
 import { agent, allReviewed, schema as s } from "@preprocess/sdk";
 
 export default agent({
@@ -55,35 +48,60 @@ export default agent({
 });
 ```
 
-## Builders, accessor, and options
+## Field builders (`schema as s`)
 
-- **Scalar and container builders:** `s.text`, `s.number`, `s.boolean`,
-  `s.date`, `s.select`, `s.multiselect`, `s.fetched`, `s.group`, and `s.list`.
-  Each accepts `description`, `visible(a)`, `review` (`"required"`, `"none"`, or
-  a function of `a`), `approval`, and `invalidates` (explicit paths to mark
-  stale when a field changes).
-- **Accessor (`a`):**
-  - `a.get(path)`: reads one field (`null` if empty or hidden).
-  - `a.all("lines[*].amount")` and `a.sum("lines[*].amount")`: read or sum
-    across list wildcards.
-  - `a.fetched(path)`: reads the resolved value of an `s.fetched` field.
-  - `a.sibling(name)`: reads a sibling field inside the same list item.
-- **Select options:** Pass a static array, a function `(a) => ...`, or
-  `s.source({ search, get, page })` for large catalogs searched on demand via
-  `options_search` / `options_page` (or picked on the platform side with
-  `decide`) without loading the full list into model context.
-- **Fetched fields (`s.fetched`):** Declare `inputs(a)` and `fetch(inputs, ctx)`
-  (plus optional `transform`). The fetch re-runs automatically only when
-  `inputs` changes.
-- **Checks and `success`:** Declared on the root `s.group`. Any failing check
-  blocks completion and renders beside its `field`. Set `success: allReviewed`
-  when unconfirmed `review: "required"` fields should hold the case in
-  `waiting`—without a `success` function, passing checks allow immediate
-  completion.
+| Builder                                                                 | Description                                                                       |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `s.text(opts?)`, `s.number(opts?)`, `s.boolean(opts?)`, `s.date(opts?)` | Scalar values                                                                     |
+| `s.select({ options, ...opts })`                                        | Single selection from an array, `(a) => ...`, or `s.source(...)`                  |
+| `s.multiselect({ options, ...opts })`                                   | Multiple selections from an array, `(a) => ...`, or `s.source(...)`               |
+| `s.fetched({ inputs, fetch, transform?, ...opts })`                     | External data re-fetched automatically whenever `inputs(a)` changes               |
+| `s.group(fields, opts?)`                                                | Named collection of child fields (root group also accepts `checks` and `success`) |
+| `s.list(item, opts?)`                                                   | Repeatable list of one item schema (typically an `s.group`)                       |
+| `s.source({ search, get, page? })`                                      | Live searchable option catalog for `s.select` / `s.multiselect`                   |
+
+## Shared field options (`FieldOptions`)
+
+| Option        | Type                                                             | Default                      | Description                                                                  |
+| ------------- | ---------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------- |
+| `description` | `string`                                                         | `undefined`                  | Field instructions read by the model                                         |
+| `visible`     | `(a: Answers) => boolean`                                        | `true`                       | Hides the field when `false` (reads as `null` and omitted from final output) |
+| `review`      | `"required" \| "none" \| ((a: Answers) => "required" \| "none")` | Inherited (`"none"` at root) | Flags the field for human confirmation in the Review tab                     |
+| `approval`    | `true \| { group?: string; when?: (a: Answers) => boolean }`     | `undefined`                  | Requires human approval for this field (or subtree for groups/lists)         |
+| `invalidates` | `string[]`                                                       | `[]`                         | Explicit field paths to mark `stale` whenever this field's value changes     |
+
+The root `s.group(fields, opts)` also accepts:
+
+- **`checks`:**
+  `Record<string, (a: Answers) => true | false | string | { field: string; message: string }>`
+  — failing checks render beside their `field` and hold the case in `waiting`.
+- **`success`:** `(a: Answers & { allReviewed(): boolean }) => boolean | string`
+  — decides when a case with passing checks may complete. Pass `allReviewed`
+  from `@preprocess/sdk` to wait until every visible `review: "required"` field
+  is confirmed.
+
+## Tracked accessor (`Answers`)
+
+| Method            | Signature                        | Description                                                    |
+| ----------------- | -------------------------------- | -------------------------------------------------------------- |
+| `a.get(path)`     | `(path: string) => unknown`      | Reads a field (`null` if empty or hidden)                      |
+| `a.all(pattern)`  | `(pattern: string) => unknown[]` | Reads values across a list wildcard (e.g. `"lines[*].amount"`) |
+| `a.sum(pattern)`  | `(pattern: string) => number`    | Sums numeric values across a list wildcard                     |
+| `a.fetched(path)` | `(path: string) => unknown`      | Reads the resolved value of an `s.fetched` field               |
+| `a.sibling(name)` | `(name: string) => unknown`      | Reads a sibling field inside the same list item                |
+
+## Choosing an option strategy
+
+| Strategy                      | Use when                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| Static array `["USD", "EUR"]` | Small, fixed list that never changes per case                            |
+| Function `(a) => ...`         | Moderate option set filtered by another answer in the case               |
+| Live `s.source(...)`          | Large catalog (vendors, SKUs, GL accounts) searched via `options_search` |
+| `decide` (built-in tool)      | Picking from hundreds or thousands of options without bloating context   |
 
 ## Related
 
-- [Output schema (concept)](/concepts/output-schema): staleness rules,
-  non-overwriting suggestions, and final JSON shape.
+- [Output schema (concept)](/concepts/output-schema): staleness, suggestions,
+  and final JSON shape.
 - [Review and approvals](/concepts/review-and-approvals): how operators confirm
   and edit answers.

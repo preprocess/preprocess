@@ -46,7 +46,11 @@ const Defaults = z
     searchCases: DEFAULTS.searchCases.schema.nullable().optional(),
     timeoutSeconds: DEFAULTS.timeoutSeconds.schema.nullable().optional(),
     toolRetries: DEFAULTS.toolRetries.schema.nullable().optional(),
-    sandboxImage: DEFAULTS.sandboxImage.schema.nullable().optional(),
+    sandboxImage: z.string().nullable().optional().openapi({
+      deprecated: true,
+      description:
+        "Ignored. Custom sandbox images are not supported; use sandbox.setup in agent code",
+    }),
     "evals.onPush": DEFAULTS["evals.onPush"].schema
       .nullable()
       .optional()
@@ -182,7 +186,6 @@ const SETTINGS = {
   searchCases: "search_cases",
   timeoutSeconds: "timeout_seconds",
   toolRetries: "tool_retries",
-  sandboxImage: "sandbox_image",
   "evals.onPush": "evals_on_push",
 } as const;
 

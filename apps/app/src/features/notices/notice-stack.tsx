@@ -15,7 +15,8 @@ import {
   TriangleAlertIcon as TriangleAlert,
 } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
-import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useState, type MouseEvent } from "react";
 
 import type { Notice, NoticeLevel } from "./notices";
 import { useNotices } from "./use-notices";
@@ -48,67 +49,85 @@ function NoticeCard({
   onDismiss: (id: string) => void;
 }) {
   const Icon = ICON[notice.level];
+  const navigate = useNavigate();
+  // A notice links within the app; follow it with the router rather than
+  // reloading the whole document. Modified clicks keep the browser's default.
+  const followInApp = (event: MouseEvent<HTMLDivElement>) => {
+    const href = notice.href;
+    if (!href?.startsWith("/") || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    if (!(event.target as Element).closest("a")) return;
+    event.preventDefault();
+    void navigate({ href });
+  };
   return (
-    <Card
-      className="min-h-0 rounded-xl bg-surface-3 pb-0 shadow-xs ring-1 ring-border"
-      dismissOnHover={false}
-      dismissible={notice.dismissible}
-      href={notice.href}
-      label={
-        notice.href
-          ? [notice.title, notice.action].filter(Boolean).join(": ")
-          : undefined
-      }
-      onDismiss={() => onDismiss(notice.id)}
-      size="compact"
-    >
-      <div className="flex min-w-0 flex-col gap-0.5 px-2.5 py-2">
-        <div
-          className={cn(
-            "flex min-w-0 items-center gap-1.5",
-            notice.dismissible && "pr-5",
-          )}
-        >
-          <Icon
-            aria-hidden="true"
-            className={cn("shrink-0", TONE[notice.level])}
-            size={14}
-            strokeWidth={1.15}
-          />
-          <CardTitle className="truncate">{notice.title}</CardTitle>
-        </div>
-        {notice.detail || notice.action ? (
-          <div className="flex min-w-0 items-center gap-2">
-            {notice.detail ? (
-              <CardDescription className="min-w-0 flex-1 truncate text-caption">
-                {notice.detail}
-              </CardDescription>
-            ) : null}
-            {notice.action ? (
-              <span
-                className={cn(
-                  "flex shrink-0 items-center gap-0.5 text-caption",
-                  notice.href
-                    ? "text-foreground underline-offset-2 group-hover/card:underline"
-                    : "text-muted-foreground",
-                  !notice.detail && "flex-1",
-                )}
-                style={
-                  notice.href
-                    ? { fontVariationSettings: fontWeights.medium }
-                    : undefined
-                }
-              >
-                {notice.action}
-                {notice.href ? (
-                  <ArrowRight aria-hidden="true" size={12} strokeWidth={1.5} />
-                ) : null}
-              </span>
-            ) : null}
+    <div className="contents" onClickCapture={followInApp}>
+      <Card
+        className="min-h-0 rounded-xl bg-surface-3 pb-0 shadow-xs ring-1 ring-border"
+        dismissOnHover={false}
+        dismissible={notice.dismissible}
+        href={notice.href}
+        label={
+          notice.href
+            ? [notice.title, notice.action].filter(Boolean).join(": ")
+            : undefined
+        }
+        onDismiss={() => onDismiss(notice.id)}
+        size="compact"
+      >
+        <div className="flex min-w-0 flex-col gap-0.5 px-2.5 py-2">
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-1.5",
+              notice.dismissible && "pr-5",
+            )}
+          >
+            <Icon
+              aria-hidden="true"
+              className={cn("shrink-0", TONE[notice.level])}
+              size={14}
+              strokeWidth={1.15}
+            />
+            <CardTitle className="truncate">{notice.title}</CardTitle>
           </div>
-        ) : null}
-      </div>
-    </Card>
+          {notice.detail || notice.action ? (
+            <div className="flex min-w-0 items-center gap-2">
+              {notice.detail ? (
+                <CardDescription className="min-w-0 flex-1 truncate text-caption">
+                  {notice.detail}
+                </CardDescription>
+              ) : null}
+              {notice.action ? (
+                <span
+                  className={cn(
+                    "flex shrink-0 items-center gap-0.5 text-caption",
+                    notice.href
+                      ? "text-foreground underline-offset-2 group-hover/card:underline"
+                      : "text-muted-foreground",
+                    !notice.detail && "flex-1",
+                  )}
+                  style={
+                    notice.href
+                      ? { fontVariationSettings: fontWeights.medium }
+                      : undefined
+                  }
+                >
+                  {notice.action}
+                  {notice.href ? (
+                    <ArrowRight
+                      aria-hidden="true"
+                      size={12}
+                      strokeWidth={1.5}
+                    />
+                  ) : null}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </Card>
+    </div>
   );
 }
 

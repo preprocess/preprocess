@@ -1,12 +1,13 @@
 {
   "pages": [
-    "cloud-vs-self-hosted",
-    "self-hosting",
-    "license-end",
     "github-app",
     "environments-and-regions",
     "security-and-data-handling",
     "product-analytics-and-session-replay",
-    "outbound-hostnames"
+    "---Self-hosting---",
+    "cloud-vs-self-hosted",
+    "self-hosting",
+    "outbound-hostnames",
+    "license-end"
   ]
 }
