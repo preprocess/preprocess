@@ -99,6 +99,14 @@ const when = new Intl.DateTimeFormat("en", {
   hour: "numeric",
   minute: "2-digit",
 });
+const timeOnly = new Intl.DateTimeFormat("en", {
+  hour: "numeric",
+  minute: "2-digit",
+});
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
 const manifestDay = new Intl.DateTimeFormat("en", {
   month: "short",
   day: "numeric",
@@ -307,21 +315,21 @@ function Events({ organizationId }: { organizationId: string }) {
         />
         <div className="flex flex-wrap gap-2">
           <FilterSelect
-            className="w-40"
+            className="max-sm:min-w-0 sm:w-40"
             label="Who"
             onChange={(who) => set({ who })}
             options={actors.options}
             value={filters.who}
           />
           <FilterSelect
-            className="w-36"
+            className="max-sm:min-w-0 sm:w-36"
             label="Action"
             onChange={(action) => set({ action })}
             options={ACTIONS}
             value={filters.action}
           />
           <FilterSelect
-            className="w-36"
+            className="max-sm:min-w-0 sm:w-36"
             label="When"
             onChange={(next) => set({ when: next })}
             options={WHEN}
@@ -372,7 +380,37 @@ function Events({ organizationId }: { organizationId: string }) {
         />
       ) : (
         <>
-          <SettingsCard table>
+          <SettingsCard className="sm:hidden">
+            <ul className="divide-y divide-border">
+              {list.map((event) => {
+                const at = new Date(event.occurredAt);
+                return (
+                  <li
+                    className="flex flex-col gap-0.5 px-5 py-3"
+                    key={event.id}
+                  >
+                    <span className="flex items-baseline justify-between gap-3">
+                      <code className="min-w-0 truncate font-mono text-caption text-foreground">
+                        {event.action}
+                      </code>
+                      <time
+                        className="shrink-0 whitespace-nowrap text-caption text-muted-foreground tabular-nums"
+                        dateTime={event.occurredAt}
+                      >
+                        {(sameDay(at, new Date()) ? timeOnly : when).format(at)}
+                      </time>
+                    </span>
+                    <span className="truncate text-caption text-muted-foreground">
+                      {event.targetId
+                        ? `${actors.name(event)} · ${event.targetId}`
+                        : actors.name(event)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </SettingsCard>
+          <SettingsCard className="max-sm:hidden" table>
             <Table>
               <TableHeader>
                 <TableRow>
