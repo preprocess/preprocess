@@ -255,18 +255,26 @@ describe("the sync seed's page extras", () => {
     },
   );
 
-  it("carries the same frames with and without extras", async () => {
-    const who = people.operator!;
-    const [plain, extras] = await Promise.all([
-      page(who, "need=case"),
-      page(who, "need=case&with=access,directory"),
-    ]);
-    expect(plain.frames).not.toBeNull();
-    expect(extras.frames).toEqual(plain.frames);
-    expect(plain).not.toHaveProperty("access");
-    expect(plain).not.toHaveProperty("directory");
-    expect(extras).not.toHaveProperty("agent");
-  });
+  it.each([
+    ["case", "access,directory"],
+    ["agent", "rights"],
+    ["inbox", "directory"],
+  ])(
+    "carries the same %s frames with and without extras",
+    async (need, extra) => {
+      const who = people.operator!;
+      const [plain, extras] = await Promise.all([
+        page(who, `need=${need}`),
+        page(who, `need=${need}&with=${extra}`),
+      ]);
+      expect(plain.frames).not.toBeNull();
+      expect(extras.frames).toEqual(plain.frames);
+      expect(plain).not.toHaveProperty("access");
+      expect(plain).not.toHaveProperty("rights");
+      expect(plain).not.toHaveProperty("directory");
+      expect(extras).not.toHaveProperty("agent");
+    },
+  );
 
   it("gives only the extras to a tab that holds its rows", async () => {
     const body = await page(people.owner!, "need=&with=access,directory");

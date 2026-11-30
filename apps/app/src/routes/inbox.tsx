@@ -2,10 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import type { ServerMessage } from "@preprocess/sync/protocol";
 
 import type { Case } from "../features/agent-cases/case";
-import {
-  liveCaseDirectory,
-  liveSyncSeed,
-} from "../features/agent-cases/case-api";
+import { liveInboxPage } from "../features/agent-cases/case-api";
 import type { CaseDirectory } from "../features/agent-cases/live-cases";
 import { useOrganizationId } from "../features/auth/auth-context";
 import { Inbox, inboxCaseKey, type InboxCases } from "../features/inbox/inbox";
@@ -31,12 +28,16 @@ export const Route = createFileRoute("/inbox")({
   loader: async () => {
     const scenario = currentScenario().inbox;
     if (scenario === "live") {
-      // The first sync frames, unless this tab already holds current rows.
-      const [seed, directory] = await Promise.all([
-        syncReady() ? null : liveSyncSeed({ data: ["inbox"] }),
-        liveCaseDirectory(),
-      ]);
-      return { live: true as const, seed, directory };
+      // The first sync frames, unless this tab already holds current rows,
+      // and the directory, in one API call.
+      const page = await liveInboxPage({
+        data: syncReady() ? [] : ["inbox"],
+      });
+      return {
+        live: true as const,
+        seed: page.frames,
+        directory: page.directory,
+      };
     }
     const page = await loadInboxPage(scenario);
     const cases: Record<string, Case> = {};

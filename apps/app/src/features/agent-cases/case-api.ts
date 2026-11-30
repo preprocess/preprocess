@@ -774,6 +774,22 @@ export const liveAgentsPage = async ({
     await syncPageText({ data: { need, extras: ["rights"], agent: null } }),
   ) as { frames: ServerMessage[] | null; rights: CaseRights };
 
+/**
+ * The inbox's reads in one API call: the first sync frames for `need` (none
+ * when the tab holds current rows) and the people and groups cases name.
+ */
+export const liveInboxPage = async ({
+  data: need,
+}: {
+  data: readonly SyncEntity[];
+}) =>
+  JSON.parse(
+    await syncPageText({ data: { need, extras: ["directory"], agent: null } }),
+  ) as {
+    frames: ServerMessage[] | null;
+    directory: Awaited<ReturnType<typeof liveCaseDirectory>>;
+  };
+
 type SyncPageInput = {
   need: readonly SyncEntity[];
   extras: readonly ("access" | "rights" | "directory")[];
