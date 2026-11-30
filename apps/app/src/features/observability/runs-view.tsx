@@ -346,7 +346,7 @@ export function RunsView({ agent }: { agent?: string }) {
         ) : (
           <>
             <SettingsCard className="sm:hidden">
-              <ul className="divide-y divide-border">
+              <ul className="divide-y divide-border [contain:inline-size]">
                 {items.map((run) => (
                   <li
                     className="flex cursor-pointer flex-col gap-0.5 px-5 py-3"
