@@ -1744,6 +1744,88 @@ describe("deleting an organization", () => {
     });
   });
 
+  it("refuses to delete an Enterprise organization until its contract ends, and says when", async () => {
+    const kept = await organizationWithAgent("Bigco");
+    stubAutumn();
+    customer = {
+      subscriptions: [
+        {
+          plan_id: "enterprise",
+          status: "active",
+          current_period_end: Date.UTC(2099, 2, 15),
+        },
+      ],
+      flags: {},
+      balances: {},
+    };
+    failUpdate = false;
+    calls = [];
+    const refused = await deleting(kept.owner, kept.org);
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({
+      message:
+        "This organization is on an active Enterprise contract that ends on March 15, 2099, so it can't be deleted yet. To close it sooner, contact support@preprocess.com.",
+    });
+    expect(await exists(kept.org)).toBe(true);
+    expect(calls.filter((c) => c.route !== "customers.get_or_create")).toEqual(
+      [],
+    );
+    expect(
+      await withoutOrg(environment, "test: audit", (tx) =>
+        tx.execute(
+          sql`select 1 from deleted_organizations where organization_id = ${kept.org}`,
+        ),
+      ),
+    ).toMatchObject({ rows: [] });
+  });
+
+  it("still refuses an Enterprise organization with no end date, and says nothing of one", async () => {
+    const kept = await organizationWithAgent("Opencontractco");
+    stubAutumn();
+    failUpdate = false;
+    for (const ending of [{}, { current_period_end: Date.UTC(2020, 0, 1) }]) {
+      customer = {
+        subscriptions: [{ plan_id: "enterprise", status: "active", ...ending }],
+        flags: {},
+        balances: {},
+      };
+      calls = [];
+      const refused = await deleting(kept.owner, kept.org);
+      expect(refused.status).toBe(403);
+      expect(refused.body).toMatchObject({
+        message:
+          "This organization is on an active Enterprise contract, so it can't be deleted yet. To close it sooner, contact support@preprocess.com.",
+      });
+      expect(await exists(kept.org)).toBe(true);
+      expect(
+        calls.filter((c) => c.route !== "customers.get_or_create"),
+      ).toEqual([]);
+    }
+  });
+
+  it("deletes an Enterprise organization once its contract has ended", async () => {
+    const gone = await organizationWithAgent("Pastco");
+    stubAutumn();
+    customer = {
+      subscriptions: [
+        {
+          plan_id: "enterprise",
+          status: "expired",
+          current_period_end: Date.UTC(2020, 0, 1),
+        },
+      ],
+      flags: {},
+      balances: {},
+    };
+    failUpdate = false;
+    calls = [];
+    expect((await deleting(gone.owner, gone.org)).status).toBe(200);
+    expect(await exists(gone.org)).toBe(false);
+    expect(
+      calls.filter((c) => c.route === "billing.update" || c.route === "track"),
+    ).toEqual([]);
+  });
+
   it("leaves Free alone, since it bills nothing", async () => {
     const gone = await organizationWithAgent("Freeco");
     stubAutumn();

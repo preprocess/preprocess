@@ -1017,10 +1017,13 @@ export const createAuth = async (
             });
           },
           async beforeDeleteOrganization({ organization: org, user }) {
-            const { endBillingForDeletion } = await import("./billing.ts");
+            const { EnterpriseDeletion, endBillingForDeletion } =
+              await import("./billing.ts");
             try {
               await endBillingForDeletion(env, org.id);
             } catch (error) {
+              if (error instanceof EnterpriseDeletion)
+                throw new APIError("FORBIDDEN", { message: error.message });
               console.error("billing: deleting organization", org.id, error);
               throw new APIError("SERVICE_UNAVAILABLE", {
                 message:

@@ -718,6 +718,23 @@ export const creditsRemaining = async (env: Env, org: OrgId) => {
   }
 };
 
+// An Enterprise organization can't be deleted while its contract runs
+// (PRE-203, Chip: "block it until contract ends"). The end is the active
+// subscription's current period end, which for the annual Enterprise plan is
+// the end of the contract year; it is left out when Autumn gives none, or one
+// already past. Once the subscription ends the organization is on no
+// Enterprise plan and deletes like the others.
+export class EnterpriseDeletion extends Error {
+  constructor(endsAt: Date | null) {
+    const contract = endsAt
+      ? `an active Enterprise contract that ends on ${endsAt.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}`
+      : "an active Enterprise contract";
+    super(
+      `This organization is on ${contract}, so it can't be deleted yet. To close it sooner, contact support@preprocess.com.`,
+    );
+  }
+}
+
 // Deleting an organization ends Team (Captain): its usage and this month's
 // seats are reported now, and Team is cancelled so nothing more accrues; the
 // period's invoice bills them, with no refund, and credits left are
@@ -726,11 +743,22 @@ export const creditsRemaining = async (env: Env, org: OrgId) => {
 export const endBillingForDeletion = async (env: Env, org: string) => {
   const billing = autumn(env);
   if (!billing) return;
-  const plan = readPlan(await billing.customer(org));
+  const customer = await billing.customer(org);
+  const plan = readPlan(customer);
   if (plan.started && plan.name === "internal") {
     await billing.endNow(org, "internal");
     console.log("billing: ended Internal for a deleted organization", org);
     return;
+  }
+  if (plan.started && plan.name === "enterprise") {
+    const end = customer.subscriptions.find(
+      (s) =>
+        s.plan_id === "enterprise" &&
+        (s.status === "active" || s.status === "trialing"),
+    )?.current_period_end;
+    throw new EnterpriseDeletion(
+      end && end > Date.now() ? new Date(end) : null,
+    );
   }
   if (!plan.started || plan.name !== "team") return;
   await reportUsage(env, org);
