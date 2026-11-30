@@ -139,7 +139,11 @@ export const createCase = async (
   // A plan must be started first; a payment past due for 7 days stops new
   // cases until it's paid; Free caps its monthly cases (spec 16a), and Free
   // and Team need credits left (PRE-96).
-  const entitled = await entitlement(env, org, "cases");
+  const [entitled, credits, customEnvironments] = await Promise.all([
+    entitlement(env, org, "cases"),
+    creditStop(env, org),
+    customImagesAllowed(env, org),
+  ]);
   if (entitled === "plan_required")
     throw new ApiError(
       402,
@@ -158,15 +162,12 @@ export const createCase = async (
       "credit_exhausted",
       "This organization has used this month's cases on its plan. Upgrade to start more.",
     );
-  if ((await creditStop(env, org)) === "used_up")
+  if (credits === "used_up")
     throw new ApiError(
       402,
       "credit_exhausted",
       "Credit balance is empty. An Owner can add credits in Billing.",
     );
-  // Free pauses agents that run in a custom environment (PRE-96); they
-  // resume when the plan allows custom environments again.
-  const customEnvironments = await customImagesAllowed(env, org);
   const created = await withOrg(env, org, async (tx) => {
     const now = new Date();
     if (idempotencyKey) {
@@ -253,6 +254,8 @@ export const createCase = async (
         "This agent has no production deployment. Promote one, or name a deployment.",
       );
     }
+    // Free pauses agents that run in a custom environment (PRE-96); they
+    // resume when the plan allows custom environments again.
     if (deployment.layer && !customEnvironments)
       throw new ApiError(
         409,
