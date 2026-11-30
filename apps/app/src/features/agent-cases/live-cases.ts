@@ -10,11 +10,11 @@ import { useMemo } from "react";
 
 import {
   seedRows,
-  syncConnection,
+  useSyncConnection,
   useSyncStatus,
   type SyncStatus,
 } from "../../lib/sync/connection";
-import { useSyncedRows } from "../../lib/sync/collection";
+import { useSyncedRows } from "../../lib/sync/synced-rows";
 import { useOrganizationId } from "../auth/auth-context";
 import { parseAgentId, parseCaseId } from "./agent-case-ref";
 import { parseOrganizationId, type Case } from "./case";
@@ -74,10 +74,7 @@ export function useOrgCases(
   seed: readonly ServerMessage[] | null,
 ): OrgCases {
   const organizationId = useOrganizationId();
-  const connection = useMemo(
-    () => (seeded ? null : syncConnection(organizationId, seed)),
-    [seeded, organizationId, seed],
-  );
+  const connection = useSyncConnection(seeded ? null : organizationId, seed);
   // The seed's rows, which the server renders and hydration reads.
   const caseSeed = useMemo(() => seedRows(seed, "case"), [seed]);
   const rows = useSyncedRows(connection?.cases ?? null, caseSeed);

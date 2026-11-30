@@ -7,8 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { ServerMessage } from "@preprocess/sync/protocol";
 import { useMemo } from "react";
 
-import { useSyncedRows } from "../../lib/sync/collection";
-import { seedRows, syncConnection } from "../../lib/sync/connection";
+import { useSyncedRows } from "../../lib/sync/synced-rows";
+import { seedRows, useSyncConnection } from "../../lib/sync/connection";
 import { liveCaseDirectory } from "../agent-cases/case-api";
 import { toCase, type CaseDirectory } from "../agent-cases/live-cases";
 import { useOrganizationId } from "../auth/auth-context";
@@ -33,10 +33,7 @@ export function useLiveInbox(
   directory: CaseDirectory | null,
 ): LiveInbox {
   const organizationId = useOrganizationId();
-  const connection = useMemo(
-    () => syncConnection(organizationId, seed),
-    [organizationId, seed],
-  );
+  const connection = useSyncConnection(organizationId, seed);
   const inboxSeed = useMemo(() => seedRows(seed, "inbox"), [seed]);
   const caseSeed = useMemo(() => seedRows(seed, "case"), [seed]);
   const rows = useSyncedRows(connection?.inbox ?? null, inboxSeed);

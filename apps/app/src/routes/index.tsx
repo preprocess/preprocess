@@ -11,7 +11,6 @@ import {
 } from "../features/home/home-api";
 import { HomePage } from "../features/home/home-page";
 import { HomeSkeleton } from "../features/home/home-skeleton";
-import { seededHome } from "../features/home/home-seed";
 import { useLiveHome } from "../features/home/live-home";
 import { activeOrganization } from "../lib/active-organization";
 import { queryClient } from "../lib/query-client";
@@ -24,6 +23,9 @@ import { Route as RootRoute } from "./__root";
 // page reads the tab's synced rows and Home's server part from the query
 // cache, so a visit with both held makes no request (live-home.ts).
 export const Route = createFileRoute("/")({
+  // The skeleton shares Home's hero and orbit, so it loads with the page
+  // rather than with every route's first request.
+  codeSplitGroupings: [["component", "pendingComponent"]],
   validateSearch: (search: Record<string, unknown>): { redirect?: string } =>
     typeof search.redirect === "string" ? { redirect: search.redirect } : {},
   loaderDeps: ({ search }) => ({ redirect: search.redirect }),
@@ -35,6 +37,7 @@ export const Route = createFileRoute("/")({
     // while home loads.
     if (state === "loading") return { seeded: null, live: null };
     if (state !== "live") {
+      const { seededHome } = await import("../features/home/home-seed");
       const seeded = seededHome(state);
       return {
         seeded: {
