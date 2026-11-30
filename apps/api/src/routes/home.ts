@@ -271,7 +271,8 @@ const Home = z
       })
       .nullable()
       .openapi({
-        description: "First-run setup's progress; Developers, Owners and Admins",
+        description:
+          "First-run setup's progress; Developers, Owners and Admins",
       }),
   })
   .openapi("Home");

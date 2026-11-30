@@ -276,7 +276,6 @@ describe("home", () => {
   });
 });
 
-
 type Setup = {
   active: boolean;
   agent: { id: string; slug: string } | null;
