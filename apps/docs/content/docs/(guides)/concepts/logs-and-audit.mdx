@@ -57,7 +57,7 @@ curl
 ## OpenTelemetry export
 
 Owners and Admins can stream run logs and traces to any public HTTPS OTLP/HTTP
-collector in **Settings → Organization → OpenTelemetry** or via
+collector in **Settings → Developers → OpenTelemetry export** or via
 `PUT /v1/orgs/{org}/settings/otel`:
 
 - **Endpoints:** Log records post as OTLP/HTTP JSON to `{endpoint}/v1/logs`.
@@ -86,8 +86,7 @@ is detectable).
 
 - **Verify in Preprocess:** Owners and Admins can run
   `POST /v1/orgs/{org}/audit-events/verify` (or click verify in **Settings →
-  Organization → Audit logs**) to check the entire chain and every daily
-  signature.
+  Security → Audit log**) to check the entire chain and every daily signature.
 - **Verify offline:** Fetch the public Ed25519 signing keys from
   `GET /v1/audit/keys` to verify signed manifests independently.
 
@@ -113,5 +112,5 @@ for up to **90 days** at a time via `POST /v1/orgs/{org}/audit-events/export`
   (`400 range_too_long` if longer). Every export writes an `audit.exported`
   event.
 
-Browse the audit log in **Settings → Organization → Audit logs** or via
+Browse the audit log in **Settings → Security → Audit log** or via
 `GET /v1/orgs/{org}/audit-events`.

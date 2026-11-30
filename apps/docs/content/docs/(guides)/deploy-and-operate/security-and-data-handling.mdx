@@ -54,8 +54,8 @@ agent code's control.
 - **Rules:** Match exact hosts (`api.example.com`) or wildcard subdomains
   (`*.example.com`, matching the apex and subdomains).
 - **Org and agent layering:** Owners and Admins set org-wide `allow` and `block`
-  lists in **Settings → Organization → Guardrails**. Per-agent rules can only
-  narrow org rules (block lists combine; allow lists intersect).
+  lists in **Settings → Runtime → Network**. Per-agent rules can only narrow org
+  rules (block lists combine; allow lists intersect).
 - **Enforcement:** Blocked requests fail with HTTP `403`
   (`blocked_by_network_rules`). Deployments requesting unpermitted hosts pause
   in `waiting` and file a guardrail request for an Admin.
@@ -104,10 +104,8 @@ configure automatic purge periods (7 to 36,500 days after a case closes as
 - **Audit logs and accepted memories stay:** Retention never deletes audit
   events or accepted memory rules.
 
-<Callout title="Coming soon">
-  The Organization Settings UI for retention policies is coming soon. Use the
-  retention API endpoints above today.
-</Callout>
+Owners and Admins can also set these periods in **Settings → Security →
+Retention**.
 
 ## Audit log and verification
 
@@ -126,7 +124,7 @@ append-only audit log that cannot be edited or deleted.
 
 ### Reading, verifying, and exporting
 
-- **Read:** **Settings → Organization → Audit logs** or
+- **Read:** **Settings → Security → Audit log** or
   `GET /v1/orgs/{org}/audit-events` (Owners and Admins, all plans).
 - **Verify:** `POST /v1/orgs/{org}/audit-events/verify` verifies the full hash
   chain and every daily signed manifest.
@@ -135,6 +133,9 @@ append-only audit log that cannot be edited or deleted.
 - **Export:** Owners on Enterprise and licensed self-hosted plans can export CSV
   or NDJSON via `POST /v1/orgs/{org}/audit-events/export`.
 
-<Callout title="Coming soon">
-  SSO, directory sync (SCIM), synced groups, and custom roles are not live yet.
-</Callout>
+Single sign-on (SAML or OIDC) and directory sync (SCIM) are available on
+Enterprise and on self-hosted installs whose license includes them, under
+**Settings → Security → Single sign-on** and **Settings → Security → Directory
+sync**.
+
+<Callout title="Coming soon">Custom roles are not live yet.</Callout>

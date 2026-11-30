@@ -61,9 +61,9 @@ export default agent({
 ## Outbound webhooks
 
 Owners, Admins, and API keys manage webhook endpoints in **Settings → Developers
-→ API keys & webhooks** or via `POST /v1/orgs/{org}/webhooks`. Endpoints must
-use a public `https://` URL (localhost and private IP literals are rejected) and
-can subscribe to specific event types and `agentIds` (`null` for all agents).
+→ API & webhooks** or via `POST /v1/orgs/{org}/webhooks`. Endpoints must use a
+public `https://` URL (localhost and private IP literals are rejected) and can
+subscribe to specific event types and `agentIds` (`null` for all agents).
 
 ### Event types
 

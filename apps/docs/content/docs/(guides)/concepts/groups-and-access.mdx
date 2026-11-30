@@ -76,18 +76,19 @@ so `preprocess deploy` warns immediately if code references a missing slug.
 ## API keys vs. human sessions
 
 Owners and Admins create **organization API keys** in **Settings → Developers →
-API keys & webhooks** (each key is shown once).
+API & webhooks** (each key is shown once).
 
 API keys carry Admin rights across the API, CLI, and MCP—for CI deploys and
 backend integrations—but **cannot make human-only decisions**: approving tool
 calls, fields, or completions; accepting or dismissing proposed memories; or
 deciding guardrail requests.
 
-<Callout title="Coming soon">
-  Single sign-on (SSO), directory sync, and synced groups from an external
-  identity provider are not available yet. Today, members and groups are managed
-  directly in Preprocess.
-</Callout>
+Manage members and groups in **Settings → Organization → People**, on its
+**Members** and **Groups** tabs. On Enterprise, and on self-hosted installs
+whose license includes them, people can also sign in through your identity
+provider (**Settings → Security → Single sign-on**), and directory sync (SCIM)
+can add, update, and remove people and groups (**Settings → Security → Directory
+sync**).
 
 ## Related
 
