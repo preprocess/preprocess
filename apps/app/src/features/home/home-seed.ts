@@ -299,7 +299,19 @@ const base = (
   today,
   activity: null,
   members: null,
+  setup: null,
 });
+
+const SETUP: NonNullable<HomeData["setup"]> = {
+  active: true,
+  agent: null,
+  firstCase: null,
+  invited: 0,
+  group: null,
+  sso: null,
+  cli: null,
+};
+const INVOICES = { id: "a_invoices", slug: "invoices" };
 
 export function seededHome(state: HomeScenario): {
   home: HomeData;
@@ -338,9 +350,36 @@ export function seededHome(state: HomeScenario): {
           cases: { items: [] },
           activity: EMPTY_ACTIVITY,
           members: NEW_MEMBERS,
+          setup: SETUP,
         },
         waiting: [],
       };
+    case "new-owner-partial":
+    case "first-agent-live":
+    case "new-owner-done": {
+      const partial = state === "new-owner-partial";
+      const all = state === "new-owner-done";
+      return {
+        home: {
+          ...base(role("owner"), TODAY),
+          deployed: true,
+          today: ZERO,
+          agents: { total: 1, items: [] },
+          cases: { items: [] },
+          activity: EMPTY_ACTIVITY,
+          members: all ? { ...NEW_MEMBERS, count: 3 } : NEW_MEMBERS,
+          setup: {
+            ...SETUP,
+            agent: INVOICES,
+            firstCase: { id: "c_first" },
+            invited: partial || all ? 2 : 0,
+            group: all ? "Finance" : null,
+            sso: all ? "okta" : null,
+          },
+        },
+        waiting: [],
+      };
+    }
     case "owner":
       return {
         home: {
@@ -445,6 +484,23 @@ export function seededHome(state: HomeScenario): {
           agents: { total: 0, items: [] },
           cases: { items: [] },
           activity: EMPTY_ACTIVITY,
+          setup: SETUP,
+        },
+        waiting: [],
+      };
+    case "new-org-developer-partial":
+      return {
+        home: {
+          ...base(role("developer"), ZERO),
+          deployed: true,
+          agents: { total: 1, items: [] },
+          cases: { items: [] },
+          activity: EMPTY_ACTIVITY,
+          setup: {
+            ...SETUP,
+            agent: INVOICES,
+            cli: "dana@example.com",
+          },
         },
         waiting: [],
       };
