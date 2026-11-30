@@ -1,7 +1,6 @@
 import { badgeColors } from "@preprocess/ui/components/badge";
 import { Button } from "@preprocess/ui/components/button";
 import { ScrollArea } from "@preprocess/ui/components/scroll-area";
-import { Skeleton } from "@preprocess/ui/components/skeleton";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import type { IconComponent } from "@preprocess/ui/lib/icon-context";
 import {
@@ -68,6 +67,15 @@ import { CommandRow } from "./home-command";
 import { HomeHero, pulseFor } from "./home-hero";
 import { SetupHome } from "./home-setup";
 import { AppLink } from "./home-link";
+import {
+  greetingFor,
+  HomeFrame,
+  PREVIEWS,
+  ROW,
+  SURFACE,
+  TileFrame,
+  TileLines,
+} from "./home-skeleton";
 
 // Home (PRE-178, redesigned in PRE-180 to Design's direction A): the hero
 // with today's pulse, up to four things to do, and previews of the pages
@@ -77,12 +85,6 @@ type Tile =
   "inbox" | "cases" | "agents" | "observability" | "billing" | "members";
 
 const medium = { fontVariationSettings: fontWeights.medium };
-
-const SURFACE =
-  "rounded-[24px] bg-surface-5 p-[18px] shadow-[var(--shadow-2)] sm:p-5";
-
-const greetingFor = (isNew: boolean, firstName: string | null) =>
-  `${isNew ? "Welcome" : "Welcome back"}${firstName ? `, ${firstName}` : ""}`;
 
 export function HomePage({
   load,
@@ -221,22 +223,6 @@ export function HomePage({
     </HomeFrame>
   );
 }
-
-function HomeFrame({ children }: Readonly<{ children: ReactNode }>) {
-  return (
-    <ScrollArea
-      className="min-h-0 flex-1"
-      viewportClassName="scroll-fade overscroll-none"
-    >
-      <div className="mx-auto flex w-full max-w-[1184px] flex-col gap-7 px-4 pt-4 pb-10 sm:px-6 lg:gap-10 lg:px-11 lg:pt-8">
-        {children}
-      </div>
-    </ScrollArea>
-  );
-}
-
-const PREVIEWS = "flex flex-col gap-3 lg:gap-4";
-const ROW = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:gap-4";
 
 function TodoSection({
   title,
@@ -559,32 +545,6 @@ const EMPTY_TILE: Record<
   billing: null,
   members: null,
 };
-
-function TileFrame({
-  grow,
-  solo,
-  className,
-  children,
-}: Readonly<{
-  grow: number;
-  solo: boolean;
-  className?: string;
-  children: ReactNode;
-}>) {
-  return (
-    <div
-      className={cn(
-        SURFACE,
-        "relative flex min-w-0 flex-col gap-4",
-        solo && "sm:col-span-2",
-        className,
-      )}
-      style={{ flex: `${grow} 1 0` }}
-    >
-      {children}
-    </div>
-  );
-}
 
 function TileHeader({
   tile,
@@ -1043,86 +1003,5 @@ function Activity({
         ))}
       </svg>
     </div>
-  );
-}
-
-function TileLines({ lines }: Readonly<{ lines: readonly number[] }>) {
-  return (
-    <div className="flex flex-col gap-3 pt-1">
-      {lines.map((width, i) => (
-        <Skeleton
-          className="h-3 rounded-full"
-          key={i}
-          style={{ width: `${width}%` }}
-        />
-      ))}
-    </div>
-  );
-}
-
-const SKELETON_ROWS = [
-  [640, 440],
-  [520, 272, 272],
-] as const;
-
-/** The page at its final size while it loads, so nothing jumps. */
-export function HomeSkeleton({
-  firstName,
-}: Readonly<{ firstName: string | null }>) {
-  return (
-    <HomeFrame>
-      <HomeHero
-        counts={null}
-        greeting={greetingFor(false, firstName)}
-        pulse={pulseFor({
-          owner: true,
-          admin: false,
-          developer: false,
-          operator: false,
-          viewer: false,
-        })}
-        zero={false}
-      />
-      <div className="flex flex-col gap-3 lg:gap-4">
-        <Skeleton className="h-4 w-14 rounded-full" />
-        <div className="flex flex-col gap-3 lg:flex-row lg:gap-4">
-          {[0, 1, 2].map((i) => (
-            <div
-              className={cn(
-                SURFACE,
-                "flex flex-col lg:flex-1",
-                i > 0 && "hidden lg:flex",
-              )}
-              key={i}
-            >
-              <Skeleton className="size-8 rounded-[10px]" />
-              <Skeleton className="mt-6 h-3.5 w-1/2 rounded-full" />
-              <Skeleton className="mt-2 h-3 w-1/3 rounded-full" />
-              <Skeleton className="mt-5 h-7 w-20 rounded-full" />
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className={PREVIEWS}>
-        {SKELETON_ROWS.map((row) => (
-          <div className={ROW} key={row.join()}>
-            {row.map((grow, i) => (
-              <TileFrame
-                className="min-h-48 lg:min-h-60"
-                grow={grow}
-                key={i}
-                solo={false}
-              >
-                <div className="flex items-center gap-2">
-                  <Skeleton className="size-4 rounded-full" />
-                  <Skeleton className="h-3 w-[90px] rounded-full" />
-                </div>
-                <TileLines lines={[90, 70, 80, 60]} />
-              </TileFrame>
-            ))}
-          </div>
-        ))}
-      </div>
-    </HomeFrame>
   );
 }
