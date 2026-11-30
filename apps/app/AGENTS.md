@@ -27,17 +27,18 @@ are placeholders in `features/agents/agent-knowledge.tsx`. Settings
 (`/settings/*`) share one grouped section sidebar
 (`features/settings/settings-nav.tsx`) in the groups of the spec's 2026-11-28
 amendment: Account, Organization (People holds Members and Groups as tabs),
-Runtime, Developers (Integrations holds GitHub and MCP servers) and Security.
-Pages are shown per role (`useSettingsRole`: Owner, Admin, Developer for a
-Member in the Developers group, Operator for any other Member). A page's `roles`
-keep it out of other roles' nav and command menu, and a direct visit keeps the
-header over the no-access state. Developers see Runtime read-only; Operators see
-Account and Organization only. Runtime's Policies page holds Guardrails,
-Defaults, Network and Sandboxes as anchored sections, and each setting has one
-editor: the spending limit is edited in Billing, by the Owner only. A
-merged-away route redirects to its new page and section, and the command menu
-follows. The old `/developers/*` settings URLs redirect there. Scrolling panes
-use `ScrollArea` with `scroll-fade`.
+Runtime, Developers (Integrations holds GitHub and MCP servers) and Security
+(Identity holds Single sign-on and Directory sync as tabs). Pages are shown per
+role (`useSettingsRole`: Owner, Admin, Developer for a Member in the Developers
+group, Operator for any other Member). A page's `roles` keep it out of other
+roles' nav and command menu, and a direct visit keeps the header over the
+no-access state. Developers see Runtime read-only; Operators see Account and
+Organization only. Runtime's Policies page holds Guardrails, Defaults, Network
+and Sandboxes as anchored sections, and each setting has one editor: the
+spending limit is edited in Billing, by the Owner only. A merged-away route
+redirects to its new page and section, and the command menu follows. The old
+`/developers/*` settings URLs redirect there. Scrolling panes use `ScrollArea`
+with `scroll-fade`.
 
 Agents inherit the organization's secrets and network rules. An agent may
 override a network rule for itself, and the UI marks it "Overrides

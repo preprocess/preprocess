@@ -62,6 +62,7 @@ import { Route as SettingsOrganizationDevelopersRouteImport } from "./routes/set
 import { Route as SettingsOrganizationDirectorySyncRouteImport } from "./routes/settings/organization/directory-sync";
 import { Route as SettingsOrganizationGithubRouteImport } from "./routes/settings/organization/github";
 import { Route as SettingsOrganizationGuardrailsRouteImport } from "./routes/settings/organization/guardrails";
+import { Route as SettingsOrganizationIdentityRouteImport } from "./routes/settings/organization/identity";
 import { Route as SettingsOrganizationIntegrationsRouteImport } from "./routes/settings/organization/integrations";
 import { Route as SettingsOrganizationLicenseRouteImport } from "./routes/settings/organization/license";
 import { Route as SettingsOrganizationMembersRouteImport } from "./routes/settings/organization/members";
@@ -361,6 +362,12 @@ const SettingsOrganizationGuardrailsRoute =
     path: "/guardrails",
     getParentRoute: () => SettingsOrganizationRoute,
   } as any);
+const SettingsOrganizationIdentityRoute =
+  SettingsOrganizationIdentityRouteImport.update({
+    id: "/identity",
+    path: "/identity",
+    getParentRoute: () => SettingsOrganizationRoute,
+  } as any);
 const SettingsOrganizationIntegrationsRoute =
   SettingsOrganizationIntegrationsRouteImport.update({
     id: "/integrations",
@@ -531,6 +538,7 @@ export interface FileRoutesByFullPath {
   "/settings/organization/directory-sync": typeof SettingsOrganizationDirectorySyncRoute;
   "/settings/organization/github": typeof SettingsOrganizationGithubRoute;
   "/settings/organization/guardrails": typeof SettingsOrganizationGuardrailsRoute;
+  "/settings/organization/identity": typeof SettingsOrganizationIdentityRoute;
   "/settings/organization/integrations": typeof SettingsOrganizationIntegrationsRoute;
   "/settings/organization/license": typeof SettingsOrganizationLicenseRoute;
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
@@ -603,6 +611,7 @@ export interface FileRoutesByTo {
   "/settings/organization/directory-sync": typeof SettingsOrganizationDirectorySyncRoute;
   "/settings/organization/github": typeof SettingsOrganizationGithubRoute;
   "/settings/organization/guardrails": typeof SettingsOrganizationGuardrailsRoute;
+  "/settings/organization/identity": typeof SettingsOrganizationIdentityRoute;
   "/settings/organization/integrations": typeof SettingsOrganizationIntegrationsRoute;
   "/settings/organization/license": typeof SettingsOrganizationLicenseRoute;
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
@@ -679,6 +688,7 @@ export interface FileRoutesById {
   "/settings/organization/directory-sync": typeof SettingsOrganizationDirectorySyncRoute;
   "/settings/organization/github": typeof SettingsOrganizationGithubRoute;
   "/settings/organization/guardrails": typeof SettingsOrganizationGuardrailsRoute;
+  "/settings/organization/identity": typeof SettingsOrganizationIdentityRoute;
   "/settings/organization/integrations": typeof SettingsOrganizationIntegrationsRoute;
   "/settings/organization/license": typeof SettingsOrganizationLicenseRoute;
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
@@ -756,6 +766,7 @@ export interface FileRouteTypes {
     | "/settings/organization/directory-sync"
     | "/settings/organization/github"
     | "/settings/organization/guardrails"
+    | "/settings/organization/identity"
     | "/settings/organization/integrations"
     | "/settings/organization/license"
     | "/settings/organization/members"
@@ -828,6 +839,7 @@ export interface FileRouteTypes {
     | "/settings/organization/directory-sync"
     | "/settings/organization/github"
     | "/settings/organization/guardrails"
+    | "/settings/organization/identity"
     | "/settings/organization/integrations"
     | "/settings/organization/license"
     | "/settings/organization/members"
@@ -903,6 +915,7 @@ export interface FileRouteTypes {
     | "/settings/organization/directory-sync"
     | "/settings/organization/github"
     | "/settings/organization/guardrails"
+    | "/settings/organization/identity"
     | "/settings/organization/integrations"
     | "/settings/organization/license"
     | "/settings/organization/members"
@@ -1331,6 +1344,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsOrganizationGuardrailsRouteImport;
       parentRoute: typeof SettingsOrganizationRoute;
     };
+    "/settings/organization/identity": {
+      id: "/settings/organization/identity";
+      path: "/identity";
+      fullPath: "/settings/organization/identity";
+      preLoaderRoute: typeof SettingsOrganizationIdentityRouteImport;
+      parentRoute: typeof SettingsOrganizationRoute;
+    };
     "/settings/organization/integrations": {
       id: "/settings/organization/integrations";
       path: "/integrations";
@@ -1498,6 +1518,7 @@ interface SettingsOrganizationRouteChildren {
   SettingsOrganizationDirectorySyncRoute: typeof SettingsOrganizationDirectorySyncRoute;
   SettingsOrganizationGithubRoute: typeof SettingsOrganizationGithubRoute;
   SettingsOrganizationGuardrailsRoute: typeof SettingsOrganizationGuardrailsRoute;
+  SettingsOrganizationIdentityRoute: typeof SettingsOrganizationIdentityRoute;
   SettingsOrganizationIntegrationsRoute: typeof SettingsOrganizationIntegrationsRoute;
   SettingsOrganizationLicenseRoute: typeof SettingsOrganizationLicenseRoute;
   SettingsOrganizationMembersRoute: typeof SettingsOrganizationMembersRoute;
@@ -1524,6 +1545,7 @@ const SettingsOrganizationRouteChildren: SettingsOrganizationRouteChildren = {
     SettingsOrganizationDirectorySyncRoute,
   SettingsOrganizationGithubRoute: SettingsOrganizationGithubRoute,
   SettingsOrganizationGuardrailsRoute: SettingsOrganizationGuardrailsRoute,
+  SettingsOrganizationIdentityRoute: SettingsOrganizationIdentityRoute,
   SettingsOrganizationIntegrationsRoute: SettingsOrganizationIntegrationsRoute,
   SettingsOrganizationLicenseRoute: SettingsOrganizationLicenseRoute,
   SettingsOrganizationMembersRoute: SettingsOrganizationMembersRoute,
