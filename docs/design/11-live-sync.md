@@ -130,6 +130,10 @@ approval's payload: never emails, names of people, secrets or tokens.
 the items show read at once, `POST /inbox/read` records it, and the synced
 rows confirm it; a refused write shows them unread again.
 
+**The sidebar's unread count** reads the same rows: the tab's synced inbox once
+it is in, before that the inbox rows of the snapshot the page was rendered with
+(every seed carries them), and otherwise no count. No loader reads it.
+
 The app Worker passes `/v1/*` and `/api/auth/*` to the API Worker before
 TanStack Start, so the socket upgrade and API calls pay for no router work.
 

@@ -3,11 +3,11 @@
 // it, and the synced rows confirm it; a failed write shows them unread
 // again. Kept apart from live-inbox.ts so the sidebar loads little.
 
-import type { SyncInboxItem } from "@preprocess/sync/protocol";
-import { useEffect, useSyncExternalStore } from "react";
+import type { ServerMessage, SyncInboxItem } from "@preprocess/sync/protocol";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useSyncedRows } from "../../lib/sync/collection";
-import { useSyncStatus } from "../../lib/sync/connection";
+import { seedRows, useSyncStatus } from "../../lib/sync/connection";
 import { useIdleSyncConnection } from "../../lib/sync/notice";
 import { markApiInboxKeysRead } from "./inbox-api";
 
@@ -75,16 +75,19 @@ const unread = (rows: readonly SyncInboxItem[], pending: ReadonlySet<string>) =>
   rows.filter((r) => !r.read && !pending.has(r.id)).length;
 
 /**
- * The sidebar's unread count: live once the tab's sync connection holds the
- * inbox, `loaded` (the count the page was rendered with) until then.
+ * The sidebar's unread count, from live sync only: the tab's synced rows once
+ * they are in, else the snapshot the page was rendered with (`seed`), else
+ * null (no count yet).
  */
 export function useInboxUnread(
   organizationId: string | null,
-  loaded: number,
-): number {
+  seed: readonly ServerMessage[] | null,
+): number | null {
   const connection = useIdleSyncConnection(organizationId);
-  const rows = useSyncedRows(connection?.inbox ?? null);
+  const seeded = useMemo(() => seedRows(seed, "inbox"), [seed]);
+  const rows = useSyncedRows(connection?.inbox ?? null, seeded);
   const pending = useMarking(organizationId ?? "");
   const { ready } = useSyncStatus(connection);
-  return connection && ready ? unread(rows, pending) : loaded;
+  if (connection && ready) return unread(rows, pending);
+  return seed ? unread(seeded, pending) : null;
 }

@@ -40,6 +40,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
+import type { ServerMessage } from "@preprocess/sync/protocol";
 import { useAuth } from "../features/auth/auth-context";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -297,23 +298,32 @@ function NavRows({
 }
 
 function ProductSidebar({
-  inboxUnread,
   organizations,
 }: {
-  inboxUnread: number;
   organizations?: UserOrganization[];
 }) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
   const switcher = useOrganizationSwitcher(organizations);
-  const unread = useInboxUnread(useAuth().organizationId ?? null, inboxUnread);
+  // The page's live sync snapshot, when its loader rendered with one.
+  const seed = useMatches({
+    select: (matches) => {
+      for (let i = matches.length - 1; i >= 0; i--) {
+        const data = matches[i].loaderData as
+          { seed?: readonly ServerMessage[] | null } | undefined;
+        if (data?.seed) return data.seed;
+      }
+      return null;
+    },
+  });
+  const unread = useInboxUnread(useAuth().organizationId ?? null, seed);
   usePreloadWhenIdle(PRIMARY_DESTINATIONS);
   const [createOpen, setCreateOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const nav: readonly NavItem[] = [
     { to: "/", label: "Home", icon: Home },
-    { to: "/inbox", label: "Inbox", icon: Inbox, unread },
+    { to: "/inbox", label: "Inbox", icon: Inbox, unread: unread ?? undefined },
     { to: "/cases", label: "Cases", icon: Folder4 },
     { to: "/agents", label: "Agents", icon: OrbitSparkle },
   ];
@@ -362,11 +372,9 @@ function ProductSidebar({
 
 function ProductShell({
   children,
-  inboxUnread = 0,
   organizations,
 }: Readonly<{
   children?: ReactNode;
-  inboxUnread?: number;
   organizations?: UserOrganization[];
 }>) {
   const defaultOpen = useContext(ProductSidebarOpenContext);
@@ -382,7 +390,7 @@ function ProductShell({
       defaultOpen={defaultOpen}
       shortcut={null}
     >
-      <ProductSidebar inboxUnread={inboxUnread} organizations={organizations} />
+      <ProductSidebar organizations={organizations} />
       <SidebarInset className="min-h-0 overflow-hidden">
         {ownsHeader ? null : <SidebarInsetTopbar />}
         {/* The inset panel paints surface-2 without declaring it, so elevated
