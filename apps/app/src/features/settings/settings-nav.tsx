@@ -310,9 +310,13 @@ export function SettingsSwitcher() {
           const page = PAGES.find((p) => p.to === to);
           if (page) void navigate({ to: page.to });
         }}
-        value={current?.to ?? ""}
+        value={current && visible(current) ? current.to : ""}
       >
-        <SelectTrigger aria-label="Settings section" className="w-56" />
+        <SelectTrigger
+          aria-label="Settings section"
+          className="w-56"
+          placeholder={current?.label}
+        />
         <SelectContent>
           {GROUPS.filter((group) => group.pages.some(visible)).map((group) => (
             <SelectGroup key={group.label}>
