@@ -24,6 +24,8 @@ import { safeRedirect } from "../features/auth/safe-redirect";
 import {
   activateOrganization,
   loadDocument,
+  loadOrganizations,
+  loadSession,
   needsName,
 } from "../features/auth/session";
 import { surfaceOf } from "../features/monitoring/feature-surfaces";
@@ -56,18 +58,6 @@ const loadHelpLinks = createServerFn({ method: "GET" }).handler(async () => {
 const NAME_PATH = "/onboarding/name";
 // Approving `preprocess login` needs a session but renders without the shell.
 const DEVICE_PATH = "/device";
-
-// The root's one API read for a document. Checkout is looked up for the page
-// being opened, except on the name and onboarding steps, which come first.
-// beforeLoad and the loader ask with the same argument, so the API answers
-// once per document unless activating an organization changes the session.
-const loadRootDocument = (pathname: string, searchStr: string) =>
-  loadDocument({
-    data:
-      pathname === NAME_PATH || isOnboardingPath(pathname)
-        ? null
-        : `${pathname}${searchStr}`,
-  });
 
 export const Route = createRootRoute({
   // The organization's name and logo in the shell and on General.
@@ -109,17 +99,13 @@ export const Route = createRootRoute({
     const unknownPath = isUnknownPath(matches);
     if (typeof document !== "undefined") return { unknownPath };
     if (isPublicAuthPath(location.pathname)) return { unknownPath };
-    const { session, organizations } = await loadRootDocument(
-      location.pathname,
-      location.searchStr,
-    );
+    // Only the session, which child loaders reuse: the loader's slower reads
+    // run alongside theirs.
+    const session = await loadSession();
     if (!session || session.organizationId) return { unknownPath };
-    const [first] = organizations;
-    if (!first) return { unknownPath };
-    await activateOrganization({ data: { organizationId: first.id } });
-    // Read again now, before the loaders start, so they all share the
-    // activated session instead of each asking for it.
-    await loadRootDocument(location.pathname, location.searchStr);
+    const [first] = await loadOrganizations();
+    if (first)
+      await activateOrganization({ data: { organizationId: first.id } });
     return { unknownPath };
   },
   loader: async ({ context, location }) => {
@@ -140,10 +126,14 @@ export const Route = createRootRoute({
 
     // Every gate passes the page the person was going to along as `redirect`.
     const redirectTo = `${location.pathname}${location.searchStr}`;
-    const { session, organizations, checkout } = await loadRootDocument(
-      location.pathname,
-      location.searchStr,
-    );
+    // The root's one API read for a document. Checkout is looked up for the
+    // page being opened, except on the name and onboarding steps, which come
+    // first.
+    const onboardingStep =
+      location.pathname === NAME_PATH || isOnboardingPath(location.pathname);
+    const { session, organizations, checkout } = await loadDocument({
+      data: onboardingStep ? null : redirectTo,
+    });
     if (!session) {
       // A path no route matches is a 404 page for everyone, not sign-in.
       if (context.unknownPath) return signedOut;

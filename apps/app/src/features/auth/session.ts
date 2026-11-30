@@ -155,6 +155,19 @@ export const activateOrganization = createServerFn({ method: "POST" })
     return { organizationId: data.organizationId };
   });
 
+/** The person's organizations, by name. */
+export const loadOrganizations = createServerFn({ method: "GET" }).handler(
+  async (): Promise<UserOrganization[]> => {
+    const { apiJson } = await import("../../server/api.server");
+    const organizations = await apiJson<{ id: string; name: string }[]>(
+      "/api/auth/organization/list",
+    );
+    return organizations
+      .map(({ id, name }) => ({ id, name }))
+      .sort((left, right) => left.name.localeCompare(right.name));
+  },
+);
+
 export type DeviceCode = {
   state: "pending" | "approved" | "denied" | "invalid" | "expired" | "used";
   userCode: string;
