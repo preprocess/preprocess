@@ -6,7 +6,7 @@ import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { ChevronDown } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import { LEVELS, type LogLevel } from "@preprocess/logs";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -56,6 +56,8 @@ export type Log = {
     readonly status?: number;
   } | null;
   readonly data: Readonly<Record<string, unknown>>;
+  // Data too large to list, fetched whole when the row opens.
+  readonly dataTruncated?: boolean;
 };
 
 type LogPage = { logs: Log[]; cursor: string | null };
@@ -346,8 +348,16 @@ function LogRow({
     ...(log.error?.why ? ([["Why", log.error.why]] as [string, string][]) : []),
     ...(log.error?.fix ? ([["Fix", log.error.fix]] as [string, string][]) : []),
   ];
-  const data = Object.keys(log.data).length
-    ? JSON.stringify(log.data, null, 2)
+  const organizationId = useOrganizationId();
+  const whole = useQuery({
+    queryKey: ["log", organizationId, log.id],
+    queryFn: () => orgApi<Log>(organizationId, `/logs/${log.id}`),
+    enabled: open && log.dataTruncated === true,
+    staleTime: Infinity,
+  });
+  const fields = whole.data?.data ?? log.data;
+  const data = Object.keys(fields).length
+    ? JSON.stringify(fields, null, 2)
     : null;
   return (
     <div className="flex flex-col">

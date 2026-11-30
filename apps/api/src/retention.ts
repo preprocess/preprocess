@@ -40,6 +40,7 @@ import { actor, eventBase } from "./caller.ts";
 import type { Caller, OrgVariables } from "./caller.ts";
 import { ApiError } from "./cases.ts";
 import type { Env } from "./env.ts";
+import { purgeIndexedCases } from "./log-index.ts";
 import { logStore } from "./logs.ts";
 import { pokeSync } from "./sync/publish.ts";
 
@@ -173,6 +174,10 @@ const purgeLogs = async (env: Env, tx: Tx, org: OrgId, due: CaseRef[]) => {
     });
     objects = n === null || objects === null ? null : objects + n;
   }
+  await purgeIndexedCases(
+    tx,
+    due.map((c) => c.id),
+  );
   const summaries = await tx.delete(logSummaries).where(
     and(
       eq(logSummaries.subjectKind, "case"),
