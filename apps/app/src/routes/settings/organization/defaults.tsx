@@ -1,7 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { DefaultsPanel } from "../../../features/settings/defaults-panel";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/settings/organization/defaults")({
-  component: DefaultsPanel,
+  beforeLoad: ({ location }) => {
+    throw redirect({
+      to: "/settings/organization/policies",
+      search: location.search,
+      hash: "defaults",
+    });
+  },
 });

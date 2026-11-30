@@ -6,7 +6,11 @@ Auth is Better Auth, served by the API Worker. The app forwards `/api/auth/*`
 and `/v1/*` to it through the `API` service binding, so session cookies stay
 first-party. Keep the app fail-closed: the root loader redirects people without
 a session to `/sign-in` and people without an organization to `/onboarding`. The
-only public routes are sign-in, sign-up, `/invitations/$id` and `/api/auth/*`.
+only public routes are sign-in, sign-up, `/invitations/$id` and `/api/auth/*`. A
+path no route matches renders the 404 page instead of redirecting
+(`server/unknown-path.ts`). The whole app is noindex: `src/server.ts` sends
+`X-Robots-Tag` on every response, serves `/robots.txt` (Allow, so crawlers see
+the noindex), 404s `/sitemap.xml`, and 308s `/x/` to `/x`.
 
 Reach the API only through `features/auth/client.ts` in the browser and
 `server/api.server.ts` in server functions; never import API source into this
@@ -28,13 +32,16 @@ Pages are shown per role (`useSettingsRole`: Owner, Admin, Developer for a
 Member in the Developers group, Operator for any other Member). A page's `roles`
 keep it out of other roles' nav and command menu, and a direct visit keeps the
 header over the no-access state. Developers see Runtime read-only; Operators see
-Account and Organization only. A merged-away route redirects to its new page and
-section, and the command menu follows. The old `/developers/*` settings URLs
-redirect there. Observability (`/settings/organization/observability`, for
-Owners, Admins and Developers) holds Runs, Logs and, for Owners and Admins,
-Export, with each run's trace at `/settings/organization/observability/$runId`;
-a page marked `wide` in the nav uses the wider settings chrome. Scrolling panes
-use `ScrollArea` with `scroll-fade`.
+Account and Organization only. Runtime's Policies page holds Guardrails,
+Defaults, Network and Sandboxes as anchored sections, and each setting has one
+editor: the spending limit is edited in Billing, by the Owner only. A
+merged-away route redirects to its new page and section, and the command menu
+follows. The old `/developers/*` settings URLs redirect there. Observability
+(`/settings/organization/observability`, for Owners, Admins and Developers)
+holds Runs, Logs and, for Owners and Admins, Export, with each run's trace at
+`/settings/organization/observability/$runId`; a page marked `wide` in the nav
+uses the wider settings chrome. Scrolling panes use `ScrollArea` with
+`scroll-fade`.
 
 Agents inherit the organization's secrets and network rules. An agent may
 override a network rule for itself, and the UI marks it "Overrides

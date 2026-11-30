@@ -5,6 +5,7 @@
 // in-memory server.
 
 import type {
+  ChangeKind,
   ClientMessage,
   ServerMessage,
   SyncDelete,
@@ -20,8 +21,8 @@ export type SyncStore = {
   ): void;
   /** The snapshot or catch-up finished; rows are now current. */
   ready(): void;
-  /** The people and groups directory may have changed. */
-  directoryChanged(): void;
+  /** Data that isn't synced row by row changed (protocol `changed`). */
+  changed(kinds: readonly ChangeKind[]): void;
 };
 
 export type SyncClientState = {
@@ -119,8 +120,11 @@ export class SyncClient {
         this.#cursor = message.to;
         if (message.access !== undefined) this.#access = message.access;
         return;
+      case "changed":
+        this.store.changed(message.kinds);
+        return;
       case "directory":
-        this.store.directoryChanged();
+        this.store.changed(["directory"]);
         return;
       default: {
         const exhaustive: never = message;
@@ -129,6 +133,14 @@ export class SyncClient {
     }
   }
 }
+
+/**
+ * Whether a notice of `kind` concerns a subscription to `subscribed`: the
+ * kind itself, or any kind under it (`training` covers `training:<id>`,
+ * `settings` every settings page).
+ */
+export const noticeMatches = (subscribed: string, kind: ChangeKind) =>
+  kind === subscribed || kind.startsWith(`${subscribed}:`);
 
 /** Reconnect delays: 0.5 s doubling to 30 s, with jitter. */
 export const reconnectDelay = (attempt: number, random = Math.random) =>

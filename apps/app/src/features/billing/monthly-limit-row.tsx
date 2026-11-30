@@ -1,0 +1,69 @@
+"use client";
+
+// The spending limit's one editor (spec amendment 2026-11-28): the Owner sets
+// the monthly limit in Billing. An empty field removes the limit.
+
+import { LoadingButton } from "@preprocess/ui/components/loading-button";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+
+import { useOrganizationId } from "../auth/auth-context";
+import { orgApi } from "../auth/client";
+import {
+  actionErrorMessage,
+  SettingsRow,
+  SettingsTextField,
+} from "../settings/kit";
+
+export function MonthlyLimitRow({ limitUsd }: { limitUsd: number | null }) {
+  const organizationId = useOrganizationId();
+  const queryClient = useQueryClient();
+  const saved = limitUsd?.toString() ?? "";
+  const [text, setText] = useState(saved);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => setText(saved), [saved]);
+
+  return (
+    <SettingsRow
+      description={
+        error ? (
+          <span className="text-destructive" role="alert">
+            {actionErrorMessage(error, "Could not change the limit.")}
+          </span>
+        ) : undefined
+      }
+      label="Monthly limit"
+      value={
+        <SettingsTextField
+          aria-label="Monthly limit in US dollars"
+          className="w-40"
+          inputMode="decimal"
+          onChange={(event) => setText(event.target.value)}
+          placeholder="No limit"
+          value={text}
+        />
+      }
+    >
+      <LoadingButton
+        disabled={text.trim() === saved}
+        onAction={async () => {
+          setError(null);
+          const next = text.trim() === "" ? null : Number(text);
+          if (next !== null && !(next >= 0))
+            throw new Error("Enter an amount in US dollars.");
+          await orgApi(organizationId, "/spending/limit", {
+            method: "PUT",
+            body: JSON.stringify({ limitUsd: next }),
+          });
+          await queryClient.invalidateQueries({
+            queryKey: ["spending", organizationId],
+          });
+        }}
+        onError={setError}
+        size="compact"
+      >
+        Save
+      </LoadingButton>
+    </SettingsRow>
+  );
+}

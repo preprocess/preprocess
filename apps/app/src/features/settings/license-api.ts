@@ -91,6 +91,7 @@ export function useLicense(enabled = true) {
   const state = currentScenario().license;
   return useQuery({
     queryKey: ["license", organizationId, state],
+    meta: { notices: ["settings:license"] },
     enabled: enabled || state !== "live",
     retry: false,
     queryFn: (): Promise<License | null> =>

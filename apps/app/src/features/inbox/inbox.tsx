@@ -305,9 +305,9 @@ function ReaderAction({ item }: Readonly<{ item: InboxItem }>) {
               />
             ) : (
               <Link
-                hash="requests"
+                hash="guardrails"
                 search={{ request: link.requestId }}
-                to="/settings/organization/guardrails"
+                to="/settings/organization/policies"
               />
             )
           }

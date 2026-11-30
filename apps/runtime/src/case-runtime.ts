@@ -206,10 +206,6 @@ const withSettings = (manifest: Manifest, settings?: Settings): Manifest => {
     ...(settings.toolRetries !== null && {
       toolRetries: settings.toolRetries,
     }),
-    // Custom images are Coming soon: nothing starts sandboxImage.
-    ...(settings.sandboxImage !== null && {
-      sandboxImage: settings.sandboxImage,
-    }),
     evals: { ...manifest.evals, onPush: settings.evals.onPush },
     ...(manifest.schedules && {
       schedules: manifest.schedules.map((s) => ({

@@ -1,6 +1,8 @@
 import { getRequest } from "@tanstack/react-start/server";
 import { env } from "cloudflare:workers";
 
+import { ACTIVE_ORGANIZATION_HEADER } from "../lib/active-organization";
+
 type Read = { status: number; body: unknown };
 
 // GETs made while serving one incoming request, by path. A page's loader runs
@@ -71,8 +73,14 @@ export async function authSession<T extends AuthSession = AuthSession>() {
   return body as T;
 }
 
-/** The session's active organization. */
+/**
+ * The organization the browser tab shows, or else the session's active one.
+ * Trusting the tab's id is safe: every /v1/orgs/{org} call checks the
+ * caller's membership of that organization.
+ */
 export async function activeOrganizationId() {
+  const sent = getRequest().headers.get(ACTIVE_ORGANIZATION_HEADER);
+  if (sent && /^org_[a-z0-9]+$/.test(sent)) return sent;
   const id = (await authSession())?.session.activeOrganizationId;
   if (!id) throw new Error("No active organization.");
   return id;

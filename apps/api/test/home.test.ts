@@ -17,6 +17,7 @@ import {
   createOrganization,
   signUp,
   testEnv,
+  unique,
 } from "./helpers.ts";
 
 type Home = {
@@ -272,5 +273,153 @@ describe("home", () => {
       authorization: `Bearer ${created.body.key}`,
     });
     expect((await key.call(`/v1/orgs/${org}/home`)).status).toBe(403);
+  });
+});
+
+type Setup = {
+  active: boolean;
+  agent: { id: string; slug: string } | null;
+  firstCase: { id: string } | null;
+  invited: number;
+  group: string | null;
+  sso: string | null;
+  cli: string | null;
+} | null;
+
+const setupOf = async (who: Client, organization: string) => {
+  const response = await who.call<{ setup: Setup }>(
+    `/v1/orgs/${organization}/home`,
+  );
+  expect(response.status).toBe(200);
+  return response.body.setup;
+};
+
+describe("home setup (PRE-184)", () => {
+  it("tracks a new organization's first-run steps until the person closes them", async () => {
+    const founder = await signUp("Sela Setup", env);
+    const fresh = await createOrganization(founder.client, "Setupco");
+    expect(await setupOf(founder.client, fresh)).toEqual({
+      active: true,
+      agent: null,
+      firstCase: null,
+      invited: 0,
+      group: null,
+      sso: null,
+      cli: null,
+    });
+
+    const invited = await founder.client.call(
+      "/api/auth/organization/invite-member",
+      {
+        body: {
+          email: `${unique("setup-invitee")}@example.test`,
+          role: "member",
+          organizationId: fresh,
+        },
+      },
+    );
+    expect(invited.status).toBe(200);
+    const caseId = await withOrg(env, orgId(fresh), async (tx) => {
+      const agent = newId("agent");
+      const deployment = newId("deployment");
+      const id = newId("case");
+      await tx
+        .insert(agents)
+        .values({ id: agent, organizationId: fresh, slug: "invoices" });
+      await tx.insert(deployments).values({
+        id: deployment,
+        organizationId: fresh,
+        agentId: agent,
+        environment: "production",
+        status: "ready",
+        bundleSha256: "00",
+        sdkVersion: "0.1.0",
+        manifest: {},
+        source: "cli",
+        createdBy: founder.userId,
+        promotedAt: new Date(),
+      });
+      await tx.insert(cases).values({
+        id,
+        organizationId: fresh,
+        agentId: agent,
+        deploymentId: deployment,
+        status: "completed",
+        source: "api",
+      });
+      await tx.insert(groups).values({
+        id: newId("group"),
+        organizationId: fresh,
+        slug: "finance",
+        name: "Finance",
+      });
+      return id;
+    });
+
+    expect(await setupOf(founder.client, fresh)).toMatchObject({
+      active: true,
+      agent: { slug: "invoices" },
+      firstCase: { id: caseId },
+      invited: 1,
+      group: "Finance",
+      sso: null,
+    });
+
+    const closed = await founder.client.call(
+      `/v1/orgs/${fresh}/home/dismissed/setup-done`,
+      { method: "PUT" },
+    );
+    expect(closed.status).toBe(204);
+    expect((await setupOf(founder.client, fresh))?.active).toBe(false);
+  });
+
+  it("keeps setup to people who build, and the manager's steps to Owners and Admins", async () => {
+    expect(await setupOf(operator, org)).toBeNull();
+    expect(await setupOf(viewer, org)).toBeNull();
+    expect(await setupOf(developer, org)).toMatchObject({
+      invited: 0,
+      group: null,
+      sso: null,
+    });
+    expect((await setupOf(owner, org))?.group).toBe("Ops");
+  });
+
+  it("marks the person signed in once preprocess login gets them a session", async () => {
+    const coder = await signUp("Cody Cli", env);
+    const own = await createOrganization(coder.client, "Cli Setupco");
+    expect((await setupOf(coder.client, own))?.cli).toBeNull();
+
+    const cli = new Client(env);
+    const code = await cli.call<{ device_code: string; user_code: string }>(
+      "/api/auth/device/code",
+      { body: { client_id: "preprocess-cli" } },
+    );
+    expect(
+      (
+        await coder.client.call(
+          `/api/auth/device?user_code=${encodeURIComponent(code.body.user_code)}`,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await coder.client.call("/api/auth/device/approve", {
+          body: { userCode: code.body.user_code },
+        })
+      ).status,
+    ).toBe(200);
+    const granted = await cli.call<{ access_token?: string }>(
+      "/api/auth/device/token",
+      {
+        body: {
+          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+          device_code: code.body.device_code,
+          client_id: "preprocess-cli",
+        },
+      },
+    );
+    expect(granted.body.access_token).toBeTruthy();
+
+    expect((await setupOf(coder.client, own))?.cli).toBe(coder.email);
   });
 });

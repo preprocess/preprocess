@@ -192,6 +192,7 @@ export function useDirectorySync() {
   const owns = useOwns();
   return useQuery({
     queryKey: ["directory-sync", organizationId, state, owns],
+    meta: { notices: ["settings:directory-sync"] },
     retry: false,
     queryFn: async (): Promise<DirectorySyncView> => {
       if (state === "live")

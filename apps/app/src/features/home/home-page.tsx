@@ -5,6 +5,7 @@ import { Skeleton } from "@preprocess/ui/components/skeleton";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import type { IconComponent } from "@preprocess/ui/lib/icon-context";
 import {
+  ArrowUpRight,
   BadgeCheck,
   Check,
   ChevronRight,
@@ -33,6 +34,7 @@ import {
 } from "@preprocess/ui/lib/icons";
 import { spring } from "@preprocess/ui/lib/springs";
 import { cn } from "@preprocess/ui/lib/utils";
+import { getRouteApi } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useId, useState, type ReactNode } from "react";
 
@@ -66,6 +68,7 @@ import {
   type HomeCardIcon,
   type HomeCardView,
 } from "./home-cards";
+import { CLI_PUBLISHED } from "./cli-published";
 import { HomeHero, pulseFor } from "./home-hero";
 import { AppLink } from "./home-link";
 
@@ -77,6 +80,8 @@ type Tile =
   "inbox" | "cases" | "agents" | "observability" | "billing" | "members";
 
 const medium = { fontVariationSettings: fontWeights.medium };
+
+const rootRoute = getRouteApi("__root__");
 
 const SURFACE =
   "rounded-[24px] bg-surface-5 p-[18px] shadow-[var(--shadow-2)] sm:p-5";
@@ -576,6 +581,7 @@ function StartAgent({
   origin,
   codeFirst,
 }: Readonly<{ origin: string; codeFirst: boolean }>) {
+  const { docsUrl } = rootRoute.useLoaderData({ select: (d) => d.helpLinks });
   const use =
     (
       card:
@@ -604,19 +610,37 @@ function StartAgent({
             From code
           </h3>
         </div>
-        <div className="flex flex-col gap-2">
-          <CommandRow
-            command={`npm install -g @preprocess/cli && preprocess login --api ${origin}`}
-            onCopy={use("install_cli", 0)}
-            prompt
-          />
-          <CommandRow
-            command="preprocess init my-agent && cd my-agent && npm install && preprocess deploy"
-            onCopy={use("deploy_template", 1)}
-            prompt
-          />
-        </div>
+        {CLI_PUBLISHED ? (
+          <div className="flex flex-col gap-2">
+            <CommandRow
+              command={`npm install -g @preprocess/cli && preprocess login --api ${origin}`}
+              onCopy={use("install_cli", 0)}
+              prompt
+            />
+            <CommandRow
+              command="preprocess init my-agent && cd my-agent && npm install && preprocess deploy"
+              onCopy={use("deploy_template", 1)}
+              prompt
+            />
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-2">
+          {!CLI_PUBLISHED && docsUrl ? (
+            <Button
+              render={
+                <a
+                  href={`${docsUrl}/quickstart`}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                />
+              }
+              size="compact"
+              trailingIcon={ArrowUpRight}
+              variant="secondary"
+            >
+              Read the quickstart
+            </Button>
+          ) : null}
           <Button
             onClick={use("link_repository", 2)}
             render={

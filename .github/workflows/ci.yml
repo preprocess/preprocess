@@ -56,12 +56,21 @@ jobs:
       - name: Build Workers
         run: pnpm build
 
-  test:
+  # The API's suite is most of the test time, so it runs in two halves beside
+  # every other package's tests. The account runs at most 20 jobs at once
+  # across every pull request and deploy, so the job count stays small. Each
+  # job gets its own Postgres. Tenant isolation, RLS and audit tests run
+  # against it. The superuser stands in for the migrator; the tests create the
+  # runtime roles.
+  tests:
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [api 1/2, api 2/2, other packages]
 
-    # Tenant isolation, RLS and audit tests run against a real Postgres. The
-    # superuser stands in for the migrator; the tests create the runtime roles.
     services:
       postgres:
         image: postgres:16
@@ -93,8 +102,29 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Test in the Workers runtime
-        run: pnpm test
+      - name: Test the API in the Workers runtime
+        if: startsWith(matrix.part, 'api ')
+        env:
+          SHARD: ${{ matrix.part }}
+        run:
+          pnpm turbo run test --filter=@preprocess/api -- --shard="${SHARD#api
+          }"
+
+      - name: Test the other packages in the Workers runtime
+        if: matrix.part == 'other packages'
+        run: pnpm turbo run test --filter='!@preprocess/api'
+
+  # The required check keeps its name on pull requests: it passes only when
+  # every part passed. Deploy and pushes to main read the parts' results
+  # directly, so they don't spend a job slot on it.
+  test:
+    needs: tests
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every test part
+        run: '[ "${{ needs.tests.result }}" = success ]'
 
   # Custom environment layers (apps/runtime/sandbox/layer): builds one in a
   # preset container and checks it mounts back faithfully, on the kernel and

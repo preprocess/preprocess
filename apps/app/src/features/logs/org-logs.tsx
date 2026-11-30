@@ -59,6 +59,7 @@ export function OrgLogs() {
   const search = useDebounced(query.trim(), 300);
   const agents = useQuery({
     queryKey: ["agents", organizationId],
+    meta: { notices: ["agents"] },
     queryFn: () =>
       orgApi<{ id: string; slug: string }[]>(organizationId, "/agents"),
   });

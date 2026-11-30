@@ -9,6 +9,7 @@ function useMemberRoles() {
   const organizationId = useOrganizationId();
   const member = useQuery({
     queryKey: ["active-member", organizationId],
+    meta: { notices: ["directory"] },
     queryFn: () =>
       apiFetch<{ role: string }>(
         `/api/auth/organization/get-active-member-role?organizationId=${encodeURIComponent(organizationId)}`,
@@ -69,6 +70,7 @@ function useInDevelopersGroup(enabled: boolean) {
   const { user } = useAuth();
   const developer = useQuery({
     queryKey: ["developer", organizationId, user?.id],
+    meta: { notices: ["directory"] },
     enabled: enabled && Boolean(user),
     queryFn: async () => {
       const [members, groups] = await Promise.all([

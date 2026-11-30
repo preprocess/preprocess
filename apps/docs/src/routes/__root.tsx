@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 
+import { brand } from "@/lib/head";
 import appCss from "@/styles/app.css?url";
 
 const translations = {
@@ -24,7 +25,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Preprocess docs" },
+      { title: brand },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

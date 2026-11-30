@@ -203,6 +203,7 @@ export function RunsView({ agent }: { agent?: string }) {
   });
   const agents = useQuery({
     queryKey: ["agents", organizationId],
+    meta: { notices: ["agents"] },
     enabled: !agent,
     queryFn: () =>
       orgApi<{ id: string; slug: string }[]>(organizationId, "/agents"),

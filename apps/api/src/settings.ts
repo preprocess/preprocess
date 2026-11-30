@@ -37,7 +37,6 @@ export const DEFAULTS = {
   searchCases: { schema: z.boolean(), fallback: false },
   timeoutSeconds: { schema: z.number().int().positive(), fallback: null },
   toolRetries: { schema: z.number().int().nonnegative(), fallback: null },
-  sandboxImage: { schema: z.string().trim().min(1), fallback: null },
   "evals.onPush": { schema: z.boolean(), fallback: false },
 } as const;
 
@@ -169,7 +168,6 @@ export type EffectiveSettings = {
   searchCases: boolean;
   timeoutSeconds: number | null;
   toolRetries: number | null;
-  sandboxImage: string | null;
   evals: { onPush: boolean };
   schedules: Record<string, { previews: boolean }>;
 };
@@ -189,7 +187,6 @@ export const effectiveSettings = async (
     searchCases: values.get("searchCases") as boolean,
     timeoutSeconds: values.get("timeoutSeconds") as number | null,
     toolRetries: values.get("toolRetries") as number | null,
-    sandboxImage: values.get("sandboxImage") as string | null,
     evals: { onPush: values.get("evals.onPush") as boolean },
     schedules: Object.fromEntries(
       (manifest.schedules ?? []).map((s) => [
