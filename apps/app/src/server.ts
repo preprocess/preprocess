@@ -3,10 +3,13 @@ import handler from "@tanstack/react-start/server-entry";
 import { env } from "cloudflare:workers";
 
 // The app Worker: TanStack Start's handler, with one wide event per request
-// for PostHog where configured (@preprocess/logs). The API's paths go
-// straight to the API Worker over its service binding, before Start, so
-// session cookies stay first-party and a /v1 call or the live sync socket
-// pays for no router work.
+// for PostHog where configured (@preprocess/logs). The API's paths stay on
+// the app's origin, so session cookies stay first-party. On a stage with
+// APP_DOMAIN, Workers routes hand them to the API Worker before this Worker
+// runs (infra/src/stages.ts apiRoutesOnApp). On workers.dev, previews and
+// self-hosted installs without a domain, they reach this Worker and go
+// straight to the API over its service binding, before Start, marked with
+// Preprocess-Via so the smoke test can tell the two paths apart.
 const forwarded = (pathname: string) =>
   pathname.startsWith("/v1/") || pathname.startsWith("/api/auth/");
 
@@ -33,15 +36,17 @@ const route = (request: Request) => {
   return handler.fetch(request);
 };
 
-const noindex = (response: Response) => {
+const noindex = (request: Request, response: Response) => {
   if (response.webSocket) return response;
   const marked = new Response(response.body, response);
   marked.headers.set("X-Robots-Tag", X_ROBOTS_TAG);
+  if (forwarded(new URL(request.url).pathname))
+    marked.headers.set("Preprocess-Via", "app");
   return marked;
 };
 
 export default {
   fetch: withRequestEvents("app", async (request: Request) =>
-    noindex(await route(request)),
+    noindex(request, await route(request)),
   ),
 };
