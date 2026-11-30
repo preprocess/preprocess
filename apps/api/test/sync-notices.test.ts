@@ -109,6 +109,26 @@ describe("change notices", () => {
     expect(m).toEqual(["settings:members", `deployments:${f.agents.alpha}`]);
   });
 
+  it("announce a deleted suite to those who may see its agent", async () => {
+    const made = await f.owner.call<{ id: string }>(
+      `/v1/orgs/${f.org}/agents/beta/eval-suites`,
+      { method: "POST", body: { name: "Gone soon" } },
+    );
+    expect(made.status).toBeLessThan(300);
+    const done = settle(f, [owner, admin, memberTab]);
+    const deleted = await f.owner.call(
+      `/v1/orgs/${f.org}/eval-suites/${made.body.id}`,
+      { method: "DELETE" },
+    );
+    expect(deleted.status).toBe(204);
+    const [o, a, m] = await done();
+    // The suite's row is gone, so the route names its agent.
+    expect(o).toEqual([`evaluations:${f.agents.beta}`]);
+    expect(a).toEqual([`evaluations:${f.agents.beta}`]);
+    // The Member's groups have no grant on beta.
+    expect(m).toEqual([]);
+  });
+
   it("drop kinds the protocol doesn't define", async () => {
     const done = settle(f, [owner]);
     await pokeSync(testEnv(), f.org, [

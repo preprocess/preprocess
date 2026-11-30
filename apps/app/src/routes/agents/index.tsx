@@ -20,7 +20,10 @@ import { loadAgentsPage } from "../../features/agent-cases/list-org-cases";
 export const Route = createFileRoute("/agents/")({
   // Live, the agents are synced rows: revisiting reuses the loader's case
   // rights, which reload when grants change.
-  staticData: { ownsHeader: true, notices: () => ["directory"] },
+  staticData: {
+    ownsHeader: true,
+    notices: () => ["directory", "settings:groups"],
+  },
   staleTime: Number.POSITIVE_INFINITY,
   validateSearch: (search: Record<string, unknown>): AgentListSearchParams =>
     agentSearchForUrl(parseAgentSearch(search)),

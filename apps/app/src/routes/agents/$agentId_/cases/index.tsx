@@ -13,7 +13,12 @@ import { loadCasesPage } from "../../../../features/agent-cases/list-org-cases";
 // Not nested under /agents/$agentId: seeded cases name agents the API
 // doesn't have, so this page loads its agent through loadCasesPage.
 export const Route = createFileRoute("/agents/$agentId_/cases/")({
-  staticData: { ownsHeader: true },
+  // Live, the cases are synced rows; the case access and directory the
+  // loader adds reload when grants, groups or the agents change.
+  staticData: {
+    ownsHeader: true,
+    notices: () => ["directory", "settings:groups", "agents"],
+  },
   validateSearch: (search: Record<string, unknown>): CasesSearchParams =>
     casesSearchForUrl(parseCasesSearch(search)),
   loader: async ({ params }) => {

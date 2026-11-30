@@ -323,6 +323,10 @@ const AUTH_NOTICES: Partial<Record<string, ChangeKind[]>> = {
   invitation: ["settings:members"],
   organization: ["settings:organization"],
   api_key: ["settings:api-keys"],
+  // A directory's or a sign-in's group memberships: groups and People.
+  group: ["settings:groups", "settings:members"],
+  // A directory's groups, made, renamed or removed.
+  scim: ["settings:groups", "settings:directory-sync"],
 };
 
 const pendingFor = (request: RequestContext) => {

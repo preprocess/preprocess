@@ -17,6 +17,7 @@ import {
   REPOSITORY,
 } from "./fake-github.ts";
 import { Client, createOrganization, signUp, testEnv } from "./helpers.ts";
+import { Tab, waitFor } from "./sync-harness.ts";
 
 type Build = {
   id: string;
@@ -341,6 +342,9 @@ describe("push builds", () => {
   });
 
   it("forgets the installation when it is uninstalled", async () => {
+    const tab = new Tab(owner, org);
+    expect(await tab.connect()).toBe(101);
+    tab.notices = [];
     expect(
       (
         await webhook("installation", {
@@ -350,6 +354,9 @@ describe("push builds", () => {
       ).status,
     ).toBe(200);
     expect((await call("/v1/orgs/{org}/github/repositories")).body).toEqual([]);
+    // Open Integrations pages refetch.
+    await waitFor(() => tab.notices.includes("settings:github"), "notice");
+    tab.disconnect();
     const events = await withOrg(env, org, (tx) => readAuditEvents(tx, org));
     expect(events.map((e) => e.action)).toEqual(
       expect.arrayContaining([
