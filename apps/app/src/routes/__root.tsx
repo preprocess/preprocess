@@ -194,6 +194,8 @@ export const Route = createRootRoute({
   notFoundComponent: PageNotFound,
 });
 
+let navigationStarted: number | null = null;
+
 function RootComponent() {
   const { inboxUnread, session, organizations, sidebarOpen, monitoring } =
     Route.useLoaderData();
@@ -214,9 +216,22 @@ function RootComponent() {
     select: (state) =>
       state.status === "idle" ? state.matches.at(-1)?.routeId : undefined,
   });
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", () => {
+        navigationStarted = performance.now();
+      }),
+    [router],
+  );
   useEffect(() => {
     const surface = routeId && surfaceOf(routeId);
     if (surface) captureProductEvent("feature_viewed", { surface });
+    if (surface && navigationStarted !== null)
+      captureProductEvent("page_navigated", {
+        surface,
+        ms: Math.round(performance.now() - navigationStarted),
+      });
+    navigationStarted = null;
   }, [routeId, pathname]);
   useSyncNotices(organizationId, queryClient);
   useEffect(

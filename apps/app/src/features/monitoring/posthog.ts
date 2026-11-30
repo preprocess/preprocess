@@ -120,8 +120,8 @@ let identified: Promise<PostHog> | undefined;
 // before the root starts monitoring. Dropped without a PostHog key.
 const pending: [ProductEventName, Record<string, unknown>][] = [];
 
-// A product event the browser sends: only feature_viewed, named in the
-// registry in @preprocess/logs (product.ts) like the server's.
+// A product event the browser sends: feature_viewed and page_navigated,
+// named in the registry in @preprocess/logs (product.ts) like the server's.
 export const captureProductEvent = <N extends ProductEventName>(
   name: N,
   properties: ProductProperties<N>,
