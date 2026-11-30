@@ -298,11 +298,16 @@ Unknown kinds are dropped.
 **Where notices come from.** The org API's after-write middleware
 (`apps/api/src/index.ts`) maps the matched route template to kinds through
 the `WRITES` table in `apps/api/src/sync/notices.ts`, resolving the agent
-from the path. A new write route that changes a page adds a line there. Writes
+from the path. A new write route that changes a page adds a line there. A
+route that deletes the row naming its agent (an eval suite) sets
+`deletedFrom` on the request so the notice still names the agent. Writes
 outside `/v1/orgs/{org}` call `pokeSync(env, org, kinds)` themselves: push
 builds (`builds.ts`), settled eval cases and memory proposals
-(`platform.ts`), and Better Auth's members, invitations, organization and API
-keys (`auth.ts`, by audit action).
+(`platform.ts`), GitHub installation webhooks (`settings:github`), the MCP
+OAuth sign-in callback (`settings:integrations`), Autumn's auto-reload
+webhooks (`settings:billing`), and Better Auth's members, invitations,
+organization, API keys, group memberships and directory (SCIM) groups
+(`auth.ts`, `AUTH_NOTICES` by audit action).
 
 **In the app** (`apps/app/src/lib/sync/notice.ts`). The root opens the
 org's sync socket on every page and runs one integration; pages opt in with
@@ -319,6 +324,44 @@ is no spinner and scroll, selection, view and filters are untouched.
 - Under `/agents/$agentId`, `useAgentNotices(...areas)`
   (`features/agents/agent-notices.ts`) gives that agent's kinds; the app's
   `OrgAgent.id` is the slug, `agentId` the id notices name.
+
+**Coverage.** Every surface that reads the API, what refreshes it, and how it
+opts in. Row-synced surfaces get their rows from the socket; the notices
+there cover what their loaders add.
+
+| Surface | Reads | Refreshes on | Opt-in |
+| --- | --- | --- | --- |
+| Cases (`/cases`, an agent's Cases) | Synced cases; case access and directory | Rows; `directory`, `settings:groups`, `agents` | Route |
+| Case room | Its synced case; room work and files | Rows | (row-synced) |
+| Agents list | Synced agents; case rights | Rows; `directory`, `settings:groups` | Route |
+| Inbox, Home | Synced rows; the case directory | Rows; `directory` | Query |
+| Agent header (`/agents/$agentId`) | The agent and its production deployment | `agents:<id>` | Route |
+| Agent Deployments | Deployments | `deployments:<id>` | Query |
+| Agent Evaluations (suites, suite, run) | Suites, suite, run, deployments | `evaluations:<id>`, `deployments:<id>` | `useOrgJson` |
+| Agent Memories | Accepted and proposed memories | `memories:<id>` | `useOrgJson` |
+| Agent Training, a dataset | Datasets, dataset, preview, deployments, fields | `training:<id>`, `deployments:<id>` | Query |
+| Agent Settings | Effective settings, network, requests | `agents:<id>` with `settings:defaults` / `settings:network`; `settings:guardrails` | Query |
+| Organization (name, logo) | The root loader | `settings:organization` | Route (root) |
+| People: Members, Groups, a group | Members, groups, a group | `directory`, `settings:members`, `settings:groups` | Query, route |
+| Policies | Guardrail requests, defaults, network, sandboxes | `settings:guardrails`, `defaults`, `network`, `sandboxes` | Query |
+| Models | Endpoints | `settings:models` | Query |
+| Secrets | Secrets, agents | `settings:secrets`, `agents` | Query |
+| API keys and webhooks | Keys, endpoints | `settings:api-keys`, `settings:webhooks` | Query |
+| Integrations | GitHub installations and repositories, MCP servers and tools | `settings:github`, `settings:integrations` | Query |
+| Identity | SSO, its groups, directory sync | `settings:sso`, `settings:groups`, `settings:directory-sync` | Query |
+| Audit and data | Chain verification, retention, key names | `settings:audit-logs`, `settings:retention`, `settings:api-keys` | Query |
+| OpenTelemetry export | `/settings/otel` | `settings:opentelemetry` | `useSyncNotice` |
+| Billing | Billing, usage, spending, a plan change's preview | `settings:billing` (spending also `settings:guardrails`) | Query |
+| License | The license | `settings:license` | Query |
+| Sidebar notices | Billing, license, removed directory groups | `settings:billing`, `settings:license`, `settings:groups` and `settings:directory-sync` | Query |
+| Role (nav, gates) | Active member, Developers membership | `directory` | Query |
+
+Plain queries, refreshed by their own polling or on the next visit: run
+observability, traces and logs (they change on every run), the audit log's
+events, the training on/off switch (no write changes it), and Account (the
+person's own session). A person's dismissals (sidebar notices, Home cards)
+change only from that person's tab, which refreshes itself; notices name no
+person, so there is no kind for them.
 
 ## Health
 

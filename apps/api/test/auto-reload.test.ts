@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { verifySvix } from "../src/auto-reload.ts";
 import type { Env } from "../src/env.ts";
+import { pokeSync } from "../src/sync/publish.ts";
 import {
   addMember,
   Client,
@@ -19,6 +20,7 @@ import {
   signUp,
   testEnv,
 } from "./helpers.ts";
+import { Tab, waitFor } from "./sync-harness.ts";
 
 type Call = { route: string; body: Record<string, unknown> };
 let calls: Call[] = [];
@@ -240,11 +242,24 @@ describe("auto-reload states on GET /billing", () => {
   it("shows a declined reload to Owners and Admins only, and keeps it in its organization", async () => {
     const shop = await organization("Declineco");
     const other = await organization("Bystanderco");
+    const ownerTab = new Tab(shop.owner.client, shop.org);
+    const adminTab = new Tab(shop.admin.client, shop.org);
+    for (const tab of [ownerTab, adminTab])
+      expect(await tab.connect()).toBe(101);
     stubAutumn();
     customer = team(412);
     expect(
       (await deliver(failed(shop.org, "charge_failed", DECLINED))).status,
     ).toBe(204);
+    // An open Billing page refetches; Billing's notices are the Owner's.
+    await waitFor(
+      () => ownerTab.notices.includes("settings:billing"),
+      "notice",
+    );
+    await pokeSync(env, shop.org, ["directory"]);
+    await waitFor(() => adminTab.notices.includes("directory"), "marker");
+    expect(adminTab.notices).not.toContain("settings:billing");
+    for (const tab of [ownerTab, adminTab]) tab.disconnect();
 
     const owner = await read(shop.owner.client, shop.org);
     expect(owner.body.autoReload).toMatchObject({

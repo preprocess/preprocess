@@ -233,6 +233,7 @@ orgApi.use(async (c, next) => {
         routePath(c, -1),
         (name) => c.req.param(name),
         () => c.req.json().catch(() => null),
+        c.var.deletedFrom,
       ).catch((error: unknown) => {
         console.error(
           JSON.stringify({

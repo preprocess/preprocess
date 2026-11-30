@@ -31,6 +31,7 @@ import {
 import { AGENT_SLUG } from "../deploy.ts";
 import type { Env } from "../env.ts";
 import { trackEvent } from "../analytics.ts";
+import { pokeSync } from "../sync/publish.ts";
 import {
   getInstallation,
   githubConfigured,
@@ -112,7 +113,7 @@ const onInstallation = async (
 ) => {
   const owner = await installationOwner(env, p.installation.id);
   if (!owner) return { ignored: "installation is not linked" };
-  return withOrg(env, owner.org, async (tx) => {
+  const result = await withOrg(env, owner.org, async (tx) => {
     const where = eq(githubInstallations.id, owner.id);
     if (event === "installation" && p.action === "deleted") {
       await tx.delete(githubInstallations).where(where);
@@ -159,6 +160,8 @@ const onInstallation = async (
     });
     return { ok: true };
   });
+  if ("ok" in result) await pokeSync(env, owner.org, ["settings:github"]);
+  return result;
 };
 
 const onPush = async (env: Env, p: PushPayload) => {
