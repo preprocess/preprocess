@@ -428,3 +428,21 @@ jobs:
         run: |
           gh workflow run deploy-preprocess.yml -R preprocess/internal --ref main -f sha="$GITHUB_SHA"
           echo "Production deploy of $GITHUB_SHA requested: https://github.com/preprocess/internal/actions/workflows/deploy-preprocess.yml" >> "$GITHUB_STEP_SUMMARY"
+
+  # A push to main ends in production or the run fails. Without this, a
+  # skipped promotion left the run green (#285's deploy).
+  promoted:
+    name: Production promoted
+    needs: production
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require the promotion
+        env:
+          RESULT: ${{ needs.production.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error title=Not promoted::Promote to production was $RESULT, so this commit did not reach production."
+            exit 1
+          fi
