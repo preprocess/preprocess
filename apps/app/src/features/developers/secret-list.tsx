@@ -17,7 +17,7 @@ import {
   RESERVED_PREFIX,
   SECRET_NAME,
 } from "@preprocess/sdk/protocol";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 
 import { NoAccessArt, SecretsArt } from "../../components/empty-art";
@@ -347,15 +347,19 @@ export function SecretsSection() {
   return <Secrets />;
 }
 
-function Secrets() {
-  const organizationId = useOrganizationId();
-  const queryClient = useQueryClient();
-  const queryKey = ["secrets", organizationId];
-  const secrets = useQuery({
-    queryKey,
+/** The organization's secrets, names and metadata only. */
+export const secretsQuery = (organizationId: string) =>
+  queryOptions({
+    queryKey: ["secrets", organizationId],
     meta: { notices: ["settings:secrets"] },
     queryFn: () => orgApi<Secret[]>(organizationId, "/secrets"),
   });
+
+function Secrets() {
+  const organizationId = useOrganizationId();
+  const queryClient = useQueryClient();
+  const { queryKey } = secretsQuery(organizationId);
+  const secrets = useQuery(secretsQuery(organizationId));
   const refresh = () => queryClient.invalidateQueries({ queryKey });
   const [dialog, setDialog] = useState<
     | { mode: "add" }

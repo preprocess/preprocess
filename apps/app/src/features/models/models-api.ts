@@ -3,7 +3,7 @@
 // writes /v1 through server functions; in development the other "models"
 // scenarios serve seeded catalogues and answer writes as the API would.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 
 import { staleAfterWrite } from "../../lib/data-changed";
@@ -394,10 +394,10 @@ function seededWrite(
 
 const never = <T>() => new Promise<T>(() => {});
 
-export function useModels() {
-  const organizationId = useOrganizationId();
+/** The organization's registered model endpoints. */
+export const modelsQuery = (organizationId: string) => {
   const state = currentScenario().models;
-  return useQuery({
+  return queryOptions({
     queryKey: ["models", organizationId, state],
     meta: { notices: ["settings:models"] },
     retry: false,
@@ -407,6 +407,10 @@ export function useModels() {
       return seed ?? never<ModelEntry[]>();
     },
   });
+};
+
+export function useModels() {
+  return useQuery(modelsQuery(useOrganizationId()));
 }
 
 /** Whether the signed-in person registers, tests and deletes endpoints. */
