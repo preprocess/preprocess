@@ -345,6 +345,40 @@ export const billingRoutes = new OpenAPIHono<{
   .openapi(
     createRoute({
       method: "get",
+      path: "/billing/required",
+      tags: ["Billing"],
+      summary:
+        "Whether the caller must start a plan at checkout before working: only an Owner, once billing holds for an organization without a plan",
+      request: { params: OrgParam },
+      responses: {
+        200: {
+          content: {
+            "application/json": {
+              schema: z
+                .object({ required: z.boolean() })
+                .openapi("BillingRequired"),
+            },
+          },
+          description: "Whether checkout comes first",
+        },
+      },
+    }),
+    async (c) => {
+      const owner =
+        c.var.caller.type === "person" && c.var.caller.role === "owner";
+      const plan = owner ? await cloudPlan(c.env, c.var.org) : null;
+      return c.json(
+        {
+          required:
+            plan !== null && planRequired(c.env, c.var.org, plan.started),
+        },
+        200,
+      );
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "get",
       path: "/billing",
       tags: ["Billing"],
       summary: "The organization's plan and credits",

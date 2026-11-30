@@ -246,6 +246,48 @@ describe("GET /billing", () => {
   });
 });
 
+describe("GET /billing/required", () => {
+  it("asks only the Owner of an organization without a plan, once billing holds for it, and reads nothing for anyone else", async () => {
+    const fresh = await organization("Gateco");
+    stubAutumn();
+    customer = { subscriptions: [], flags: {}, balances: {} };
+    const path = `/v1/orgs/${fresh.org}/billing/required`;
+    expect((await fresh.owner.client.call(path)).body).toEqual({
+      required: false,
+    });
+
+    env.BILLING_ENFORCED_ORGS = fresh.org;
+    try {
+      expect((await fresh.owner.client.call(path)).body).toEqual({
+        required: true,
+      });
+      calls = [];
+      for (const person of [fresh.admin, fresh.member]) {
+        const read = await person.client.call(path);
+        expect(read.status).toBe(200);
+        expect(read.body).toEqual({ required: false });
+      }
+      expect(calls).toEqual([]);
+
+      customer = team();
+      expect((await fresh.owner.client.call(path)).body).toEqual({
+        required: false,
+      });
+    } finally {
+      delete env.BILLING_ENFORCED_ORGS;
+    }
+  });
+
+  it("is false where billing is off", async () => {
+    const off = testEnv({ APP_URL: "https://app.example.test" });
+    const owner = await signUp("Gateoffco", off);
+    const org = await createOrganization(owner.client, "Gateoffco");
+    const read = await owner.client.call(`/v1/orgs/${org}/billing/required`);
+    expect(read.status).toBe(200);
+    expect(read.body).toEqual({ required: false });
+  });
+});
+
 describe("GET /billing/usage", () => {
   it("adds up this month from the ledger, seats and storage reports, floored to the cent, with every day so far", async () => {
     const shop = await organization("Usageco");
