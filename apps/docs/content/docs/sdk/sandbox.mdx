@@ -47,9 +47,36 @@ on their own infrastructure and are not billed by Preprocess.
 | `medium` | 1 vCPU, 6 GiB memory, 12 GB disk  | $0.00005376 (about $0.19 an hour) |
 | `large`  | 4 vCPU, 12 GiB memory, 20 GB disk | $0.00016710 (about $0.60 an hour) |
 
-**Presets:** `standard` (Debian + `bash`, `curl`, `git`), `node` (Node.js 24 +
-`npm`), `python` (Python 3 + `pip`), and `python-data` (`python` + `pandas`,
-`NumPy`, `Polars`, `DuckDB`, `PyArrow`, `SciPy`, `Matplotlib`, `openpyxl`).
+## Presets
+
+Every preset is Debian 13 (trixie). Commands run as the `sandbox` user
+(uid 1000) in `/workspace`.
+
+| Preset        | Contains                                                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `standard`    | `bash`, `ca-certificates`, `curl`, `git`, `jq`, `less`, `procps`, `unzip`, `xz-utils`, `zip`                                                          |
+| `node`        | `standard` plus Node.js 24 with `npm` and `npx`                                                                                                       |
+| `python`      | `standard` plus Python 3 and `pip` in a virtual environment at `/opt/venv`, already on `PATH`                                                         |
+| `python-data` | `python` plus `duckdb` 1.4.2, `matplotlib` 3.10.7, `numpy` 2.3.5, `openpyxl` 3.1.5, `pandas` 2.3.3, `polars` 1.35.2, `pyarrow` 22.0.0, `scipy` 1.16.3 |
+
+## Bring your own environment
+
+You can't choose your own container image. Instead, pick the closest preset and
+use `sandbox.setup` to add what your agent needs: packages, shell commands,
+files and environment variables. Preprocess builds them once when you deploy and
+mounts them at every sandbox start.
+
+1. Pick the preset with the runtime you need: `node` for `npm` packages,
+   `python` or `python-data` for `pip` packages.
+2. Put your installs in `setup.packages` and anything else in `setup.run`,
+   `setup.files` and `setup.env`. See
+   [Custom environments](#custom-environments-setup).
+3. Add the hosts your installs download from to the agent's `network`.
+4. Run `preprocess deploy`. It waits for the build, and a failed step fails the
+   deployment.
+
+`setup` needs the Team or Enterprise plan. If you need a base that no preset and
+setup can produce, tell us which one.
 
 ## `packages` vs. `setup`
 
@@ -85,20 +112,25 @@ export default agent({
 });
 ```
 
-- `packages`: up to 50 `apt`, `pip`, and `npm` packages each.
+- `packages`: up to 50 `apt`, `pip`, and `npm` packages each (`pip` needs a
+  `python` preset; `npm` needs `node`).
 - `run`: up to 50 shell commands (max 4,000 chars each), run as `root` in
   `/workspace` (stops on first error; `/workspace` files are owned by `sandbox`
   afterward).
 - `files`: up to 100 text files (1 MB total) written before `run` (relative
   paths resolve under `/workspace`).
+- `files` can't write under `/proc`, `/sys`, `/dev`, `/tmp` or `/run`, and paths
+  can't contain `..`.
 - `env`: up to 50 environment variables (max 4,000 chars each), available during
-  build and runtime.
+  build and runtime. Names are uppercase letters, digits and `_`; `HOME`, `USER`
+  and names starting with `PREPROCESS_` are reserved.
+- The whole build must finish within 10 minutes.
 
 Builds obey the agent's `network` rules, and `preprocess deploy` waits for the
-build to finish. Identical preset + `setup` definitions share one cached layer,
-billed at standard storage GB-month rates while referenced by a live deployment.
-Preset + layer must fit on the chosen size's disk (layers over 1 GB deploy with
-a warning due to startup download time).
+build to finish. Identical preset + `setup` definitions in an organization share
+one cached layer, billed at standard storage GB-month rates while referenced by
+a live deployment. Preset + layer must fit on the chosen size's disk (layers
+over 1 GB deploy with a warning due to startup download time).
 
 ## Lifecycle, limits, and guardrails
 
