@@ -56,6 +56,11 @@ jobs:
       - name: Build Workers
         run: pnpm build
 
+      # The JavaScript every first load downloads (PRE-197). The last build
+      # above leaves the development client in apps/app/dist/client.
+      - name: Check the app's initial bundle size
+        run: pnpm --filter @preprocess/app check:bundle
+
   # The API's suite is most of the test time, so it runs in two halves beside
   # every other package's tests. The account runs at most 20 jobs at once
   # across every pull request and deploy, so the job count stays small. Each
