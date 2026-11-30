@@ -13,16 +13,15 @@ export const Route = createFileRoute("/cases/")({
   staticData: { ownsHeader: true },
   validateSearch: (search: Record<string, unknown>): CasesSearchParams =>
     casesSearchForUrl(parseCasesSearch(search)),
-  loaderDeps: ({ search }) => ({ search: parseCasesSearch(search) }),
-  loader: async ({ deps }) => {
-    const { page, access } = await loadCasesPage(deps.search);
-    return { page, access };
+  loader: async () => {
+    const { access, seeded } = await loadCasesPage();
+    return { access, seeded };
   },
   component: CasesIndexPage,
 });
 
 function CasesIndexPage() {
-  const { page, access } = Route.useLoaderData();
+  const { access, seeded } = Route.useLoaderData();
   const search = parseCasesSearch(Route.useSearch());
   const navigate = Route.useNavigate();
 
@@ -34,7 +33,7 @@ function CasesIndexPage() {
           replace: meta?.replace ?? true,
         });
       }}
-      page={page}
+      seeded={seeded}
       search={search}
       startAgents={access.startAgents}
     />

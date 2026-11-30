@@ -1,0 +1,125 @@
+// The client side of the protocol (protocol.ts), without a transport or a
+// store: feed it frames, and it tells the store what to apply and the
+// transport what to send. The app wires it to a WebSocket and to TanStack DB
+// collections (apps/app/src/lib/sync); the simulation tests wire it to an
+// in-memory server.
+
+import type {
+  ClientMessage,
+  ServerMessage,
+  SyncDelete,
+  SyncRow,
+} from "./protocol.ts";
+
+export type SyncStore = {
+  /** Apply rows and deletes as one change, in this order. */
+  apply(
+    upserts: readonly SyncRow[],
+    deletes: readonly SyncDelete[],
+    reset: boolean,
+  ): void;
+  /** The snapshot or catch-up finished; rows are now current. */
+  ready(): void;
+  /** The people and groups directory may have changed. */
+  directoryChanged(): void;
+};
+
+export type SyncClientState = {
+  readonly epoch: string | null;
+  readonly cursor: number;
+  /** A hello was sent and its `ready` hasn't arrived. */
+  readonly syncing: boolean;
+  /** Hellos sent because a frame didn't continue the cursor. */
+  readonly gaps: number;
+};
+
+export class SyncClient {
+  #epoch: string | null = null;
+  #cursor = 0;
+  #access: string | null = null;
+  #syncing = false;
+  #gaps = 0;
+  // Snapshot rows buffered until `ready`, so a reset never shows an empty
+  // list mid-way.
+  #pending: SyncRow[] | null = null;
+
+  constructor(
+    private readonly store: SyncStore,
+    private readonly send: (message: ClientMessage) => void,
+  ) {}
+
+  get state(): SyncClientState {
+    return {
+      epoch: this.#epoch,
+      cursor: this.#cursor,
+      syncing: this.#syncing,
+      gaps: this.#gaps,
+    };
+  }
+
+  /** On every (re)connect: ask for what changed since the cursor. */
+  open() {
+    this.#hello();
+  }
+
+  #hello() {
+    this.#syncing = true;
+    this.#pending = null;
+    this.send({
+      t: "hello",
+      epoch: this.#epoch,
+      cursor: this.#cursor,
+      access: this.#access,
+    });
+  }
+
+  receive(message: ServerMessage) {
+    switch (message.t) {
+      case "reset":
+        this.#epoch = message.epoch;
+        this.#cursor = 0;
+        this.#pending = [];
+        return;
+      case "rows":
+        if (!this.#syncing) return;
+        if (this.#pending) this.#pending.push(...message.rows);
+        else this.store.apply(message.rows, message.deletes ?? [], false);
+        return;
+      case "ready": {
+        if (!this.#syncing) return;
+        if (this.#pending) this.store.apply(this.#pending, [], true);
+        this.#pending = null;
+        this.#epoch = message.epoch;
+        this.#cursor = message.cursor;
+        this.#access = message.access;
+        this.#syncing = false;
+        this.store.ready();
+        return;
+      }
+      case "changes":
+        // Frames sent before the server read our hello continue the old
+        // cursor; the catch-up after `ready` covers them.
+        if (this.#syncing) return;
+        if (message.from !== this.#cursor) {
+          this.#gaps += 1;
+          this.#hello();
+          return;
+        }
+        this.store.apply(message.upserts, message.deletes, false);
+        this.#cursor = message.to;
+        if (message.access !== undefined) this.#access = message.access;
+        return;
+      case "directory":
+        this.store.directoryChanged();
+        return;
+      default: {
+        const exhaustive: never = message;
+        return exhaustive;
+      }
+    }
+  }
+}
+
+/** Reconnect delays: 0.5 s doubling to 30 s, with jitter. */
+export const reconnectDelay = (attempt: number, random = Math.random) =>
+  Math.min(30_000, 500 * 2 ** Math.min(attempt, 6)) * (0.5 + random() / 2);

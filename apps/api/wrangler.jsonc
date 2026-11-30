@@ -43,6 +43,8 @@
       { "name": "BUILDS", "class_name": "BuildQueue" },
       { "name": "SCHEDULER", "class_name": "Scheduler" },
       { "name": "RATE_LIMITER", "class_name": "RateLimiter" },
+      { "name": "ORG_SYNC", "class_name": "OrgSync" },
+      { "name": "SYNC_HEALTH", "class_name": "SyncHealth" },
     ],
   },
   "migrations": [
@@ -53,6 +55,8 @@
         "BuildQueue",
         "Scheduler",
         "RateLimiter",
+        "OrgSync",
+        "SyncHealth",
       ],
     },
   ],
