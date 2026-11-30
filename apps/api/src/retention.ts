@@ -41,6 +41,7 @@ import type { Caller, OrgVariables } from "./caller.ts";
 import { ApiError } from "./cases.ts";
 import type { Env } from "./env.ts";
 import { logStore } from "./logs.ts";
+import { pokeSync } from "./sync/publish.ts";
 
 export type RetentionPeriods = Record<RetentionKind, number | null>;
 
@@ -503,7 +504,7 @@ export const sweepRetention = async (env: Env, now = new Date()) => {
   for (const row of open)
     if (!work.has(row.organizationId))
       work.set(row.organizationId, periodsOf(undefined));
-  for (const [organizationId, settings] of work)
+  for (const [organizationId, settings] of work) {
     for (const kind of RETENTION_KINDS) {
       const unaudited = open.some(
         (o) => o.organizationId === organizationId && o.kind === kind,
@@ -522,4 +523,7 @@ export const sweepRetention = async (env: Env, now = new Date()) => {
         );
       }
     }
+    // Deleted cases, their memories and inbox items leave open tabs now.
+    await pokeSync(env, organizationId);
+  }
 };

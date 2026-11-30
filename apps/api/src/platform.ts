@@ -97,11 +97,19 @@ export class Platform extends WorkerEntrypoint<Env> {
     return deploymentLayer(this.env, deployment);
   }
 
-  sandboxLayerBuilt(built: {
+  // A build settles the deployment and may promote it: the agent's row and
+  // its deployments page change.
+  async sandboxLayerBuilt(built: {
     deployment: DeploymentRef;
     result: SandboxLayerResult;
   }) {
-    return layerBuilt(this.env, built);
+    const result = await layerBuilt(this.env, built);
+    const { organizationId, agentId } = built.deployment;
+    await pokeSync(this.env, organizationId, [
+      `agents:${agentId}`,
+      `deployments:${agentId}`,
+    ]);
+    return result;
   }
 
   // Run-log records from the runtime and the Tail Worker (design doc 09).

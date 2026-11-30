@@ -13,9 +13,13 @@ import { noticeMatches } from "@preprocess/sync/client";
 import type { ChangeKind } from "@preprocess/sync/protocol";
 import type { QueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { syncConnection } from "./connection";
+import {
+  openSyncConnection,
+  syncConnection,
+  type SyncConnection,
+} from "./connection";
 
 /** A kind, or a prefix of kinds such as `agents` or `settings`. */
 export type NoticeKind = ChangeKind | "agents" | "settings";
@@ -65,6 +69,27 @@ function whenIdle(subscribe: () => (() => void) | undefined) {
     else clearTimeout(handle as ReturnType<typeof setTimeout>);
     unsubscribe?.();
   };
+}
+
+/**
+ * The organization's sync connection for what every page shows (the
+ * sidebar, a page header): the one already open, or the one the root opens
+ * once the browser is idle. Null on the server and until then.
+ */
+export function useIdleSyncConnection(
+  organizationId: string | null,
+): SyncConnection | null {
+  const [connection, setConnection] = useState(() =>
+    organizationId ? openSyncConnection(organizationId) : null,
+  );
+  useEffect(() => {
+    if (!organizationId) return;
+    return whenIdle(() => {
+      setConnection(syncConnection(organizationId));
+      return undefined;
+    });
+  }, [organizationId]);
+  return connection;
 }
 
 /** Calls `onChange` when a notice of one of `kinds` arrives. */

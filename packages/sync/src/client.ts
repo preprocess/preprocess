@@ -9,6 +9,7 @@ import type {
   ClientMessage,
   ServerMessage,
   SyncDelete,
+  SyncEntity,
   SyncRow,
 } from "./protocol.ts";
 
@@ -47,6 +48,8 @@ export class SyncClient {
   constructor(
     private readonly store: SyncStore,
     private readonly send: (message: ClientMessage) => void,
+    /** The entities to keep; omitted: cases only. */
+    private readonly entities?: readonly SyncEntity[],
   ) {}
 
   get state(): SyncClientState {
@@ -81,6 +84,7 @@ export class SyncClient {
       epoch: this.#epoch,
       cursor: this.#cursor,
       access: this.#access,
+      ...(this.entities && { entities: this.entities }),
     });
   }
 

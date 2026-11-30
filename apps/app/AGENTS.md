@@ -51,9 +51,10 @@ organization"; it may never override an organization secret.
 
 ## Seeded scenarios
 
-The inbox reads the API (`inbox-api.ts`) in its `live` state and in every build
-outside dev. The case list and the case room's work (answers, checks, approvals,
-thread) read the API through server functions in
+The inbox reads live sync (`live-inbox.ts`) in its `live` state and in every
+build outside dev; the sidebar's first unread count still comes from the API
+(`inbox-api.ts`). The case list and the case room's work (answers, checks,
+approvals, thread) read the API through server functions in
 `features/agent-cases/case-api.ts` when their scenario is `live`, the default in
 development and the only state outside it; every other state of those surfaces
 is seeded. In development, the inbox's other states, the seeded case states, and

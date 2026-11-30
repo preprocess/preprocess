@@ -40,12 +40,20 @@ export const syncRoutes = new OpenAPIHono<{
     }
   })
   // The frames a new socket's hello would get, for the app to render the
-  // first page with (design doc 11, Seeding). Null when the snapshot is too
-  // large to carry in a page; the socket sends it then.
+  // first page with (design doc 11, Seeding). `entities` are what the tab
+  // keeps (default: case) and `need` what this page shows (default: case),
+  // comma-separated. Null when what the page needs is too large to carry in
+  // a page; the socket sends it then.
   .get("/sync/seed", async (c) => {
     const { caller, org } = c.var;
     if (caller.type !== "person")
       throw new HTTPException(403, { message: "Live sync is for people." });
-    const frames = await orgSync(c.env, org).seed(org, caller.userId);
+    const list = (name: string) => c.req.query(name)?.split(",");
+    const frames = await orgSync(c.env, org).seed(
+      org,
+      caller.userId,
+      list("entities"),
+      list("need"),
+    );
     return c.json({ frames }, 200, { "cache-control": "no-store" });
   });

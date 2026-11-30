@@ -43,6 +43,7 @@ import {
 import { useAuth } from "../features/auth/auth-context";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 
+import { useInboxUnread } from "../features/inbox/inbox-reads";
 import { SidebarNoticeStack } from "../features/notices/notice-stack";
 import { useOrganizations } from "../features/organizations/organizations-context";
 import type { UserOrganization } from "../features/organizations/user-organization";
@@ -306,12 +307,13 @@ function ProductSidebar({
     select: (state) => state.location.pathname,
   });
   const switcher = useOrganizationSwitcher(organizations);
+  const unread = useInboxUnread(useAuth().organizationId ?? null, inboxUnread);
   usePreloadWhenIdle(PRIMARY_DESTINATIONS);
   const [createOpen, setCreateOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const nav: readonly NavItem[] = [
     { to: "/", label: "Home", icon: Home },
-    { to: "/inbox", label: "Inbox", icon: Inbox, unread: inboxUnread },
+    { to: "/inbox", label: "Inbox", icon: Inbox, unread },
     { to: "/cases", label: "Cases", icon: Folder4 },
     { to: "/agents", label: "Agents", icon: OrbitSparkle },
   ];
