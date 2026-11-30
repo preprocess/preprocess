@@ -3,6 +3,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { safeRedirect } from "../features/auth/safe-redirect";
 import { landsOnInbox, loadHome } from "../features/home/home-api";
 import { HomePage, HomeSkeleton } from "../features/home/home-page";
+import { activeOrganization } from "../lib/active-organization";
+import { queryClient } from "../lib/query-client";
 import { currentScenario } from "../scenarios/current-scenario";
 import { Route as RootRoute } from "./__root";
 
@@ -23,6 +25,14 @@ export const Route = createFileRoute("/")({
     // sidebar still opens home.
     if (typeof window === "undefined" && landsOnInbox(load.home))
       throw redirect({ to: "/inbox" });
+    const organizationId = activeOrganization();
+    if (organizationId && load.home.roles.owner)
+      void import("../features/billing/billing-api").then((billing) => {
+        void queryClient.prefetchQuery(billing.billingQuery(organizationId));
+        void queryClient.prefetchQuery(
+          billing.billingUsageQuery(organizationId),
+        );
+      });
     return { load };
   },
   pendingComponent: PendingHome,
