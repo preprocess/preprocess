@@ -66,8 +66,9 @@ newer schema, so every migration must work with both the old and the new code.
 ## Design system
 
 The app uses Fluid Functionalism from `@preprocess/ui` (preprocess/kit): Base UI
-flavor, `pill` shape, Lucide icons through `@preprocess/ui/lib/icons` only (lint
-rejects `lucide-react` elsewhere), and the spring tokens in
+flavor, `pill` shape, Hugeicons' free Stroke Rounded icons (MIT; never Pro)
+through `@preprocess/ui/lib/icons` only (lint rejects `@hugeicons/*` and
+`lucide-react` elsewhere), and the spring tokens in
 `@preprocess/ui/lib/springs`. Use the Fluid component when one exists; compose
 or wrap it rather than editing vendored files (kit's
 `packages/ui/registry-inventory.json` lists them). Text uses the six type roles,

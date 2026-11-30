@@ -48,6 +48,12 @@ export default defineConfig(
               message: "Import icons from @preprocess/ui/lib/icons.",
             },
           ],
+          patterns: [
+            {
+              group: ["@hugeicons/*", "@hugeicons-pro/*"],
+              message: "Import icons from @preprocess/ui/lib/icons.",
+            },
+          ],
         },
       ],
     },

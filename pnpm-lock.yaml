@@ -22,7 +22,7 @@ catalogs:
       specifier: https://pkg.pr.new/preprocess/kit/@preprocess/runmode@7df7051
       version: 0.1.0
     '@preprocess/ui':
-      specifier: https://pkg.pr.new/preprocess/kit/@preprocess/ui@2a15a1b
+      specifier: https://pkg.pr.new/preprocess/kit/@preprocess/ui@ae35cea
       version: 0.1.0
     '@tailwindcss/vite':
       specifier: ^4.3.3
@@ -236,7 +236,7 @@ importers:
         version: link:../../packages/sdk
       '@preprocess/ui':
         specifier: 'catalog:'
-        version: https://pkg.pr.new/preprocess/kit/@preprocess/ui@2a15a1b(@date-fns/tz@1.5.0)(@types/react@19.2.17)(date-fns@4.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+        version: https://pkg.pr.new/preprocess/kit/@preprocess/ui@ae35cea(@date-fns/tz@1.5.0)(@types/react@19.2.17)(date-fns@4.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       '@streamdown/code':
         specifier: ^1.1.1
         version: 1.1.1(react@19.2.8)
@@ -367,7 +367,7 @@ importers:
         version: link:../../packages/search
       '@preprocess/ui':
         specifier: 'catalog:'
-        version: https://pkg.pr.new/preprocess/kit/@preprocess/ui@2a15a1b(@date-fns/tz@1.5.0)(@types/react@19.2.17)(date-fns@4.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
+        version: https://pkg.pr.new/preprocess/kit/@preprocess/ui@ae35cea(@date-fns/tz@1.5.0)(@types/react@19.2.17)(date-fns@4.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.170.18(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -2358,6 +2358,14 @@ packages:
       hono: '>=4.11.2'
       zod: ^3.25.0 || ^4.0.0
 
+  '@hugeicons/core-free-icons@4.4.0':
+    resolution: {integrity: sha512-7Mz8bmGoY6tZ6l3C2TXwNMLVSr0I8HPwjjFIERAuJFj3rWwLxdF2ZLkDqdrVuEE1dx5b/VXyIsP4WoSU6Q40KQ==}
+
+  '@hugeicons/react@1.1.10':
+    resolution: {integrity: sha512-9tAsd92yMVVGP+E+d8cM+wc0VnXuYZHNbWQi7TOe8k2neawmhiaFmVFbzyruejhOMa197/LbgvSED32ayUo3ZA==}
+    peerDependencies:
+      react: '>=16.0.0'
+
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
     engines: {node: '>=18.18.0'}
@@ -2899,8 +2907,8 @@ packages:
     resolution: {tarball: https://pkg.pr.new/preprocess/kit/@preprocess/runmode@7df7051}
     version: 0.1.0
 
-  '@preprocess/ui@https://pkg.pr.new/preprocess/kit/@preprocess/ui@2a15a1b':
-    resolution: {tarball: https://pkg.pr.new/preprocess/kit/@preprocess/ui@2a15a1b}
+  '@preprocess/ui@https://pkg.pr.new/preprocess/kit/@preprocess/ui@ae35cea':
+    resolution: {tarball: https://pkg.pr.new/preprocess/kit/@preprocess/ui@ae35cea}
     version: 0.1.0
     peerDependencies:
       react: ^19.2.0
@@ -8656,6 +8664,12 @@ snapshots:
       hono: 4.12.32
       zod: 4.4.3
 
+  '@hugeicons/core-free-icons@4.4.0': {}
+
+  '@hugeicons/react@1.1.10(react@19.2.8)':
+    dependencies:
+      react: 19.2.8
+
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -9125,13 +9139,14 @@ snapshots:
 
   '@preprocess/runmode@https://pkg.pr.new/preprocess/kit/@preprocess/runmode@7df7051': {}
 
-  '@preprocess/ui@https://pkg.pr.new/preprocess/kit/@preprocess/ui@2a15a1b(@date-fns/tz@1.5.0)(@types/react@19.2.17)(date-fns@4.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)':
+  '@preprocess/ui@https://pkg.pr.new/preprocess/kit/@preprocess/ui@ae35cea(@date-fns/tz@1.5.0)(@types/react@19.2.17)(date-fns@4.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)':
     dependencies:
       '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.2.17)(date-fns@4.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@hugeicons/core-free-icons': 4.4.0
+      '@hugeicons/react': 1.1.10(react@19.2.8)
       boring-avatars: 2.0.4(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
-      lucide-react: 1.77.0(@types/react@19.2.17)(react@19.2.8)
       motion: 14.14.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       pdfjs-dist: 6.5.438
       react: 19.2.8
