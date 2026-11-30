@@ -28,7 +28,6 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { useBilling, useIsOwner } from "../billing/billing-api";
 import { billingShown } from "../billing/billing-types";
-import { currentScenario } from "../../scenarios/current-scenario";
 import { useLicense } from "./license-api";
 import { type SettingsRole, useAdministers, useSettingsRole } from "./use-role";
 
