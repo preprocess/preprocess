@@ -15,15 +15,15 @@ import type { Caller } from "../caller.ts";
 import { productionView } from "../deploy.ts";
 import { listMembers } from "../routes/organization.ts";
 
-export const PAGE_EXTRAS = ["access", "directory"] as const;
+export const PAGE_EXTRAS = ["access", "rights", "directory"] as const;
 
 type Person = Extract<Caller, { type: "person" }>;
 
-// The case access the app worked out from GET /members, /groups,
-// /groups/{id} and /agents: Owners and Admins assign cases and start any
-// open agent's, Developers start any open agent's, and an operator group's
-// members start that agent's.
-const caseAccess = async (tx: Tx, caller: Person) => {
+// The case rights the app worked out from GET /members, /groups and
+// /groups/{id}: Owners and Admins assign cases and start any agent's,
+// Developers start any agent's ("all"), and an operator group's members
+// start that agent's, by slug.
+const caseRights = async (tx: Tx, caller: Person) => {
   const canAssign = caller.role === "owner" || caller.role === "admin";
   const mine = await tx
     .select({
@@ -36,12 +36,24 @@ const caseAccess = async (tx: Tx, caller: Person) => {
     .leftJoin(agentGrants, eq(agentGrants.groupId, groups.id))
     .leftJoin(agents, eq(agents.id, agentGrants.agentId))
     .where(eq(groupMembers.userId, caller.userId));
-  const all = canAssign || mine.some((row) => row.isDevelopers);
-  const operates = new Set(
-    mine.flatMap((row) =>
-      row.access === "operator" && row.slug ? [row.slug] : [],
-    ),
-  );
+  if (canAssign || mine.some((row) => row.isDevelopers))
+    return { canAssign, operates: "all" as const };
+  return {
+    canAssign,
+    operates: [
+      ...new Set(
+        mine.flatMap((row) =>
+          row.access === "operator" && row.slug ? [row.slug] : [],
+        ),
+      ),
+    ].sort(),
+  };
+};
+
+// The case access the app worked out from those and GET /agents: the
+// rights, met with the agents that aren't archived.
+const caseAccess = async (tx: Tx, caller: Person) => {
+  const { canAssign, operates } = await caseRights(tx, caller);
   const open = await tx
     .select({ slug: agents.slug })
     .from(agents)
@@ -51,7 +63,7 @@ const caseAccess = async (tx: Tx, caller: Person) => {
     canAssign,
     startAgents: open
       .map((agent) => agent.slug)
-      .filter((slug) => all || operates.has(slug)),
+      .filter((slug) => operates === "all" || operates.includes(slug)),
   };
 };
 
@@ -96,6 +108,7 @@ export const pageExtras = async (
   agent: string | undefined,
 ) => ({
   access: wanted.includes("access") ? await caseAccess(tx, caller) : undefined,
+  rights: wanted.includes("rights") ? await caseRights(tx, caller) : undefined,
   directory: wanted.includes("directory") ? await caseDirectory(tx) : undefined,
   agent: agent === undefined ? undefined : await pageAgent(tx, agent),
 });

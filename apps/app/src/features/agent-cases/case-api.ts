@@ -516,11 +516,6 @@ export const liveCaseAccess = createServerFn({ method: "GET" }).handler(() =>
   caseAccess(),
 );
 
-/** Case access without the agents, for pages that hold them as synced rows. */
-export const liveCaseRights = createServerFn({ method: "GET" }).handler(() =>
-  caseRights(),
-);
-
 /** Someone a case can be assigned to. */
 export type AssigneeCandidate = {
   readonly id: string;
@@ -744,29 +739,55 @@ const syncSeedText = createServerFn({ method: "GET" })
     ),
   );
 
-type CasesPageInput = { need: readonly SyncEntity[]; agent: string | null };
-
 /**
  * A case list's reads in one API call: the first sync frames for `need`
  * (none when the tab holds current rows), the person's case access, the
  * people and groups cases name, and with `agent`, that agent and its
  * production deployment (null when there's no such agent).
  */
-export const liveCasesPage = async ({ data }: { data: CasesPageInput }) =>
-  JSON.parse(await casesPageText({ data })) as {
+export const liveCasesPage = async ({
+  data: { need, agent },
+}: {
+  data: { need: readonly SyncEntity[]; agent: string | null };
+}) =>
+  JSON.parse(
+    await syncPageText({
+      data: { need, extras: ["access", "directory"], agent },
+    }),
+  ) as {
     frames: ServerMessage[] | null;
     access: CaseAccess;
     directory: Awaited<ReturnType<typeof liveCaseDirectory>>;
     agent?: (ApiAgent & { production: ApiDeployment | null }) | null;
   };
 
-// As JSON text, since an approval's payload is any JSON.
-const casesPageText = createServerFn({ method: "GET" })
-  .validator((input: CasesPageInput) => input)
-  .handler(async ({ data: { need, agent } }): Promise<string> => {
+/**
+ * The agents list's reads in one API call: the first sync frames for
+ * `need` (none when the tab holds current rows) and the person's case rights.
+ */
+export const liveAgentsPage = async ({
+  data: need,
+}: {
+  data: readonly SyncEntity[];
+}) =>
+  JSON.parse(
+    await syncPageText({ data: { need, extras: ["rights"], agent: null } }),
+  ) as { frames: ServerMessage[] | null; rights: CaseRights };
+
+type SyncPageInput = {
+  need: readonly SyncEntity[];
+  extras: readonly ("access" | "rights" | "directory")[];
+  agent: string | null;
+};
+
+// A synced page's seed with its other reads (design doc 11, Seeding), as
+// JSON text, since an approval's payload is any JSON.
+const syncPageText = createServerFn({ method: "GET" })
+  .validator((input: SyncPageInput) => input)
+  .handler(async ({ data: { need, extras, agent } }): Promise<string> => {
     const { activeOrgRequest } = await server();
     const response = await activeOrgRequest(
-      `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}&with=access,directory${agent === null ? "" : `&agent=${encodeURIComponent(agent)}`}`,
+      `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}&with=${extras.join(",")}${agent === null ? "" : `&agent=${encodeURIComponent(agent)}`}`,
     );
     if (!response.ok) {
       await response.body?.cancel();

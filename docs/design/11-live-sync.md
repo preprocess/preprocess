@@ -103,12 +103,15 @@ for its other reads on the seed call: `?with=access,directory` adds
 `access` (`{ canAssign, startAgents }`, the case access the app used to work
 out from `/members`, `/groups`, `/groups/{id}` and `/agents`) and
 `directory` (the groups and members of `/groups` and `/members`, with the
-fields cases show). The API Worker reads them from Postgres beside the DO's
+fields cases show); `rights` (`{ canAssign, operates }`, the same access
+before it meets the agents, `operates` being `"all"` or slugs) is for pages
+that hold the agents as synced rows. The API Worker reads them from Postgres beside the DO's
 call, under the same access rules, and the frames stay the DO's own. A tab
 that holds its rows sends an empty `need=` and gets the extras alone, and
 `agent=<slug>` adds that agent as `GET /agents/{agent}` gives it, with its
 production deployment (null where that answers 404). The case list
-(`/cases`, an agent's Cases) makes this one call (`page-extras.ts`). A
+(`/cases`, an agent's Cases) and `/agents` each make this one call
+(`page-extras.ts`). A
 sync object that can't answer gives null frames, as a seed too large to
 carry does, so the page still gets its extras.
 
