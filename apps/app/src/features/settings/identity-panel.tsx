@@ -6,7 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useDirectorySync } from "./directory-sync-api";
 import { DirectorySyncPanel } from "./directory-sync-panel";
-import { SettingsRow, SettingsRows } from "./kit";
+import { SettingsRow, SettingsRows, SettingsSkeletonRows } from "./kit";
 import { useSso } from "./sso-api";
 import { SsoPanel } from "./sso-panel";
 
@@ -20,12 +20,15 @@ const TABS = [
 /**
  * Identity: Single sign-on and Directory sync as tabs of one settings page.
  * When neither is entitled the tabs give way to one locked card; when only
- * one is, its tab keeps the panel's own locked row.
+ * one is, its tab keeps the panel's own locked row. Nothing but skeleton rows
+ * shows until both are known, so the tabs never flash before the locked card.
  */
 export function IdentityPanel({ tab }: { tab: IdentityTab }) {
   const navigate = useNavigate();
   const sso = useSso();
   const sync = useDirectorySync();
+  if (sso.isPending || sync.isPending)
+    return <SettingsSkeletonRows count={3} />;
   const reason = sso.data?.access.reason;
   if (
     (reason === "plan" || reason === "license_missing") &&
