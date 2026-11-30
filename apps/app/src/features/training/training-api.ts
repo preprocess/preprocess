@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { currentScenario } from "../../scenarios/current-scenario";
 import type { ScenarioState } from "../../scenarios/scenarios";
+import { useAgentNotices } from "../agents/agent-notices";
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError, orgApi, orgText } from "../auth/client";
 import { shortId } from "../evals/eval-api";
@@ -261,6 +262,7 @@ export function useDatasets(agent: string) {
   const state = scenario();
   return useQuery({
     queryKey: ["training", organizationId, agent, "datasets", state],
+    meta: { notices: useAgentNotices("training") },
     retry: false,
     queryFn: async (): Promise<Dataset[]> => {
       if (state === "empty") return seeded(() => []);
@@ -281,6 +283,7 @@ export function useDataset(agent: string, id: string) {
   const state = scenario();
   return useQuery({
     queryKey: ["training", organizationId, agent, "dataset", id, state],
+    meta: { notices: useAgentNotices("training") },
     retry: false,
     queryFn: async (): Promise<Dataset> => {
       if (state !== "live")
@@ -313,6 +316,7 @@ export function usePreview(agent: string, id: string, query: DatasetQuery) {
       encoded,
       state,
     ],
+    meta: { notices: useAgentNotices("training") },
     placeholderData: keepPreviousData,
     retry: false,
     queryFn: async (): Promise<Preview> => {
@@ -338,6 +342,7 @@ export function useDeployments(agent: string) {
   const state = scenario();
   return useQuery({
     queryKey: ["training", organizationId, agent, "deployments", state],
+    meta: { notices: useAgentNotices("training", "deployments") },
     queryFn: async (): Promise<TrainingDeployment[]> =>
       state === "live"
         ? (
@@ -356,6 +361,7 @@ export function useAnswerFields(agent: string) {
   const state = scenario();
   return useQuery({
     queryKey: ["training", organizationId, agent, "answer-fields", state],
+    meta: { notices: useAgentNotices("training") },
     queryFn: async (): Promise<string[]> =>
       state === "live"
         ? (

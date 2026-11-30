@@ -55,7 +55,8 @@ sequenceDiagram
 | `rows {rows, deletes?}` | server → client | Snapshot or catch-up chunk (500 rows). |
 | `ready {epoch, cursor, access}` | server → client | Snapshot or catch-up complete. |
 | `changes {from, to, upserts, deletes, access?}` | server → client | Live changes in (from, to]. |
-| `directory` | server → client | People or groups changed; refetch the directory. |
+| `changed {kinds}` | server → client | Data not synced row by row changed; refetch it (Change notices). |
+| `directory` | server → client | Older servers' `changed {kinds: ["directory"]}`; clients accept it for one release. |
 
 Close codes: 4401 unauthorized (session ended), 4403 access unknown, 4409
 rebuilding. A client that sees `from` differ from its cursor sends `hello`
@@ -91,6 +92,64 @@ TanStack Start, so the socket upgrade and API calls pay for no router work.
 4. An update never resets the person's scroll, selection, view or filters:
    rows are keyed by id and views are computed locally.
 
+## Change notices
+
+Surfaces whose data isn't synced row by row (agents, deployments, evals,
+memories, training, settings) still read the API, and refetch the moment it
+changes. After a successful write the API pokes the org's DO with the kinds
+the write changed; the DO pulls as usual, then sends each ready connection a
+`changed {kinds}` frame holding only the kinds it may hear. A notice is a
+hint: Postgres stays the source of truth, the page refetches through the API
+and its access rules, and a lost notice only delays a refresh. After a
+reconnect the client treats every kind as changed once, since notices sent
+while it was away are gone.
+
+**Kinds** (`ChangeKind` in `packages/sync/src/protocol.ts`) are coarse and
+carry no row data, names, emails, secrets, keys or tokens: an agent id at most.
+
+| Kind | Changed | Who hears it |
+| --- | --- | --- |
+| `directory` | People, groups, roles or grants | Everyone in the org |
+| `agents:<agentId>` | The agent: settings, network, grants, GitHub link, schedules, secrets, archive, a deploy | Connections that see the agent's cases (access.ts) |
+| `deployments:<agentId>` | Deployments, promotions, push builds, guardrail requests | Same |
+| `evaluations:<agentId>` | Suites, suite cases, runs, a settled eval case | Same |
+| `memories:<agentId>` | A proposed, accepted, dismissed or deleted memory | Same |
+| `training:<agentId>` | Datasets, retraining, corrections that feed capture | Same |
+| `settings:<area>` for `organization`, `members`, `groups`, `defaults`, `guardrails`, `network`, `sandboxes`, `models` | That settings page | Owners, Admins and Members |
+| `settings:<area>` for `secrets`, `api-keys`, `webhooks`, `integrations`, `github`, `opentelemetry`, `audit-logs`, `sso`, `directory-sync`, `retention`, `license` | That settings page | Owners and Admins |
+| `settings:billing` | Plan, credits, auto-reload, spending limit | Owners |
+
+Visibility fails closed. Agent kinds go only to connections whose visibility
+(the same `visibleAgents` set the DO holds for cases) includes the agent,
+and only for agents of this organization. Settings kinds go by the role read
+from `member` when the notice is sent (`apps/api/src/sync/notices.ts`,
+`SETTINGS_AUDIENCE`). When Postgres can't answer, nobody hears anything.
+Unknown kinds are dropped.
+
+**Where notices come from.** The org API's after-write middleware
+(`apps/api/src/index.ts`) maps the matched route template to kinds through
+the `WRITES` table in `apps/api/src/sync/notices.ts`, resolving the agent
+from the path. A new write route that changes a page adds a line there. Writes
+outside `/v1/orgs/{org}` call `pokeSync(env, org, kinds)` themselves: push
+builds (`builds.ts`), settled eval cases and memory proposals
+(`platform.ts`), and Better Auth's members, invitations, organization and API
+keys (`auth.ts`, by audit action).
+
+**In the app** (`apps/app/src/lib/sync/notice.ts`). The root opens the
+org's sync socket on every page and runs one integration; pages opt in with
+one line where their data is read. A subscription to `agents` or `settings`
+covers every kind under it. Data on screen stays while it refetches, so there
+is no spinner and scroll, selection, view and filters are untouched.
+
+- A TanStack Query: `meta: { notices: ["settings:secrets"] }` on `useQuery`.
+  Active queries refetch; inactive ones are marked stale.
+- A route loader: `staticData: { notices: (match) => ["settings:groups"] }`;
+  `match` has `params` and `loaderData`. Matching routes reload in place.
+- Anything else: `useSyncNotice(organizationId, kinds, onChange)`.
+- Under `/agents/$agentId`, `useAgentNotices(...areas)`
+  (`features/agents/agent-notices.ts`) gives that agent's kinds; the app's
+  `OrgAgent.id` is the slug, `agentId` the id notices name.
+
 ## Health
 
 `GET /v1/sync/health` (`apps/api/src/sync/health.ts`) returns 503 when, in the
@@ -106,5 +165,7 @@ on the customer's own Postgres, and there is no logical replication.
 ## Tests
 
 `apps/api/test/sync.test.ts` (protocol, isolation, revocation),
+`sync-notices.test.ts` (who hears which change notice, across roles,
+agents and organizations),
 `sync-simulation.test.ts` (seeded faults: lost pokes, dropped frames,
 reconnects, rebuilds) and `sync-large.test.ts` (30,000 cases).

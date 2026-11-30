@@ -41,6 +41,7 @@ export function useIsOwner() {
   const organizationId = useOrganizationId();
   const member = useQuery({
     queryKey: ["active-member", organizationId],
+    meta: { notices: ["directory"] },
     queryFn: () =>
       apiFetch<{ role: string }>(
         `/api/auth/organization/get-active-member-role?organizationId=${encodeURIComponent(organizationId)}`,
@@ -57,6 +58,7 @@ export function useBilling() {
   const state = scenario();
   return useQuery({
     queryKey: ["billing", organizationId, state],
+    meta: { notices: ["settings:billing"] },
     queryFn: async (): Promise<Billing | null> => {
       const seed = seeded();
       if (seed) return fromSeed(seededBilling(seed));
@@ -75,6 +77,7 @@ export function useBillingUsage(enabled: boolean) {
   const state = scenario();
   return useQuery({
     queryKey: ["billing-usage", organizationId, state],
+    meta: { notices: ["settings:billing"] },
     enabled,
     queryFn: () => {
       const seed = seeded();
@@ -90,6 +93,7 @@ export function useSpending(enabled: boolean) {
   const state = scenario();
   return useQuery({
     queryKey: ["spending", organizationId, state],
+    meta: { notices: ["settings:billing", "settings:guardrails"] },
     enabled,
     queryFn: () => {
       const seed = seeded();

@@ -12,6 +12,7 @@ import {
 import { PeopleTabs } from "../../../../features/settings/people-tabs";
 
 export const Route = createFileRoute("/settings/organization/groups/")({
+  staticData: { notices: () => ["settings:groups", "directory"] },
   loader: () => groupSummaries(),
   component: OrganizationGroupsPage,
 });

@@ -222,6 +222,7 @@ function AgentsDialog({
   const organizationId = useOrganizationId();
   const agents = useQuery({
     queryKey: ["agents", organizationId],
+    meta: { notices: ["agents"] },
     queryFn: () => orgApi<Agent[]>(organizationId, "/agents"),
   });
   const [chosen, setChosen] = useState<string[]>(secret.agents);
@@ -352,6 +353,7 @@ function Secrets() {
   const queryKey = ["secrets", organizationId];
   const secrets = useQuery({
     queryKey,
+    meta: { notices: ["settings:secrets"] },
     queryFn: () => orgApi<Secret[]>(organizationId, "/secrets"),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey });

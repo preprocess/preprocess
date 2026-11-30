@@ -1,0 +1,119 @@
+// Change notices (docs/design/11-live-sync.md, Change notices): the org sync
+// socket says when data that isn't synced row by row changed, and what shows
+// it refetches in the background. Data on screen stays while it does, so
+// scroll, selection, view and filters are untouched.
+//
+// Subscribe by kind, where `agents` covers `agents:<id>` and `settings`
+// every `settings:<area>`:
+// - a query: `meta: { notices: ["settings:secrets"] }` on useQuery;
+// - a route loader: `staticData: { notices: (match) => [...] }`;
+// - anything else: `useSyncNotice(kinds, onChange)`.
+
+import { noticeMatches } from "@preprocess/sync/client";
+import type { ChangeKind } from "@preprocess/sync/protocol";
+import type { QueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
+
+import { syncConnection } from "./connection";
+
+/** A kind, or a prefix of kinds such as `agents` or `settings`. */
+export type NoticeKind = ChangeKind | "agents" | "settings";
+
+declare module "@tanstack/react-query" {
+  interface Register {
+    queryMeta: { notices?: readonly NoticeKind[] };
+  }
+}
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    /** The notices that make the route's loader run again. */
+    notices?: (match: {
+      params: Record<string, string>;
+      loaderData?: unknown;
+    }) => readonly NoticeKind[];
+  }
+}
+
+const hears = (
+  subscribed: readonly NoticeKind[] | undefined,
+  kinds: readonly ChangeKind[] | null,
+) =>
+  Boolean(subscribed?.length) &&
+  (kinds === null ||
+    subscribed!.some((s) => kinds.some((kind) => noticeMatches(s, kind))));
+
+/**
+ * Runs `subscribe` once the browser is idle after hydration, so opening the
+ * socket never delays a page's first paint or first interaction.
+ */
+function whenIdle(subscribe: () => (() => void) | undefined) {
+  let unsubscribe: (() => void) | undefined;
+  let cancelled = false;
+  const run = () => {
+    if (!cancelled) unsubscribe = subscribe();
+  };
+  const handle =
+    typeof requestIdleCallback === "function"
+      ? requestIdleCallback(run, { timeout: 2000 })
+      : setTimeout(run, 1);
+  return () => {
+    cancelled = true;
+    if (typeof requestIdleCallback === "function")
+      cancelIdleCallback(handle as number);
+    else clearTimeout(handle as ReturnType<typeof setTimeout>);
+    unsubscribe?.();
+  };
+}
+
+/** Calls `onChange` when a notice of one of `kinds` arrives. */
+export function useSyncNotice(
+  organizationId: string,
+  kinds: readonly NoticeKind[],
+  onChange: () => void,
+) {
+  const latest = useRef({ kinds, onChange });
+  latest.current = { kinds, onChange };
+  useEffect(
+    () =>
+      whenIdle(() =>
+        syncConnection(organizationId)?.onNotice((changed) => {
+          if (hears(latest.current.kinds, changed)) latest.current.onChange();
+        }),
+      ),
+    [organizationId],
+  );
+}
+
+/**
+ * The root's integration: opens the organization's sync socket and, on each
+ * notice, refetches the active queries and route loaders that subscribe to
+ * it. Inactive queries are only marked stale.
+ */
+export function useSyncNotices(
+  organizationId: string | null,
+  queryClient: QueryClient,
+) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!organizationId) return;
+    return whenIdle(() =>
+      syncConnection(organizationId)?.onNotice((kinds) => {
+        void queryClient.invalidateQueries({
+          predicate: (query) => hears(query.meta?.notices, kinds),
+        });
+        const heard = (match: (typeof router.state.matches)[number]) =>
+          hears(
+            router.routesById[match.routeId]?.options.staticData?.notices?.(
+              match,
+            ),
+            kinds,
+          );
+        // invalidate() also reloads stale matches, so only when one hears.
+        if (router.state.matches.some(heard))
+          void router.invalidate({ filter: heard });
+      }),
+    );
+  }, [organizationId, queryClient, router]);
+}

@@ -399,6 +399,7 @@ export function useModels() {
   const state = currentScenario().models;
   return useQuery({
     queryKey: ["models", organizationId, state],
+    meta: { notices: ["settings:models"] },
     retry: false,
     queryFn: async () => {
       if (state === "live") return unwrap(await liveModels());

@@ -137,6 +137,7 @@ export function DefaultsPanel() {
   const canEdit = useCanAdminister();
   const defaults = useQuery({
     queryKey: ["defaults", organizationId],
+    meta: { notices: ["settings:defaults"] },
     queryFn: () => orgApi<Defaults>(organizationId, "/defaults"),
   });
   const [draft, setDraft] = useState<Draft | null>(null);

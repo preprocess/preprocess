@@ -191,6 +191,7 @@ export function OrgNetworkSection() {
   const queryKey = ["guardrails", organizationId];
   const guardrails = useQuery({
     queryKey,
+    meta: { notices: ["settings:network", "settings:guardrails"] },
     queryFn: () => orgApi<{ network: Rules }>(organizationId, "/guardrails"),
   });
   const [adding, setAdding] = useState(false);
