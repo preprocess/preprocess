@@ -279,7 +279,7 @@ export function LogList({
 }>) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <SettingsCard className="flex flex-col divide-y divide-border/60">
+    <SettingsCard className="flex flex-col divide-y divide-border/60 [contain:inline-size]">
       {logs.map((log) => (
         <LogRow
           agentName={
@@ -353,23 +353,23 @@ function LogRow({
     <div className="flex flex-col">
       <button
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center gap-3 px-5 py-2 text-left outline-none hover:bg-hover focus-visible:bg-hover"
+        className="flex min-h-11 w-full items-center gap-3 px-5 py-2 text-left outline-none hover:bg-hover focus-visible:bg-hover max-sm:flex-wrap max-sm:gap-y-1"
         onClick={onToggle}
         type="button"
       >
         <time
-          className="w-28 shrink-0 text-caption text-muted-foreground tabular-nums"
+          className="w-28 shrink-0 text-caption text-muted-foreground tabular-nums max-sm:order-2 max-sm:w-auto"
           dateTime={log.at}
           title={at.toLocaleString()}
         >
           {timeFormat.format(at)}
         </time>
-        <Badge className="shrink-0" color={badge.color}>
+        <Badge className="shrink-0 max-sm:order-1" color={badge.color}>
           {badge.label}
         </Badge>
         <span
           className={cn(
-            "min-w-0 flex-1 text-body text-foreground",
+            "min-w-0 flex-1 text-body text-foreground max-sm:order-4 max-sm:basis-full",
             open ? "break-words whitespace-pre-wrap" : "truncate",
           )}
         >
@@ -378,14 +378,14 @@ function LogRow({
         <ChevronDown
           aria-hidden="true"
           className={cn(
-            "shrink-0 text-muted-foreground transition-transform duration-150",
+            "shrink-0 text-muted-foreground transition-transform duration-150 max-sm:order-3 max-sm:ml-auto",
             open && "rotate-180",
           )}
           size={16}
         />
       </button>
       {open ? (
-        <div className="flex flex-col gap-3 px-5 pt-1 pb-4 pl-36">
+        <div className="flex flex-col gap-3 px-5 pt-1 pb-4 sm:pl-36">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-caption">
             {log.caseId ? (
               <>
