@@ -84,12 +84,14 @@ export function SettingsSection({
   title,
   description,
   actions,
+  stackActions = false,
   children,
   className,
 }: {
   title?: string;
   description?: ReactNode;
   actions?: ReactNode;
+  stackActions?: boolean;
   children: ReactNode;
   className?: string;
 }) {
@@ -101,6 +103,7 @@ export function SettingsSection({
           className={cn(
             "flex justify-between gap-4",
             title ? "items-end" : "items-center",
+            stackActions && "max-sm:flex-col max-sm:items-start max-sm:gap-3",
           )}
         >
           <div className="flex min-w-0 flex-col gap-0.5">
@@ -130,7 +133,14 @@ export function SettingsSection({
             ) : null}
           </div>
           {actions ? (
-            <div className="flex shrink-0 items-center gap-2">{actions}</div>
+            <div
+              className={cn(
+                "flex shrink-0 items-center gap-2",
+                stackActions && "max-sm:self-end",
+              )}
+            >
+              {actions}
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -795,32 +805,25 @@ export function SettingsReveal<T>({
   className?: string;
 }) {
   const ready = data !== undefined;
-  const [revealed, setRevealed] = useState(ready);
+  // Data already in the cache at mount renders as is, with no skeleton and no
+  // fade. Data that arrives later fades in on the frame it lands (kit's
+  // @starting-style), and the skeleton leaves once the fade is done.
+  const [cached] = useState(ready);
   const [skeletonGone, setSkeletonGone] = useState(ready);
 
   useEffect(() => {
-    if (!ready || revealed) return;
-    // Paint the content at opacity 0 first, then flip to revealed.
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setRevealed(true));
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [ready, revealed]);
-
-  useEffect(() => {
-    if (!revealed || skeletonGone) return;
-    const id = window.setTimeout(() => setSkeletonGone(true), 450);
+    if (!ready || skeletonGone) return;
+    const id = window.setTimeout(() => setSkeletonGone(true), 150);
     return () => window.clearTimeout(id);
-  }, [revealed, skeletonGone]);
+  }, [ready, skeletonGone]);
+
+  if (cached && data !== undefined)
+    return <div className={className}>{children(data)}</div>;
 
   return (
     <div
       aria-busy={!ready || undefined}
-      className={cn("t-skel", revealed && "is-revealed", className)}
+      className={cn("t-skel", ready && "is-revealed", className)}
     >
       {skeletonGone ? null : (
         <div aria-hidden="true" className="t-skel-skeleton">

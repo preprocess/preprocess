@@ -135,6 +135,7 @@ export type AgentDefinition<S extends string> = {
   network?: readonly string[];
   timeoutSeconds?: number;
   toolRetries?: number;
+  /** @deprecated Ignored: custom sandbox images are not supported. Use `sandbox.setup` to build tools over a preset. */
   sandboxImage?: string;
   // A Linux sandbox the case can run commands in, started on first use. The
   // size is required; the preset defaults to "standard" and the packages

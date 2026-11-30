@@ -429,17 +429,6 @@ figure.docs-codeblock .line {
   }
 }
 
-/* Fumadocs draws its own built-in Lucide icons (svg.lucide), apart from
-   @preprocess/ui's Hugeicons. Hold them at the same --icon-stroke weight the
-   app and marketing use: 1.15px on screen at every size. */
-svg.lucide {
-  stroke-width: 1.15px;
-}
-
-svg.lucide * {
-  vector-effect: non-scaling-stroke;
-}
-
 /* The home page. The highlight is www's .lander-copy-highlight, drawn in
    --muted so it sits darker than the light page and lifts on the dark one. */
 .docs-highlight {

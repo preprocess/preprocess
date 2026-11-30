@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError, orgApi } from "../auth/client";
+import { useSyncNotice, type NoticeKind } from "../../lib/sync/notice";
 
 // The eval API's shapes (design doc 09) and a small loader for the pages.
 // Owners, Admins and the Developers group read and run evals.
@@ -87,13 +88,19 @@ export type Loaded<T> =
 /**
  * GETs an org route and reloads on demand, or every few seconds while
  * `poll` says the data is still moving (a run in progress). A 404 is
- * "missing": an agent the API doesn't know, or a deleted suite.
+ * "missing": an agent the API doesn't know, or a deleted suite. `notices`
+ * reload it in the background when they arrive (lib/sync/notice.ts).
  */
-export function useOrgJson<T>(path: string, poll?: (data: T) => boolean) {
+export function useOrgJson<T>(
+  path: string,
+  poll?: (data: T) => boolean,
+  notices: readonly NoticeKind[] = [],
+) {
   const organizationId = useOrganizationId();
   const [state, setState] = useState<Loaded<T>>({ kind: "loading" });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  useSyncNotice(organizationId, notices, reload);
 
   useEffect(() => {
     let live = true;

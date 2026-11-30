@@ -11,6 +11,7 @@
   "observability": { "enabled": true },
   "vars": {
     "API_URL": "https://app.preprocess.localhost/v1",
+    "DOCS_URL": "https://docs.preprocess.com",
     "STATUS_URL": "https://status.preprocess.com",
   },
 }

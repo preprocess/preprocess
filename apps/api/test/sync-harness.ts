@@ -21,9 +21,13 @@ import { cases } from "@preprocess/db/schema/cases";
 import { deployments } from "@preprocess/db/schema/deployments";
 import { SyncClient } from "@preprocess/sync/client";
 import type {
+  ChangeKind,
   ClientMessage,
   ServerMessage,
+  SyncAgent,
   SyncCase,
+  SyncEntity,
+  SyncInboxItem,
 } from "@preprocess/sync/protocol";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -205,33 +209,60 @@ export const alarm = (f: Fixture) =>
   runDurableObjectAlarm(orgSync(testEnv(), f.org));
 
 // A browser tab: the protocol client over a real WebSocket to the route, with
-// its rows in a Map. `drop` decides which server frames get lost.
+// its rows in a Map per entity (`rows` holds cases). `drop` decides which
+// server frames get lost. Without `entities` it keeps cases only, as clients
+// before agents and the inbox were synced.
 export class Tab {
   rows = new Map<string, SyncCase>();
+  agents = new Map<string, SyncAgent>();
+  inbox = new Map<string, SyncInboxItem>();
   readyCount = 0;
   closed: { code: number; reason: string } | null = null;
   frames: ServerMessage[] = [];
+  /** Change notices heard, in order. */
+  notices: ChangeKind[] = [];
   drop: (message: ServerMessage) => boolean = () => false;
+  /** Hellos sent, as the client wrote them. */
+  sent: ClientMessage[] = [];
+  /** What goes on the wire instead: a client of an older protocol. */
+  outgoing: (message: ClientMessage) => ClientMessage = (message) => message;
   sync: SyncClient;
   ws: WebSocket | null = null;
 
   constructor(
     readonly who: Client,
     readonly org: string,
+    entities?: readonly SyncEntity[],
   ) {
     this.sync = new SyncClient(
       {
         apply: (upserts, deletes, reset) => {
-          if (reset) this.rows.clear();
-          for (const row of upserts) this.rows.set(row.id, row.data);
-          for (const row of deletes) this.rows.delete(row.id);
+          if (reset) {
+            this.rows.clear();
+            this.agents.clear();
+            this.inbox.clear();
+          }
+          for (const row of upserts)
+            if (row.entity === "case") this.rows.set(row.id, row.data);
+            else if (row.entity === "agent") this.agents.set(row.id, row.data);
+            else this.inbox.set(row.id, row.data);
+          for (const row of deletes)
+            if (row.entity === "case") this.rows.delete(row.id);
+            else if (row.entity === "agent") this.agents.delete(row.id);
+            else this.inbox.delete(row.id);
         },
         ready: () => {
           this.readyCount += 1;
         },
-        directoryChanged: () => {},
+        changed: (kinds) => {
+          this.notices.push(...kinds);
+        },
       },
-      (message: ClientMessage) => this.ws?.send(JSON.stringify(message)),
+      (message: ClientMessage) => {
+        this.sent.push(message);
+        this.ws?.send(JSON.stringify(this.outgoing(message)));
+      },
+      entities,
     );
   }
 

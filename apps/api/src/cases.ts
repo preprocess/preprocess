@@ -33,7 +33,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
-import { agentRole, canSeeCase, canWorkCase } from "./access.ts";
+import { agentRole, canSeeCase, canStartCase } from "./access.ts";
 import { assertModelAllowed } from "./allowed-models.ts";
 import type { Caller } from "./caller.ts";
 import type { Manifest } from "./deploy.ts";
@@ -43,6 +43,7 @@ import type { Env, GroupRef, StartCase } from "./env.ts";
 import { drainOutbox, readOutbox, writeOutbox } from "./outbox.ts";
 import { creditStop, entitlement, MICRO_USD_PER_CREDIT } from "./billing.ts";
 import { customImagesAllowed } from "./plan.ts";
+import { recordRun } from "./case-runs.ts";
 import { indexCase } from "./case-search.ts";
 import { joinAutomaticSuite } from "./evals.ts";
 import { meter, meterCaseFee, meterCharges, type Charges } from "./metering.ts";
@@ -138,7 +139,19 @@ export const createCase = async (
   // A plan must be started first; a payment past due for 7 days stops new
   // cases until it's paid; Free caps its monthly cases (spec 16a), and Free
   // and Team need credits left (PRE-96).
-  const entitled = await entitlement(env, org, "cases");
+  const timing: Record<string, number> = {};
+  let lapped = Date.now();
+  const lap = (step: string) => {
+    const now = Date.now();
+    timing[step] = now - lapped;
+    lapped = now;
+  };
+  const [entitled, credits, customEnvironments] = await Promise.all([
+    entitlement(env, org, "cases"),
+    creditStop(env, org),
+    customImagesAllowed(env, org),
+  ]);
+  lap("billing");
   if (entitled === "plan_required")
     throw new ApiError(
       402,
@@ -157,16 +170,14 @@ export const createCase = async (
       "credit_exhausted",
       "This organization has used this month's cases on its plan. Upgrade to start more.",
     );
-  if ((await creditStop(env, org)) === "used_up")
+  if (credits === "used_up")
     throw new ApiError(
       402,
       "credit_exhausted",
       "Credit balance is empty. An Owner can add credits in Billing.",
     );
-  // Free pauses agents that run in a custom environment (PRE-96); they
-  // resume when the plan allows custom environments again.
-  const customEnvironments = await customImagesAllowed(env, org);
   const created = await withOrg(env, org, async (tx) => {
+    lap("connect");
     const now = new Date();
     if (idempotencyKey) {
       const fingerprint = await sha256(`${canonical(input)}\n${by.createdBy}`);
@@ -210,12 +221,13 @@ export const createCase = async (
       }
     }
 
+    lap("idempotency");
     const agent = await findAgent(tx, input.agent);
     if (by.caller) {
       const role = agent ? await agentRole(tx, by.caller, agent.id) : null;
       if (!agent || !canSeeCase(by.caller, role))
         throw new ApiError(404, "not_found", "No such agent.");
-      if (!canWorkCase(role))
+      if (!canStartCase(by.caller, role))
         throw new ApiError(
           403,
           "forbidden",
@@ -223,6 +235,7 @@ export const createCase = async (
         );
     }
     if (!agent) throw new ApiError(404, "not_found", "No such agent.");
+    lap("agent");
 
     const [deployment] = await tx
       .select({
@@ -243,6 +256,7 @@ export const createCase = async (
       )
       .orderBy(desc(deployments.promotedAt))
       .limit(1);
+    lap("deployment");
     if (!deployment) {
       if (input.deployment)
         throw new ApiError(404, "not_found", "No such deployment.");
@@ -252,6 +266,8 @@ export const createCase = async (
         "This agent has no production deployment. Promote one, or name a deployment.",
       );
     }
+    // Free pauses agents that run in a custom environment (PRE-96); they
+    // resume when the plan allows custom environments again.
     if (deployment.layer && !customEnvironments)
       throw new ApiError(
         409,
@@ -264,7 +280,9 @@ export const createCase = async (
       (await effectiveSettings(tx, agent.id, deployment.manifest as Manifest))
         .model,
     );
+    lap("model");
     await refuseOverLimit(tx);
+    lap("limit");
     const caseId = newId("case");
     if (input.files.length) {
       const found = await tx
@@ -286,6 +304,7 @@ export const createCase = async (
         createdBy: by.createdBy,
       })
       .returning({ createdAt: cases.createdAt });
+    lap("insert");
     await meter(tx, env, {
       organizationId: org,
       feature: "cases",
@@ -293,6 +312,7 @@ export const createCase = async (
       caseId,
     });
     await meterCaseFee(tx, env, org, caseId, now);
+    lap("meter");
     if (input.files.length)
       await tx
         .update(files)
@@ -315,6 +335,7 @@ export const createCase = async (
         files: input.files.length,
       },
     });
+    lap("audit");
     const outboxId = await writeOutbox(tx, org, "case.start", {
       caseId,
       text: input.text ?? "",
@@ -345,24 +366,37 @@ export const createCase = async (
       test: deployment.environment === "preview",
     };
   });
+  lap("commit");
   if (!created.replayed) {
-    await drainOutbox(env, org, [{ id: created.outboxId, kind: "case.start" }]);
-    await pokeSync(env, org);
-    await trackEvent(
-      env,
-      "case_started",
-      org,
-      by.actorType === "person" ? by.createdBy : null,
-      {
-        case_id: created.body.id,
-        agent_id: created.agentId,
-        deployment_id: created.deploymentId,
-        source: by.source,
-        files: input.files.length,
-        test: created.test,
-      },
-    );
+    await Promise.all([
+      drainOutbox(env, org, [{ id: created.outboxId, kind: "case.start" }]),
+      pokeSync(env, org),
+      trackEvent(
+        env,
+        "case_started",
+        org,
+        by.actorType === "person" ? by.createdBy : null,
+        {
+          case_id: created.body.id,
+          agent_id: created.agentId,
+          deployment_id: created.deploymentId,
+          source: by.source,
+          files: input.files.length,
+          test: created.test,
+        },
+      ),
+    ]);
+    lap("after");
   }
+  console.log(
+    JSON.stringify({
+      message: "cases: create timing",
+      organizationId: org,
+      caseId: created.body.id,
+      replayed: created.replayed,
+      ms: timing,
+    }),
+  );
   return { body: created.body, replayed: created.replayed };
 };
 
@@ -672,6 +706,8 @@ export const recordCaseEvent = async (env: Env, event: CaseEvent) => {
         group: cases.waitingOnGroupId,
         since: cases.waitingSince,
         createdAt: cases.createdAt,
+        deploymentId: cases.deploymentId,
+        costMicroUsd: cases.costMicroUsd,
         environment: deployments.environment,
       })
       .from(cases)
@@ -747,6 +783,7 @@ export const recordCaseEvent = async (env: Env, event: CaseEvent) => {
         completedAt: done ? now : null,
       })
       .where(own);
+    await recordRun(tx, event, before, now);
     if (event.status === "completed" && event.completed)
       await indexCase(tx, {
         organizationId: event.organizationId,

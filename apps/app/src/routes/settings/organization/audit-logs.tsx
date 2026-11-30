@@ -1,7 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { AuditLogPanel } from "../../../features/settings/audit-log-panel";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/settings/organization/audit-logs")({
-  component: AuditLogPanel,
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: "/settings/organization/audit",
+      search: { ...search, tab: "log" },
+    });
+  },
 });

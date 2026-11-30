@@ -8,10 +8,20 @@ export function SettingsStacked({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-10">{children}</div>;
 }
 
-export function SettingsChrome({ children }: { children: ReactNode }) {
+export function SettingsChrome({
+  children,
+  wide = false,
+}: {
+  children: ReactNode;
+  wide?: boolean | undefined;
+}) {
   return (
     <div
-      className="mx-auto w-full max-w-3xl px-6 py-8"
+      className={
+        wide
+          ? "mx-auto w-full max-w-6xl px-6 py-8"
+          : "mx-auto w-full max-w-3xl px-6 py-8"
+      }
       data-testid="settings-chrome"
     >
       {children}

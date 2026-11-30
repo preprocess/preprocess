@@ -15,7 +15,9 @@ function Missing() {
   return (
     <Empty className="min-h-[60svh]">
       <EmptyHeader>
-        <EmptyTitle>Page not found</EmptyTitle>
+        <EmptyTitle>
+          <h1>Page not found</h1>
+        </EmptyTitle>
         <EmptyDescription>
           There is no docs page at this address.
         </EmptyDescription>

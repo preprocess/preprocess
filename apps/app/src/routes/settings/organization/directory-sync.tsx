@@ -1,7 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { DirectorySyncPanel } from "../../../features/settings/directory-sync-panel";
-
+// Merged into Identity (PRE-186); the search params come along.
 export const Route = createFileRoute("/settings/organization/directory-sync")({
-  component: DirectorySyncPanel,
+  beforeLoad: ({ location }) => {
+    throw redirect({
+      to: "/settings/organization/identity",
+      search: { ...location.search, tab: "directory-sync" },
+    });
+  },
 });

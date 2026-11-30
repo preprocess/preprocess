@@ -2,7 +2,7 @@
 // reads the API; in development the other billing scenarios serve seeded
 // states and answer actions as the "billing-result" scenario says.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { currentScenario } from "../../scenarios/current-scenario";
 import { useOrganizationId } from "../auth/auth-context";
@@ -41,6 +41,7 @@ export function useIsOwner() {
   const organizationId = useOrganizationId();
   const member = useQuery({
     queryKey: ["active-member", organizationId],
+    meta: { notices: ["directory"] },
     queryFn: () =>
       apiFetch<{ role: string }>(
         `/api/auth/organization/get-active-member-role?organizationId=${encodeURIComponent(organizationId)}`,
@@ -52,11 +53,11 @@ export function useIsOwner() {
 }
 
 /** The organization's billing, or null where billing is off (404). */
-export function useBilling() {
-  const organizationId = useOrganizationId();
+export const billingQuery = (organizationId: string) => {
   const state = scenario();
-  return useQuery({
+  return queryOptions({
     queryKey: ["billing", organizationId, state],
+    meta: { notices: ["settings:billing"] },
     queryFn: async (): Promise<Billing | null> => {
       const seed = seeded();
       if (seed) return fromSeed(seededBilling(seed));
@@ -68,14 +69,18 @@ export function useBilling() {
       }
     },
   });
+};
+
+export function useBilling() {
+  return useQuery(billingQuery(useOrganizationId()));
 }
 
-export function useBillingUsage(enabled: boolean) {
-  const organizationId = useOrganizationId();
+/** This month's usage against the plan, for the Owner. */
+export const billingUsageQuery = (organizationId: string) => {
   const state = scenario();
-  return useQuery({
+  return queryOptions({
     queryKey: ["billing-usage", organizationId, state],
-    enabled,
+    meta: { notices: ["settings:billing"] },
     queryFn: () => {
       const seed = seeded();
       return seed
@@ -83,6 +88,10 @@ export function useBillingUsage(enabled: boolean) {
         : orgApi<BillingUsage>(organizationId, "/billing/usage");
     },
   });
+};
+
+export function useBillingUsage(enabled: boolean) {
+  return useQuery({ ...billingUsageQuery(useOrganizationId()), enabled });
 }
 
 export function useSpending(enabled: boolean) {
@@ -90,6 +99,7 @@ export function useSpending(enabled: boolean) {
   const state = scenario();
   return useQuery({
     queryKey: ["spending", organizationId, state],
+    meta: { notices: ["settings:billing", "settings:guardrails"] },
     enabled,
     queryFn: () => {
       const seed = seeded();

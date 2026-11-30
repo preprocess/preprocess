@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { FluidProvider } from "@preprocess/ui/lib/fluid-provider";
 import { createServerFn } from "@tanstack/react-start";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
@@ -27,20 +27,23 @@ import {
   loadSession,
   needsName,
 } from "../features/auth/session";
-import { loadInbox } from "../features/inbox/load-inbox";
 import { surfaceOf } from "../features/monitoring/feature-surfaces";
 import {
   captureProductEvent,
   loadMonitoring,
   startMonitoring,
 } from "../features/monitoring/posthog";
+import { setActiveOrganization } from "../lib/active-organization";
 import { onDataChanged } from "../lib/data-changed";
+import { queryClient } from "../lib/query-client";
+import { useSyncNotices } from "../lib/sync/notice";
 import { loadRequiredCheckout } from "../features/organizations/billing";
 import { OrganizationsProvider } from "../features/organizations/organizations-context";
 import { SettingsEmptyArtScope } from "../features/settings/kit";
 import { isOnboardingPath } from "../server/onboarding-path";
 import { ScenarioToolbar } from "../scenarios/scenario-toolbar";
 import { isPublicAuthPath } from "../server/public-auth-path";
+import { isUnknownPath } from "../server/unknown-path";
 
 import "@preprocess/ui/styles.css";
 import "../styles.css";
@@ -57,6 +60,8 @@ const NAME_PATH = "/onboarding/name";
 const DEVICE_PATH = "/device";
 
 export const Route = createRootRoute({
+  // The organization's name and logo in the shell and on General.
+  staticData: { notices: () => ["settings:organization"] },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -69,8 +74,9 @@ export const Route = createRootRoute({
       },
       {
         name: "description",
-        content: "Preprocess product application",
+        content: "Build, deploy and supervise agents that work cases.",
       },
+      { name: "robots", content: "noindex, nofollow" },
     ],
     links: [
       {
@@ -89,37 +95,39 @@ export const Route = createRootRoute({
   // Loaders run in parallel, so the active organization has to be set
   // before any of them asks the API for it. Only the document load needs it:
   // sign-in, invitations, and organization switches all reload the page.
-  beforeLoad: async ({ location }) => {
-    if (typeof document !== "undefined") return;
-    if (isPublicAuthPath(location.pathname)) return;
+  beforeLoad: async ({ location, matches }) => {
+    const unknownPath = isUnknownPath(matches);
+    if (typeof document !== "undefined") return { unknownPath };
+    if (isPublicAuthPath(location.pathname)) return { unknownPath };
     const session = await loadSession();
-    if (!session || session.organizationId) return;
+    if (!session || session.organizationId) return { unknownPath };
     const [first] = await loadOrganizations();
     if (first)
       await activateOrganization({ data: { organizationId: first.id } });
+    return { unknownPath };
   },
-  loader: async ({ location }) => {
+  loader: async ({ context, location }) => {
     const [sidebarOpen, monitoring, helpLinks] = await Promise.all([
       loadProductSidebarOpen(),
       loadMonitoring(),
       loadHelpLinks(),
     ]);
 
-    if (isPublicAuthPath(location.pathname)) {
-      return {
-        session: null,
-        inboxUnread: 0,
-        organizations: [],
-        sidebarOpen,
-        monitoring,
-        helpLinks,
-      };
-    }
+    const signedOut = {
+      session: null,
+      organizations: [],
+      sidebarOpen,
+      monitoring,
+      helpLinks,
+    };
+    if (isPublicAuthPath(location.pathname)) return signedOut;
 
     // Every gate passes the page the person was going to along as `redirect`.
     const redirectTo = `${location.pathname}${location.searchStr}`;
     const session = await loadSession();
     if (!session) {
+      // A path no route matches is a 404 page for everyone, not sign-in.
+      if (context.unknownPath) return signedOut;
       // TanStack Router redirects are Response objects, not Error instances.
       throw redirect({
         href: `/sign-in?redirect=${encodeURIComponent(redirectTo)}`,
@@ -135,9 +143,19 @@ export const Route = createRootRoute({
     }
     if (onName && !needsName(session.user)) throw redirect({ to: "/" });
 
-    const organizations = await loadOrganizations();
-
+    // Every read past the session runs at once: each one is a round trip to
+    // the API, and in a row they held the document back for about a second.
     const onOnboarding = isOnboardingPath(location.pathname);
+    const organizationId = session.organizationId;
+    const [organizations, checkout] = await Promise.all([
+      loadOrganizations(),
+      // Once cards are required, an Owner whose organization has no plan yet
+      // goes to checkout to start Free (spec 16a), and comes back here.
+      organizationId && !onName && !onOnboarding
+        ? loadRequiredCheckout({ data: redirectTo })
+        : null,
+    ]);
+
     if (!onName && !session.organizationId && !onOnboarding) {
       throw redirect({
         href:
@@ -153,42 +171,28 @@ export const Route = createRootRoute({
         ),
       });
     }
+    if (checkout) throw redirect({ href: checkout });
 
-    // Once cards are required, an Owner whose organization has no plan yet
-    // goes to checkout to start Free (spec 16a), and comes back here.
-    if (!onName && session.organizationId) {
-      const checkout = await loadRequiredCheckout({ data: redirectTo });
-      if (checkout) throw redirect({ href: checkout });
-    }
-
-    const inbox = session.organizationId
-      ? await loadInbox()
-      : { unreadCount: 0 };
     return {
       session,
-      inboxUnread: inbox.unreadCount,
       organizations,
       sidebarOpen,
       monitoring,
       helpLinks,
     };
   },
-  // Auth, organizations, and the unread count load with the document. Client
-  // navigation keeps them; marking inbox items read invalidates the router,
-  // and organization switches reload the page.
+  // Auth and organizations load with the document. Client navigation keeps
+  // them, and organization switches reload the page.
   shouldReload: false,
   shellComponent: RootDocument,
   component: RootComponent,
   notFoundComponent: PageNotFound,
 });
 
-// Settings data from the API. One client per browser tab.
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, retry: false } },
-});
+let navigationStarted: number | null = null;
 
 function RootComponent() {
-  const { inboxUnread, session, organizations, sidebarOpen, monitoring } =
+  const { session, organizations, sidebarOpen, monitoring } =
     Route.useLoaderData();
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -196,6 +200,7 @@ function RootComponent() {
   const router = useRouter();
   const userId = session?.user.id;
   const organizationId = session?.organizationId ?? null;
+  setActiveOrganization(organizationId);
   useEffect(
     () =>
       startMonitoring(monitoring, userId ? { userId, organizationId } : null),
@@ -206,10 +211,24 @@ function RootComponent() {
     select: (state) =>
       state.status === "idle" ? state.matches.at(-1)?.routeId : undefined,
   });
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", () => {
+        navigationStarted = performance.now();
+      }),
+    [router],
+  );
   useEffect(() => {
     const surface = routeId && surfaceOf(routeId);
     if (surface) captureProductEvent("feature_viewed", { surface });
+    if (surface && navigationStarted !== null)
+      captureProductEvent("page_navigated", {
+        surface,
+        ms: Math.round(performance.now() - navigationStarted),
+      });
+    navigationStarted = null;
   }, [routeId, pathname]);
+  useSyncNotices(organizationId, queryClient);
   useEffect(
     () =>
       onDataChanged(() => {
@@ -220,12 +239,10 @@ function RootComponent() {
   );
   // One shell for every product route, so navigating swaps only the page.
   const outlet =
-    isPublicAuthPath(pathname) ||
-    isOnboardingPath(pathname) ||
-    pathname === DEVICE_PATH ? (
+    !session || isOnboardingPath(pathname) || pathname === DEVICE_PATH ? (
       <Outlet />
     ) : (
-      <ProductShell inboxUnread={inboxUnread}>
+      <ProductShell>
         <SettingsEmptyArtScope>
           <Outlet />
         </SettingsEmptyArtScope>

@@ -149,6 +149,7 @@ function GitHubSections() {
   const queryClient = useQueryClient();
   const installations = useQuery({
     queryKey: ["github-installations", organizationId],
+    meta: { notices: ["settings:github"] },
     queryFn: () =>
       orgApi<{ configured: boolean; installations: Installation[] }>(
         organizationId,
@@ -157,6 +158,7 @@ function GitHubSections() {
   });
   const repositories = useQuery({
     queryKey: ["github-repositories", organizationId],
+    meta: { notices: ["settings:github"] },
     queryFn: () => orgApi<Repository[]>(organizationId, "/github/repositories"),
     enabled: Boolean(installations.data?.installations.length),
   });

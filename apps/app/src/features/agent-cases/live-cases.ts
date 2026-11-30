@@ -4,11 +4,12 @@
 // filter, group and count in memory (list-org-cases.ts). Seeded scenarios
 // hand their table in instead.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { ServerMessage, SyncCase } from "@preprocess/sync/protocol";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 
 import {
+  seedRows,
   syncConnection,
   useSyncStatus,
   type SyncStatus,
@@ -30,7 +31,7 @@ export type OrgCases = {
   readonly options: CaseListOptions;
 };
 
-function toCase(
+export function toCase(
   organizationId: string,
   row: SyncCase,
   directory: CaseDirectory,
@@ -78,16 +79,9 @@ export function useOrgCases(
     [seeded, organizationId, seed],
   );
   // The seed's rows, which the server renders and hydration reads.
-  const seedRows = useMemo(
-    () =>
-      seed?.flatMap((frame) =>
-        frame.t === "rows" ? frame.rows.map((row) => row.data) : [],
-      ) ?? [],
-    [seed],
-  );
-  const rows = useSyncedRows(connection?.cases ?? null, seedRows);
-  const { status, ready } = useSyncStatus(connection);
-  const queryClient = useQueryClient();
+  const caseSeed = useMemo(() => seedRows(seed, "case"), [seed]);
+  const rows = useSyncedRows(connection?.cases ?? null, caseSeed);
+  const { status, ready } = useSyncStatus(connection, "case");
   const key = ["case-directory", organizationId];
   const people = useQuery({
     queryKey: key,
@@ -95,14 +89,8 @@ export function useOrgCases(
     initialData: directory ?? undefined,
     enabled: connection !== null,
     staleTime: Number.POSITIVE_INFINITY,
+    meta: { notices: ["directory"] },
   });
-  useEffect(
-    () =>
-      connection?.onDirectoryChange(
-        () => void queryClient.invalidateQueries({ queryKey: key }),
-      ),
-    [connection, queryClient, organizationId],
-  );
   const groups = people.data?.groups;
   const cases = useMemo(
     () =>

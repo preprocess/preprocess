@@ -1,4 +1,8 @@
-import type { ServerMessage } from "@preprocess/sync/protocol";
+import {
+  SYNC_ENTITIES,
+  type ServerMessage,
+  type SyncEntity,
+} from "@preprocess/sync/protocol";
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 
 import { parseAgentId, parseCaseId } from "./agent-case-ref";
@@ -17,11 +21,7 @@ import type {
   WriteResult,
 } from "./case-room-state";
 import { staleAfterWrite } from "../../lib/data-changed";
-import {
-  orgAgent,
-  orgAgents,
-  type OrgAgentDetail,
-} from "../agents/list-org-agents";
+import { orgAgent, type OrgAgentDetail } from "../agents/list-org-agents";
 
 /**
  * The case list and the case room from /v1, as server functions. The data
@@ -428,8 +428,8 @@ type ApiGrant = {
 
 /**
  * What the signed-in person may do to cases, by the API's access rules:
- * Owners and Admins assign, and Developers or an operator group's members
- * start an agent's cases.
+ * Owners and Admins assign and start any agent's cases, and Developers or an
+ * operator group's members start an agent's cases.
  */
 export type CaseAccess = {
   readonly canAssign: boolean;
@@ -450,7 +450,10 @@ async function caseAccess(): Promise<CaseAccess> {
   const canAssign = me.role === "owner" || me.role === "admin";
   const open = agents.filter((agent) => !agent.archived);
   const mine = new Set(me.groups.map((group) => group.id));
-  if (groups.some((group) => group.isDevelopers && mine.has(group.id)))
+  if (
+    canAssign ||
+    groups.some((group) => group.isDevelopers && mine.has(group.id))
+  )
     return { canAssign, startAgents: open.map((agent) => agent.slug) };
   const grants = (
     await Promise.all(
@@ -649,14 +652,6 @@ export const liveSearchOptions = createServerFn({ method: "POST" })
     };
   });
 
-/** The organization's agents, with what the person may do to cases. */
-export const liveAgentsPage = createServerFn({ method: "GET" }).handler(
-  async () => {
-    const [agents, access] = await Promise.all([orgAgents(), caseAccess()]);
-    return { agents, access };
-  },
-);
-
 /** Everything the case room loads besides the case, which live sync holds. */
 export type LiveCaseRoomPage = {
   readonly agent: OrgAgentDetail | null;
@@ -685,17 +680,30 @@ export const liveCaseRoomPage = createServerFn({ method: "GET" })
  */
 /**
  * The frames a new sync socket would get first, so the page renders with
- * the rows (design doc 11, Seeding). Null when there are too many to carry,
- * or when the sync object can't answer: the socket brings them then.
+ * the rows (design doc 11, Seeding): only `need`, what this page shows; the
+ * socket brings the other entities the tab keeps after paint. Null when what
+ * it needs is too much to carry, or when the sync object can't answer: the
+ * socket brings it then.
  */
-export const liveSyncSeed = createServerFn({ method: "GET" }).handler(
-  async () =>
-    (
-      await getJson<{ frames: ServerMessage[] | null }>("/sync/seed").catch(
-        () => ({ frames: null }),
-      )
-    ).frames,
-);
+export const liveSyncSeed = async ({
+  data: need,
+}: {
+  data: readonly SyncEntity[];
+}): Promise<ServerMessage[] | null> =>
+  JSON.parse(await syncSeedText({ data: need })) as ServerMessage[] | null;
+
+// As JSON text, since an approval's payload is any JSON.
+const syncSeedText = createServerFn({ method: "GET" })
+  .validator((need: readonly SyncEntity[]) => need)
+  .handler(async ({ data: need }): Promise<string> =>
+    JSON.stringify(
+      (
+        await getJson<{ frames: ServerMessage[] | null }>(
+          `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}`,
+        ).catch(() => ({ frames: null }))
+      ).frames,
+    ),
+  );
 
 export const liveCaseDirectory = createServerFn({ method: "GET" }).handler(
   async () => {

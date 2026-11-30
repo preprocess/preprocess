@@ -228,7 +228,10 @@ function apiCard(card: ApiHomeCard, origin: string): HomeCardView {
         detail: {
           body: deploy?.log.length ? { kind: "log", lines: deploy.log } : null,
           primary: deploys,
-          secondary: link("View logs", `/agents/${enc(agent)}/observability`),
+          secondary: link(
+            "View logs",
+            `/agents/${enc(agent)}/observability?tab=logs`,
+          ),
         },
       };
     }
@@ -274,7 +277,10 @@ function apiCard(card: ApiHomeCard, origin: string): HomeCardView {
         icon: "sync",
         title: "Fix directory sync",
         line: plural(card.count ?? 0, "1 removed group", "{n} removed groups"),
-        action: link("Review groups", "/settings/organization/directory-sync"),
+        action: link(
+          "Review groups",
+          "/settings/organization/identity?tab=directory-sync",
+        ),
       };
     case "renew-license": {
       const at = card.at ? new Date(card.at) : null;
@@ -334,7 +340,7 @@ function apiCard(card: ApiHomeCard, origin: string): HomeCardView {
         ...base,
         icon: "lock",
         title: "Set up SSO",
-        action: link("Set up", "/settings/organization/sso"),
+        action: link("Set up", "/settings/organization/identity?tab=sso"),
       };
     case "install-cli":
       return {

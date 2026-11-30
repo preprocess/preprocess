@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm build:probe && pnpm build:staging && pnpm build:development",
+    "check:bundle": "tsx scripts/check-bundle-size.ts",
     "build:development": "env -u CLOUDFLARE_ENV VITE_PREPROCESS_SHARED_UI_BUNDLE_PROBE=false vite build && EXPECT_PDF_WORKER=present tsx scripts/verify-build.ts && wrangler deploy --dry-run --env=\"\" --config dist/server/wrangler.json --outdir dist/dry-run-development",
     "build:probe": "VITE_PREPROCESS_SHARED_UI_BUNDLE_PROBE=true vite build && EXPECT_PDF_WORKER=present tsx scripts/verify-build.ts",
     "build:production": "CLOUDFLARE_ENV=production VITE_PREPROCESS_SHARED_UI_BUNDLE_PROBE=false vite build && EXPECT_PDF_WORKER=present tsx scripts/verify-build.ts && wrangler deploy --dry-run --env=\"\" --config dist/server/wrangler.json --outdir dist/dry-run-production",

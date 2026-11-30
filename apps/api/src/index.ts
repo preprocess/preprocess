@@ -63,10 +63,12 @@ import { licenseRoutes } from "./routes/license.ts";
 import { sweepRetention } from "./retention.ts";
 import { billingRoutes } from "./routes/billing.ts";
 import { autumnWebhook } from "./routes/autumn.ts";
+import { backfillIndex, trimIndex } from "./log-index.ts";
 import { ingestLogs, sendLogs } from "./logs.ts";
 import { startQueuedEval } from "./evals.ts";
 import { exportLogs, type OtelRetry } from "./otel.ts";
 import { logRoutes } from "./routes/logs.ts";
+import { runRoutes } from "./routes/runs.ts";
 import { otelRoutes } from "./routes/otel.ts";
 import { evalRoutes } from "./routes/evals.ts";
 import { memoryRoutes } from "./routes/memories.ts";
@@ -79,6 +81,7 @@ import { homeRoutes } from "./routes/home.ts";
 import { meRoutes } from "./routes/me.ts";
 import { buildTools, handleMcp, type Tool } from "./mcp-server.ts";
 import { syncHealth } from "./sync/health.ts";
+import { writeNotices } from "./sync/notices.ts";
 import { pokeSync } from "./sync/publish.ts";
 import { syncRoutes } from "./sync/route.ts";
 
@@ -186,7 +189,11 @@ orgApi.use(orgCaller);
 const CLIENT_ERROR_WEIGHT = 10;
 orgApi.use(async (c, next) => {
   c.get("log").set({ organizationId: c.var.org });
+  const started = Date.now();
   await next();
+  c.get("log").set({
+    timing: { ...c.var.callerMs, handler: Date.now() - started },
+  });
   const { status } = c.res;
   if (status < 400 || status === 429) return;
   const server = status >= 500;
@@ -212,11 +219,31 @@ orgApi.use(async (c, next) => {
 });
 orgApi.use(orgRateLimit);
 // Any write may have changed synced rows or who may see them: the
-// organization's sync object pulls once the request is done (design doc 11).
+// organization's sync object pulls once the request is done, and sends the
+// change notices a successful write announces (design doc 11).
 orgApi.use(async (c, next) => {
   await next();
-  if (c.req.method !== "GET" && c.req.method !== "HEAD")
-    c.executionCtx.waitUntil(pokeSync(c.env, c.var.org));
+  if (c.req.method === "GET" || c.req.method === "HEAD") return;
+  const { env, executionCtx } = c;
+  const { org } = c.var;
+  const notices = c.res.ok
+    ? writeNotices(
+        env,
+        org,
+        routePath(c, -1),
+        (name) => c.req.param(name),
+        () => c.req.json().catch(() => null),
+      ).catch((error: unknown) => {
+        console.error(
+          JSON.stringify({
+            event: "sync.notices_failed",
+            error: String(error),
+          }),
+        );
+        return [];
+      })
+    : Promise.resolve([]);
+  executionCtx.waitUntil(notices.then((kinds) => pokeSync(env, org, kinds)));
 });
 orgApi.route("/", syncRoutes);
 orgApi.route("/", organizationRoutes);
@@ -240,6 +267,7 @@ orgApi.route("/", scheduleRoutes);
 orgApi.route("/", webhookRoutes);
 orgApi.route("/", inboxRoutes);
 orgApi.route("/", logRoutes);
+orgApi.route("/", runRoutes);
 orgApi.route("/", otelRoutes);
 orgApi.route("/", evalRoutes);
 orgApi.route("/", memoryRoutes);
@@ -329,7 +357,8 @@ export default {
     // Every minute, too: report metered usage to billing, send again deleted
     // organizations' purges that stalled, close the awake intervals of
     // sandboxes gone silent, report dead-letter queues that hold messages,
-    // and warn about or apply moves down to Free (our cloud only).
+    // warn about or apply moves down to Free (our cloud only), and fill the
+    // run log index for organizations it doesn't cover yet.
     if (controller.cron === "* * * * *") {
       watch(
         ctx,
@@ -340,6 +369,7 @@ export default {
       watch(ctx, "cron.purges", resumePurges(env));
       watch(ctx, "cron.sandboxes", closeSilentSandboxes(env));
       watch(ctx, "cron.dead-letters", reportDeadLetters(env));
+      watch(ctx, "cron.log-index", backfillIndex(env));
       watch(
         ctx,
         "cron.plan-changes",
@@ -351,13 +381,14 @@ export default {
     // organization, forget expired idempotency keys, delete what is past each
     // organization's retention periods, collect custom sandbox layers no live
     // deployment names, and report yesterday's storage and, on the first,
-    // last month's active seats.
+    // last month's active seats, and drop run log index rows past its days.
     const now = new Date(controller.scheduledTime);
     watch(ctx, "cron.sandbox-layers", collectSandboxLayers(env, now));
     watch(ctx, "cron.audit-anchor", anchorAll(env, now));
     watch(ctx, "cron.analytics-groups", identifyAllOrganizations(env));
     watch(ctx, "cron.idempotency", deleteExpiredIdempotencyKeys(env));
     watch(ctx, "cron.retention", sweepRetention(env, now));
+    watch(ctx, "cron.log-index-trim", trimIndex(env, now));
     watch(ctx, "cron.daily-usage", reportDaily(env, now));
   },
   async queue(

@@ -6,7 +6,6 @@ import {
   type Case,
 } from "./case";
 import {
-  liveAgentsPage,
   liveAssigneeCandidates,
   liveCase,
   liveCaseAccess,
@@ -307,6 +306,7 @@ function caseAgent(
     return agent;
   return {
     id: slug,
+    agentId: slug,
     name: slug,
     productionBranch: "main",
     productionDeploymentId: null,
@@ -401,7 +401,8 @@ export const seededCaseTable = (): readonly Case[] | null =>
 const caseDirectory = () => (live() ? liveCaseDirectory() : null);
 
 /** The first sync frames, unless this tab already holds current rows. */
-const syncSeed = () => (live() && !syncReady() ? liveSyncSeed() : null);
+const syncSeed = () =>
+  live() && !syncReady() ? liveSyncSeed({ data: ["case"] }) : null;
 
 export async function loadCasesPage(agentSlug: string | null = null) {
   const [agent, access, directory, seed] = await Promise.all([
@@ -413,14 +414,23 @@ export async function loadCasesPage(agentSlug: string | null = null) {
   return { agent, access, directory, seed, seeded: seededCaseTable() };
 }
 
-/** The organization's agents and the person's case access. */
+/**
+ * The agents list: live, the person's case access and the first sync frames
+ * (the agents are synced rows); seeded, the seeded agents.
+ */
 export async function loadAgentsPage() {
-  if (live()) return liveAgentsPage();
-  const [agents, access] = await Promise.all([
+  if (live()) {
+    const [access, seed] = await Promise.all([
+      liveCaseAccess(),
+      syncReady() ? null : liveSyncSeed({ data: ["agent"] }),
+    ]);
+    return { access, seed, seeded: null };
+  }
+  const [seeded, access] = await Promise.all([
     listOrgAgents(),
     getCaseAccess(),
   ]);
-  return { agents, access };
+  return { access, seed: null, seeded };
 }
 
 /**

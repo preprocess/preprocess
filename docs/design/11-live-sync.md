@@ -2,7 +2,8 @@
 
 Synced surfaces read their rows from one live connection per browser tab and
 organization, and compute every view, filter, group and count in the tab. Cases
-is the first such surface. There is no second read path: when the pipe is down
+was the first such surface; agents (the agents list, an agent page's header) and
+each person's Inbox with the sidebar's unread count followed (Entities). There is no second read path: when the pipe is down
 the surface shows its last rows and says it is reconnecting.
 
 ## Shape
@@ -23,8 +24,9 @@ sequenceDiagram
 
 - **Postgres is the source of truth** and the API Worker the only writer.
   Deferred constraint triggers (`sync_record_case` on `cases` and
-  `case_assignees`) stamp a gap-free per-organization version into
-  `sync_changes` at commit, using the `sync_heads` row of the organization.
+  `case_assignees`; `sync_record_agent` and `sync_record_inbox`, migration
+  0060) stamp a gap-free per-organization version into `sync_changes` at
+  commit, using the `sync_heads` row of the organization.
   `sync_record_access` on `member`, `groups`, `group_members` and
   `agent_grants` bumps `sync_heads.access_version`.
 - **The poke is a hint.** After commit the API calls `pokeSync`
@@ -50,15 +52,19 @@ sequenceDiagram
 
 | Frame | Direction | Meaning |
 | --- | --- | --- |
-| `hello {epoch, cursor, access}` | client → server | Start or restart after a gap. |
+| `hello {epoch, cursor, access, entities?, missing?}` | client → server | Start or restart after a gap. `entities`: what the client keeps; omitted, `case` only. `missing`: of those, the ones it holds none of because its page's seed carried only some (Seeding); omitted, none. |
 | `reset {epoch}` | server → client | Drop every row; a snapshot follows. |
 | `rows {rows, deletes?}` | server → client | Snapshot or catch-up chunk (500 rows). |
-| `ready {epoch, cursor, access}` | server → client | Snapshot or catch-up complete. |
+| `ready {epoch, cursor, access, entities?}` | server → client | Snapshot or catch-up complete. `entities`: on a seed, the entities it carried; omitted, all the hello named. |
 | `changes {from, to, upserts, deletes, access?}` | server → client | Live changes in (from, to]. |
-| `directory` | server → client | People or groups changed; refetch the directory. |
+| `changed {kinds}` | server → client | Data not synced row by row changed; refetch it (Change notices). |
+| `directory` | server → client | Older servers' `changed {kinds: ["directory"]}`; clients accept it for one release. |
 
 Close codes: 4401 unauthorized (session ended), 4403 access unknown, 4409
-rebuilding. A client that sees `from` differ from its cursor sends `hello`
+rebuilding. A refused upgrade (an ended session answers it 401) reaches the
+browser only as close 1006 before `open`; the app then asks
+`/api/auth/get-session` whenever its backoff delay goes up, and stops as on
+4401 when there is no session. A client that sees `from` differ from its cursor sends `hello`
 again. The alarm also sends an empty heartbeat `changes` so an idle client
 notices a gap.
 
@@ -75,8 +81,73 @@ catch-up. There is no second read path: the seed is a sync snapshot, not a
 Postgres query.
 
 The seed is skipped when the tab already holds current rows, and is null for
-non-members or above 1,000 visible rows; then the socket's own snapshot
-fills the page as before. Members get a seed only of what they may see.
+non-members or above 1,000 visible cases when the page needs cases; then the
+socket's own snapshot fills the page as before. Members get a seed only of what
+they may see. `?entities=case,agent,inbox` names what the tab keeps (default
+`case`) and `?need=` what the page shows (default `case`). **A seed carries
+only `need`** (`/cases` cases, `/agents` agents, `/inbox` the inbox), so a
+page pays for nothing it doesn't show; its `ready` names the entities it
+carried, and its access token covers only those. The socket's hello then
+says `missing`: the entities the tab keeps but holds none of. The server
+checks the token against the entities held, continues those from the seed's
+cursor, and sends the missing ones whole in the same catch-up, before
+`ready` with the token of everything kept. Until then a surface of a missing
+entity isn't ready (`SyncConnection.holds`). A hello without `missing`
+(tabs from before it) is answered as before: after a scoped seed its token
+doesn't match, so it gets a full snapshot. The app always keeps all three.
+
+## Entities
+
+`SyncEntities` in `packages/sync/src/protocol.ts`; rows are keyed by `id`
+within their entity.
+
+| Entity | Row | Who gets it | Versioned by |
+| --- | --- | --- | --- |
+| `case` | `SyncCase`: a case as the case list shows it | Connections that see the agent (access.ts) | `sync_record_case` on `cases`, `case_assignees` |
+| `agent` | `SyncAgent`: slug, production branch, archived, the production deployment (status, model, reasoning, branch, commit, source) | Connections that see the agent, the same rule as its cases | `sync_record_agent` on `agents` and production `deployments` |
+| `inbox` | `SyncInboxItem`: one item of a person's inbox, keyed by its item key | Only the person it belongs to, and only when they see the item's agent | `sync_record_inbox` (below) |
+
+**Inbox items are derived.** `apps/api/src/inbox.ts` works out a person's inbox
+(the same function `GET /inbox` answers with): cases waiting on their groups,
+mentions of their groups, cases assigned to them, approvals and memory rules
+they may decide, fields to review, and, for Owners and Admins, guardrail
+requests. Every kind is synced as rows; none is left to a change notice.
+`sync_record_inbox` stamps a version, with no row, whenever something an item
+depends on changes: `case_mentions`, `case_approvals`, `agent_memories`,
+`guardrail_requests`, `case_assignees`, a case's status, waited-on group or
+review fields, and `inbox_reads` (`read:<userId>`, that person only). The
+sync object then works out again, from Postgres, the inboxes of the people
+connected, stores what changed at the current version, and sends each person
+only their own items. A case title or agent slug change it notices itself. A
+person's stored inbox stays current until a pulled stamp may have changed it
+(`read:<userId>` theirs; any other, or a change of access, everyone's):
+the pull marks it stale in the transaction that moves the cursor past the
+stamp. A hello or seed works out only a stale inbox, so a person nobody was
+connected as gets theirs worked out then, and the catch-up carries what
+changed while they were away; a current one costs no Postgres query. A change of roles,
+groups or grants works out every connected inbox again and sends each
+connection all of its items; clients that keep inbox items also carry the
+organization's access version in their access token, so one that was away
+then resyncs instead of resuming.
+
+**Visibility fails closed.** Inbox rows are stored per person and only ever
+read for the connection's own user id; an item is sent only if its agent is
+one the connection may see (an organization-wide guardrail request only to
+Owners and Admins, who see every agent). This is narrower than `GET /inbox`,
+which also lists waiting cases and mentions of agents the person can't open.
+Agent rows follow access.ts like cases, so a Member's agents list shows only
+the agents their groups have grants on. Rows carry ids for groups and people,
+the item's case title and agent slug, a mention's or memory's text, and an
+approval's payload: never emails, names of people, secrets or tokens.
+
+**Marking read is optimistic** (`apps/app/src/features/inbox/inbox-reads.ts`):
+the items show read at once, `POST /inbox/read` records it, and the synced
+rows confirm it; a refused write shows them unread again.
+
+**The sidebar's unread count** reads the same rows: the tab's synced inbox once
+it is in, before that the inbox rows of the snapshot the page was rendered with
+when it carried them (only `/inbox`'s does), and otherwise no count. No loader
+reads it.
 
 The app Worker passes `/v1/*` and `/api/auth/*` to the API Worker before
 TanStack Start, so the socket upgrade and API calls pay for no router work.
@@ -90,6 +161,64 @@ TanStack Start, so the socket upgrade and API calls pay for no router work.
    organization gets 403).
 4. An update never resets the person's scroll, selection, view or filters:
    rows are keyed by id and views are computed locally.
+
+## Change notices
+
+Surfaces whose data isn't synced row by row (an agent's settings and other
+sections, deployments, evals, memories, training, settings) still read the API,
+and refetch the moment it changes. After a successful write the API pokes the org's DO with the kinds
+the write changed; the DO pulls as usual, then sends each ready connection a
+`changed {kinds}` frame holding only the kinds it may hear. A notice is a
+hint: Postgres stays the source of truth, the page refetches through the API
+and its access rules, and a lost notice only delays a refresh. After a
+reconnect the client treats every kind as changed once, since notices sent
+while it was away are gone.
+
+**Kinds** (`ChangeKind` in `packages/sync/src/protocol.ts`) are coarse and
+carry no row data, names, emails, secrets, keys or tokens: an agent id at most.
+
+| Kind | Changed | Who hears it |
+| --- | --- | --- |
+| `directory` | People, groups, roles or grants | Everyone in the org |
+| `agents:<agentId>` | The agent: settings, network, grants, GitHub link, schedules, secrets, archive, a deploy | Connections that see the agent's cases (access.ts) |
+| `deployments:<agentId>` | Deployments, promotions, push builds, guardrail requests | Same |
+| `evaluations:<agentId>` | Suites, suite cases, runs, a settled eval case | Same |
+| `memories:<agentId>` | A proposed, accepted, dismissed or deleted memory | Same |
+| `training:<agentId>` | Datasets, retraining, corrections that feed capture | Same |
+| `settings:<area>` for `organization`, `members`, `groups`, `defaults`, `guardrails`, `network`, `sandboxes`, `models` | That settings page | Owners, Admins and Members |
+| `settings:<area>` for `secrets`, `api-keys`, `webhooks`, `integrations`, `github`, `opentelemetry`, `audit-logs`, `sso`, `directory-sync`, `retention`, `license` | That settings page | Owners and Admins |
+| `settings:billing` | Plan, credits, auto-reload, spending limit | Owners |
+
+Visibility fails closed. Agent kinds go only to connections whose visibility
+(the same `visibleAgents` set the DO holds for cases) includes the agent,
+and only for agents of this organization. Settings kinds go by the role read
+from `member` when the notice is sent (`apps/api/src/sync/notices.ts`,
+`SETTINGS_AUDIENCE`). When Postgres can't answer, nobody hears anything.
+Unknown kinds are dropped.
+
+**Where notices come from.** The org API's after-write middleware
+(`apps/api/src/index.ts`) maps the matched route template to kinds through
+the `WRITES` table in `apps/api/src/sync/notices.ts`, resolving the agent
+from the path. A new write route that changes a page adds a line there. Writes
+outside `/v1/orgs/{org}` call `pokeSync(env, org, kinds)` themselves: push
+builds (`builds.ts`), settled eval cases and memory proposals
+(`platform.ts`), and Better Auth's members, invitations, organization and API
+keys (`auth.ts`, by audit action).
+
+**In the app** (`apps/app/src/lib/sync/notice.ts`). The root opens the
+org's sync socket on every page and runs one integration; pages opt in with
+one line where their data is read. A subscription to `agents` or `settings`
+covers every kind under it. Data on screen stays while it refetches, so there
+is no spinner and scroll, selection, view and filters are untouched.
+
+- A TanStack Query: `meta: { notices: ["settings:secrets"] }` on `useQuery`.
+  Active queries refetch; inactive ones are marked stale.
+- A route loader: `staticData: { notices: (match) => ["settings:groups"] }`;
+  `match` has `params` and `loaderData`. Matching routes reload in place.
+- Anything else: `useSyncNotice(organizationId, kinds, onChange)`.
+- Under `/agents/$agentId`, `useAgentNotices(...areas)`
+  (`features/agents/agent-notices.ts`) gives that agent's kinds; the app's
+  `OrgAgent.id` is the slug, `agentId` the id notices name.
 
 ## Health
 
@@ -106,5 +235,10 @@ on the customer's own Postgres, and there is no logical replication.
 ## Tests
 
 `apps/api/test/sync.test.ts` (protocol, isolation, revocation),
+`sync-inbox-agents.test.ts` (agent rows by access, inbox items only to their
+person and only of visible agents, across organizations, read marks, pokes
+from API and platform writes),
+`sync-notices.test.ts` (who hears which change notice, across roles,
+agents and organizations),
 `sync-simulation.test.ts` (seeded faults: lost pokes, dropped frames,
 reconnects, rebuilds) and `sync-large.test.ts` (30,000 cases).

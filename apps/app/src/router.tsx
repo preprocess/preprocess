@@ -13,11 +13,10 @@ export function getRouter() {
     // Revisiting a page within 15 s reuses its loader data; any write the
     // browser makes marks it stale first (lib/data-changed.ts).
     defaultStaleTime: 15_000,
-    // Resting on or focusing a link for 200 ms loads its page; that data
-    // serves the click for 30 s. A pointer crossing the sidebar on its way
-    // elsewhere passes each item faster, so it preloads none of them.
+    // Resting on or focusing a link for 50 ms loads its page, so even a quick
+    // click finds it on the way; that data serves the click for 30 s.
     defaultPreload: "intent",
-    defaultPreloadDelay: 200,
+    defaultPreloadDelay: 50,
     defaultPreloadStaleTime: 30_000,
   });
 }

@@ -12,7 +12,7 @@ import {
 } from "@preprocess/ui/components/loading-button";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { Plus, X } from "@preprocess/ui/lib/icons";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 
 import {
@@ -146,17 +146,30 @@ export function KeysAndWebhooks() {
   );
 }
 
-function ApiKeysSection() {
-  const organizationId = useOrganizationId();
-  const queryClient = useQueryClient();
-  const queryKey = ["api-keys", organizationId];
-  const keys = useQuery({
-    queryKey,
+/** The organization's API keys, newest first. */
+export const apiKeysQuery = (organizationId: string) =>
+  queryOptions({
+    queryKey: ["api-keys", organizationId],
+    meta: { notices: ["settings:api-keys"] },
     queryFn: () =>
       apiFetch<{ apiKeys: ApiKey[] }>(
         `/api/auth/api-key/list?organizationId=${encodeURIComponent(organizationId)}&sortBy=createdAt&sortDirection=desc`,
       ).then((body) => body.apiKeys),
   });
+
+/** The organization's webhook endpoints. */
+export const webhooksQuery = (organizationId: string) =>
+  queryOptions({
+    queryKey: ["webhooks", organizationId],
+    meta: { notices: ["settings:webhooks"] },
+    queryFn: () => orgApi<Endpoint[]>(organizationId, "/webhooks"),
+  });
+
+function ApiKeysSection() {
+  const organizationId = useOrganizationId();
+  const queryClient = useQueryClient();
+  const { queryKey } = apiKeysQuery(organizationId);
+  const keys = useQuery(apiKeysQuery(organizationId));
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey });
@@ -341,11 +354,8 @@ function CreateKeyDialog({
 function WebhooksSection() {
   const organizationId = useOrganizationId();
   const queryClient = useQueryClient();
-  const queryKey = ["webhooks", organizationId];
-  const endpoints = useQuery({
-    queryKey,
-    queryFn: () => orgApi<Endpoint[]>(organizationId, "/webhooks"),
-  });
+  const { queryKey } = webhooksQuery(organizationId);
+  const endpoints = useQuery(webhooksQuery(organizationId));
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Endpoint | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey });

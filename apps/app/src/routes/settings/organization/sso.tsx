@@ -1,7 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { SsoPanel } from "../../../features/settings/sso-panel";
-
+// Merged into Identity (PRE-186); the search params come along.
 export const Route = createFileRoute("/settings/organization/sso")({
-  component: SsoPanel,
+  beforeLoad: ({ location }) => {
+    throw redirect({
+      to: "/settings/organization/identity",
+      search: { ...location.search, tab: "sso" },
+    });
+  },
 });

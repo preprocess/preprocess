@@ -158,7 +158,6 @@ export type Settings = {
   searchCases?: boolean;
   timeoutSeconds: number | null;
   toolRetries: number | null;
-  sandboxImage: string | null;
   evals: { onPush: boolean };
   schedules: Record<string, { previews: boolean }>;
 };

@@ -22,6 +22,7 @@ import { useRef, useState, type FormEvent } from "react";
 
 import { EvalRunsArt, EvalSuiteCasesArt } from "../../components/empty-art";
 
+import { useAgentNotices } from "../agents/agent-notices";
 import { orgApi } from "../auth/client";
 import {
   SettingsConfirmBody,
@@ -342,6 +343,8 @@ function RunSuiteForm({
 }>) {
   const { state } = useOrgJson<AgentDeploymentSummary[]>(
     `/agents/${encodeURIComponent(agentSlug)}/deployments`,
+    undefined,
+    useAgentNotices("deployments"),
   );
   const ready =
     state.kind === "ready"

@@ -425,6 +425,12 @@ export default Alchemy.Stack(
         API_URL: appDomain
           ? `https://${appDomain}/v1`
           : Output.map(app.url, (url) => `${url}/v1`),
+        // The production docs origin for canonicals and the sitemap; any
+        // other host (workers.dev, staging, previews) sends noindex. A
+        // self-hosted install without a docs domain sets none.
+        ...(docsDomain
+          ? { DOCS_URL: `https://${docsDomain}` }
+          : !selfHost && { DOCS_URL: publicDocsUrl }),
         ...(!selfHost && { STATUS_URL: publicStatusUrl }),
       },
     });

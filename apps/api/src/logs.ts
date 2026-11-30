@@ -10,6 +10,7 @@ import type { LogLevel, LogRecord } from "@preprocess/logs";
 import { sql } from "drizzle-orm";
 
 import type { Env } from "./env.ts";
+import { indexLogs } from "./log-index.ts";
 import { meter } from "./metering.ts";
 
 export type LogQuery = {
@@ -17,6 +18,8 @@ export type LogQuery = {
   agentId?: string | undefined;
   deploymentId?: string | undefined;
   caseId?: string | undefined;
+  // Only records from agents' runs, leaving out the API's own records.
+  agents?: boolean | undefined;
   level?: LogLevel | undefined;
   search?: string | undefined;
   from?: string | undefined;
@@ -50,7 +53,7 @@ const DEFAULT_RANGE_DAYS = 7;
 const MAX_RANGE_DAYS = 31;
 export const TABLE = "logs.run_logs";
 
-const range = (q: LogQuery) => {
+export const range = (q: LogQuery) => {
   const to = q.to ? new Date(q.to) : new Date();
   const earliest = to.getTime() - MAX_RANGE_DAYS * DAY;
   const from = q.from
@@ -62,6 +65,7 @@ const range = (q: LogQuery) => {
 const matches = (q: LogQuery, r: LogRecord, from: string, to: string) => {
   if (r.organizationId !== q.organizationId) return false;
   if (q.agentId && r.agentId !== q.agentId) return false;
+  if (q.agents && !r.agentId) return false;
   if (q.deploymentId && r.deploymentId !== q.deploymentId) return false;
   if (q.caseId && r.caseId !== q.caseId) return false;
   if (q.level && r.level !== q.level) return false;
@@ -102,43 +106,99 @@ export const r2Store = (bucket: R2Bucket): LogStore => ({
   async query(q) {
     const { from, to } = range(q);
     const [fromIso, toIso] = [from.toISOString(), to.toISOString()];
-    const found: LogRecord[] = [];
-    // Newest day first; ids sort by time, so once a day yields enough the
-    // older days cannot hold anything newer.
-    for (
-      let day = Date.UTC(
-        to.getUTCFullYear(),
-        to.getUTCMonth(),
-        to.getUTCDate(),
-      );
-      day >= from.getTime() - DAY && found.length <= q.limit;
-      day -= DAY
-    ) {
+    const list = async (prefix: string, delimiter?: string) => {
+      const keys: string[] = [];
+      const folders: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await bucket.list({
+          prefix,
+          ...(delimiter && { delimiter }),
+          ...(cursor && { cursor }),
+        });
+        keys.push(...page.objects.map((o) => o.key));
+        folders.push(...page.delimitedPrefixes);
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+      return { keys, folders };
+    };
+    const keysOf = async (day: number) => {
       const parts = [
         q.organizationId,
         new Date(day).toISOString().slice(0, 10),
       ];
       if (q.agentId) parts.push(q.agentId, ...(q.caseId ? [q.caseId] : []));
       const prefix = `${parts.join("/")}/`;
-      const keys: string[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await bucket.list({ prefix, ...(cursor && { cursor }) });
-        keys.push(...page.objects.map((o) => o.key));
-        cursor = page.truncated ? page.cursor : undefined;
-      } while (cursor);
-      const wanted =
-        q.caseId && !q.agentId
-          ? keys.filter((k) => k.split("/")[3] === q.caseId)
-          : keys;
-      const bodies = await Promise.all(
-        wanted.map(async (key) => (await bucket.get(key))?.text() ?? ""),
+      // Across agents, the agent folders are listed one by one, which skips
+      // the organization's records with no agent.
+      const keys =
+        q.agents && !q.agentId
+          ? (
+              await Promise.all(
+                (await list(prefix, "/")).folders
+                  .filter((folder) => !folder.endsWith("/_/"))
+                  .map(async (folder) => (await list(folder)).keys),
+              )
+            ).flat()
+          : (await list(prefix)).keys;
+      // A file is named for its first record, so one named at or after the
+      // cursor holds nothing older than it.
+      return keys.filter(
+        (k) =>
+          (!q.caseId || q.agentId || k.split("/")[3] === q.caseId) &&
+          (!q.cursor ||
+            k.slice(k.lastIndexOf("/") + 1, -".ndjson".length) < q.cursor),
       );
-      for (const line of bodies.join("\n").split("\n")) {
-        if (!line) continue;
-        const record = JSON.parse(line) as LogRecord;
-        if (matches(q, record, fromIso, toIso)) found.push(record);
-      }
+    };
+    const days: number[] = [];
+    for (
+      let day = Date.UTC(
+        to.getUTCFullYear(),
+        to.getUTCMonth(),
+        to.getUTCDate(),
+      );
+      day >= from.getTime() - DAY;
+      day -= DAY
+    )
+      days.push(day);
+    const found: LogRecord[] = [];
+    // Newest day first; ids sort by time, so once a day yields enough the
+    // older days cannot hold anything newer. A week of days is listed at
+    // once, and their files are read eight at a time in day order, keeping
+    // only whole days up to the one that yields enough.
+    for (let i = 0; i < days.length && found.length <= q.limit; i += 7) {
+      const listed = await Promise.all(days.slice(i, i + 7).map(keysOf));
+      const queue = listed.flatMap((keys, day) =>
+        keys.map((key) => ({ key, day })),
+      );
+      const read = listed.map((): LogRecord[] => []);
+      const left = listed.map((keys) => keys.length);
+      let settled = 0;
+      const settle = () => {
+        while (
+          found.length <= q.limit &&
+          settled < listed.length &&
+          left[settled] === 0
+        )
+          found.push(...read[settled++]!);
+      };
+      settle();
+      let next = 0;
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          while (found.length <= q.limit && next < queue.length) {
+            const { key, day } = queue[next++]!;
+            const body = (await (await bucket.get(key))?.text()) ?? "";
+            for (const line of body.split("\n")) {
+              if (!line) continue;
+              const record = JSON.parse(line) as LogRecord;
+              if (matches(q, record, fromIso, toIso)) read[day]!.push(record);
+            }
+            left[day]!--;
+            settle();
+          }
+        }),
+      );
     }
     found.sort((a, b) => (a.id < b.id ? 1 : -1));
     const records = found.slice(0, q.limit);
@@ -211,6 +271,7 @@ export const logSql = (q: LogQuery) => {
   eq("deploymentId", q.deploymentId);
   eq("caseId", q.caseId);
   eq("level", q.level);
+  if (q.agents) where.push(`"agentId" IS NOT NULL`);
   if (q.cursor) where.push(`"id" < ${literal(q.cursor)}`);
   if (q.search) {
     const like = literal(`%${q.search.toLowerCase()}%`);
@@ -381,6 +442,7 @@ const summarize = async (
 // organization whose summaries cannot be written (deleted since) is skipped.
 export const ingestLogs = async (env: Env, records: LogRecord[]) => {
   await logStore(env).write(records);
+  await indexLogs(env, records);
   const byOrg = new Map<string, Tally[]>();
   for (const t of tallies(records))
     byOrg.set(t.organizationId, [...(byOrg.get(t.organizationId) ?? []), t]);

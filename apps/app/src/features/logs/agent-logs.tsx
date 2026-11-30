@@ -6,8 +6,13 @@ import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { ChevronDown } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import { LEVELS, type LogLevel } from "@preprocess/logs";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import {
   LogsArt,
@@ -18,6 +23,7 @@ import {
 import { parseAgentCaseRef } from "../agent-cases/agent-case-ref";
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError, orgApi } from "../auth/client";
+import { preloadWholeLog, wholeLog } from "./whole-log";
 import {
   SettingsCard,
   SettingsEmpty,
@@ -46,6 +52,8 @@ export type Log = {
   readonly durationMs: number | null;
   readonly traceId: string | null;
   readonly spanId: string | null;
+  // The case run the record belongs to, whose trace it links.
+  readonly runId?: string | null;
   readonly error: {
     readonly message: string;
     readonly why?: string;
@@ -53,6 +61,8 @@ export type Log = {
     readonly status?: number;
   } | null;
   readonly data: Readonly<Record<string, unknown>>;
+  // Data too large to list, fetched whole when the row opens.
+  readonly dataTruncated?: boolean;
 };
 
 type LogPage = { logs: Log[]; cursor: string | null };
@@ -94,12 +104,6 @@ const timeFormat = new Intl.DateTimeFormat(undefined, {
   hourCycle: "h23",
 });
 
-type State =
-  | { kind: "loading" }
-  | { kind: "missing" }
-  | { kind: "failed"; error: unknown }
-  | { kind: "ready"; logs: Log[]; cursor: string | null };
-
 function useDebounced(value: string, ms: number) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -121,57 +125,43 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const search = useDebounced(query.trim(), 300);
-  const [agentId, setAgentId] = useState<string | null>(null);
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [loadingOlder, setLoadingOlder] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    setState({ kind: "loading" });
-    (async () => {
-      const agent = await orgApi<{ id: string }>(
-        organizationId,
-        `/agents/${encodeURIComponent(agentSlug)}`,
-      );
+  const pages = useInfiniteQuery({
+    queryKey: ["agent-logs", organizationId, agentSlug, search],
+    initialPageParam: null as { agentId: string; cursor: string } | null,
+    queryFn: async ({ pageParam }) => {
+      const agentId =
+        pageParam?.agentId ??
+        (
+          await orgApi<{ id: string }>(
+            organizationId,
+            `/agents/${encodeURIComponent(agentSlug)}`,
+          )
+        ).id;
       const page = await orgApi<LogPage>(
         organizationId,
-        logsPath(agent.id, search),
+        logsPath(agentId, search, pageParam?.cursor),
       );
-      if (!live) return;
-      setAgentId(agent.id);
-      setState({ kind: "ready", logs: page.logs, cursor: page.cursor });
-    })().catch((error: unknown) => {
-      if (!live) return;
-      setState(
-        error instanceof ApiError && error.status === 404
-          ? { kind: "missing" }
-          : { kind: "failed", error },
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [organizationId, agentSlug, search]);
-
-  const loadOlder = async () => {
-    if (state.kind !== "ready" || !state.cursor || !agentId) return;
-    setLoadingOlder(true);
-    try {
-      const page = await orgApi<LogPage>(
-        organizationId,
-        logsPath(agentId, search, state.cursor),
-      );
-      setState({
-        kind: "ready",
-        logs: [...state.logs, ...page.logs],
-        cursor: page.cursor,
-      });
-    } catch (error) {
-      setState({ kind: "failed", error });
-    } finally {
-      setLoadingOlder(false);
-    }
-  };
+      return { agentId, ...page };
+    },
+    getNextPageParam: (page) =>
+      page.cursor ? { agentId: page.agentId, cursor: page.cursor } : undefined,
+    placeholderData: (previous) => previous,
+  });
+  const state = pages.data
+    ? pages.isFetchNextPageError
+      ? { kind: "failed" as const, error: pages.error }
+      : {
+          kind: "ready" as const,
+          logs: pages.data.pages.flatMap((page) => page.logs),
+          cursor: pages.data.pages.at(-1)?.cursor ?? null,
+        }
+    : pages.isError
+      ? pages.error instanceof ApiError && pages.error.status === 404
+        ? { kind: "missing" as const }
+        : { kind: "failed" as const, error: pages.error }
+      : { kind: "loading" as const };
+  const loadingOlder = pages.isFetchingNextPage;
+  const loadOlder = () => pages.fetchNextPage();
 
   const logs = state.kind === "ready" ? state.logs : [];
   const counts = new Map<Filter, number>([["all", logs.length]]);
@@ -281,16 +271,29 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
   );
 }
 
-/** Logs as rows in one card; a row opens to show its details. */
+/**
+ * Logs as rows in one card; a row opens to show its details. With
+ * `agentNames` (agent id to name) each message names its agent, or Platform.
+ */
 export function LogList({
   logs,
   agentSlug,
-}: Readonly<{ logs: readonly Log[]; agentSlug?: string }>) {
+  agentNames,
+}: Readonly<{
+  logs: readonly Log[];
+  agentSlug?: string;
+  agentNames?: ReadonlyMap<string, string>;
+}>) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <SettingsCard className="flex flex-col divide-y divide-border/60">
+    <SettingsCard className="flex flex-col divide-y divide-border/60 [contain:inline-size]">
       {logs.map((log) => (
         <LogRow
+          agentName={
+            agentNames
+              ? ((log.agentId && agentNames.get(log.agentId)) ?? "Platform")
+              : undefined
+          }
           agentSlug={agentSlug}
           key={log.id}
           log={log}
@@ -307,15 +310,17 @@ function LogRow({
   open,
   onToggle,
   agentSlug,
+  agentName,
 }: Readonly<{
   log: Log;
   open: boolean;
   onToggle: () => void;
   agentSlug?: string;
+  agentName?: string;
 }>) {
   const at = new Date(log.at);
   const badge = LEVEL_BADGE[log.level];
-  const details: [string, string][] = [
+  const details: [string, ReactNode][] = [
     ["Kind", log.kind],
     ["Source", log.source === "agent" ? "Agent code" : "Platform"],
     ...(log.deploymentId
@@ -327,50 +332,77 @@ function LogRow({
           string,
         ][])
       : []),
-    ...(log.traceId ? ([["Trace", log.traceId]] as [string, string][]) : []),
+    ...(log.runId
+      ? ([
+          [
+            "Trace",
+            <Link
+              className="underline-offset-2 hover:underline"
+              key="trace"
+              params={{ runId: log.runId }}
+              search={agentSlug ? { agent: agentSlug } : {}}
+              to="/settings/organization/observability/$runId"
+            >
+              {log.traceId ?? log.runId}
+            </Link>,
+          ],
+        ] as [string, ReactNode][])
+      : log.traceId
+        ? ([["Trace", log.traceId]] as [string, ReactNode][])
+        : []),
     ...(log.error?.why ? ([["Why", log.error.why]] as [string, string][]) : []),
     ...(log.error?.fix ? ([["Fix", log.error.fix]] as [string, string][]) : []),
   ];
-  const data = Object.keys(log.data).length
-    ? JSON.stringify(log.data, null, 2)
+  const organizationId = useOrganizationId();
+  const client = useQueryClient();
+  const preload = () => preloadWholeLog(client, organizationId, log);
+  const whole = useQuery({
+    ...wholeLog(organizationId, log.id),
+    enabled: open && log.dataTruncated === true,
+  });
+  const fields = whole.data?.data ?? log.data;
+  const data = Object.keys(fields).length
+    ? JSON.stringify(fields, null, 2)
     : null;
   return (
     <div className="flex flex-col">
       <button
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center gap-3 px-5 py-2 text-left outline-none hover:bg-hover focus-visible:bg-hover"
+        className="flex min-h-11 w-full items-center gap-3 px-5 py-2 text-left outline-none hover:bg-hover focus-visible:bg-hover max-sm:flex-wrap max-sm:gap-y-1"
         onClick={onToggle}
+        onFocus={preload}
+        onPointerEnter={preload}
         type="button"
       >
         <time
-          className="w-28 shrink-0 text-caption text-muted-foreground tabular-nums"
+          className="w-28 shrink-0 text-caption text-muted-foreground tabular-nums max-sm:order-2 max-sm:w-auto"
           dateTime={log.at}
           title={at.toLocaleString()}
         >
           {timeFormat.format(at)}
         </time>
-        <Badge className="shrink-0" color={badge.color}>
+        <Badge className="shrink-0 max-sm:order-1" color={badge.color}>
           {badge.label}
         </Badge>
         <span
           className={cn(
-            "min-w-0 flex-1 text-body text-foreground",
+            "min-w-0 flex-1 text-body text-foreground max-sm:order-4 max-sm:basis-full",
             open ? "break-words whitespace-pre-wrap" : "truncate",
           )}
         >
-          {log.message}
+          {agentName ? `${agentName} · ${log.message}` : log.message}
         </span>
         <ChevronDown
           aria-hidden="true"
           className={cn(
-            "shrink-0 text-muted-foreground transition-transform duration-150",
+            "shrink-0 text-muted-foreground transition-transform duration-150 max-sm:order-3 max-sm:ml-auto",
             open && "rotate-180",
           )}
           size={16}
         />
       </button>
       {open ? (
-        <div className="flex flex-col gap-3 px-5 pt-1 pb-4 pl-36">
+        <div className="flex flex-col gap-3 px-5 pt-1 pb-4 sm:pl-36">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-caption">
             {log.caseId ? (
               <>

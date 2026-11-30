@@ -25,6 +25,7 @@ import {
   caseAssignees,
   caseApprovals,
   caseMentions,
+  caseRuns,
   caseSearch,
   cases,
   files,
@@ -48,7 +49,11 @@ import {
   agentOverrides,
   organizationDefaults,
 } from "../src/schema/settings.ts";
-import { logSummaries } from "../src/schema/logs.ts";
+import {
+  logSummaries,
+  runLogCoverage,
+  runLogIndex,
+} from "../src/schema/logs.ts";
 import { agentMemories } from "../src/schema/memories.ts";
 import { datasets } from "../src/schema/datasets.ts";
 import {
@@ -69,6 +74,7 @@ import {
 import { directorySync } from "../src/schema/directory-sync.ts";
 import { feedback } from "../src/schema/feedback.ts";
 import { homeDismissals } from "../src/schema/home.ts";
+import { auditVerifications } from "../src/schema/audit.ts";
 import { otelExports } from "../src/schema/otel.ts";
 import {
   organizationRetention,
@@ -294,6 +300,17 @@ export const seedOrganization = async (name: string) =>
       userId,
       assignedBy: userId,
     });
+    await tx.insert(caseRuns).values({
+      id: newId("run"),
+      organizationId: org,
+      caseId,
+      agentId,
+      deploymentId,
+      number: 1,
+      traceId: "0".repeat(32),
+      status: "waiting",
+      startedAt: now,
+    });
     await tx.insert(idempotencyKeys).values({
       organizationId: org,
       operation: "cases.create",
@@ -424,6 +441,20 @@ export const seedOrganization = async (name: string) =>
       firstAt: new Date(),
       lastAt: new Date(),
     });
+    await tx.insert(runLogIndex).values({
+      organizationId: org,
+      id: `log_${caseId}`,
+      at: new Date(),
+      agentId,
+      caseId,
+      source: "platform",
+      level: "info",
+      kind: "case.started",
+      message: "Case started",
+    });
+    await tx
+      .insert(runLogCoverage)
+      .values({ organizationId: org, since: new Date() });
     await tx.insert(directorySync).values({
       organizationId: org,
       lastSyncAt: new Date(),
@@ -442,6 +473,13 @@ export const seedOrganization = async (name: string) =>
       organizationId: org,
       userId,
       card: "invite-team",
+    });
+    await tx.insert(auditVerifications).values({
+      organizationId: org,
+      verifiedAt: new Date(),
+      ok: true,
+      checkedThroughSeq: 1,
+      anchorsChecked: 0,
     });
     await tx.insert(organizationRetention).values({
       organizationId: org,
@@ -628,6 +666,7 @@ export const tenantTables = {
   model_endpoints: "organization_id",
   cases: "organization_id",
   case_assignees: "organization_id",
+  case_runs: "organization_id",
   idempotency_keys: "organization_id",
   files: "organization_id",
   review_events: "organization_id",
@@ -667,6 +706,8 @@ export const tenantTables = {
   organization_defaults: "organization_id",
   agent_overrides: "organization_id",
   log_summaries: "organization_id",
+  run_log_index: "organization_id",
+  run_log_coverage: "organization_id",
   organization_retention: "organization_id",
   retention_sweeps: "organization_id",
   otel_exports: "organization_id",
@@ -679,6 +720,7 @@ export const tenantTables = {
   organization_purge_objects: "organization_id",
   feedback: "organization_id",
   home_dismissals: "organization_id",
+  audit_verifications: "organization_id",
   sync_heads: "organization_id",
   sync_changes: "organization_id",
 } as const;

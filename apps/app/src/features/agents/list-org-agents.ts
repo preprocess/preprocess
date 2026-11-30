@@ -9,6 +9,8 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 export type OrgAgent = {
   /** The agent's slug, as the API and the URL name it. */
   readonly id: string;
+  /** The agent's id, which change notices name (lib/sync/notice.ts). */
+  readonly agentId: string;
   readonly name: string;
   readonly productionBranch: string;
   readonly productionDeploymentId: string | null;
@@ -46,13 +48,14 @@ const server = createServerOnlyFn(() => import("../../server/api.server"));
 
 const toOrgAgent = (agent: ApiAgent): OrgAgent => ({
   id: agent.slug,
+  agentId: agent.id,
   name: agent.slug,
   productionBranch: agent.productionBranch,
   productionDeploymentId: agent.productionDeploymentId,
 });
 
 /** The organization's agents that aren't archived, by name. */
-export async function orgAgents(): Promise<OrgAgent[]> {
+async function orgAgents(): Promise<OrgAgent[]> {
   const { activeOrgJson } = await server();
   const agents = await activeOrgJson<ApiAgent[]>("/agents");
   return agents.filter((agent) => !agent.archived).map(toOrgAgent);
@@ -66,16 +69,22 @@ export const listOrgAgents = createServerFn({ method: "GET" }).handler(() =>
 export async function orgAgent(slug: string): Promise<OrgAgentDetail | null> {
   const { activeOrgJson } = await server();
   const path = `/agents/${encodeURIComponent(slug)}`;
-  const agent = await activeOrgJson<ApiAgent | null>(path, {
-    notFound: null,
-  });
+  const [agent, recent] = await Promise.all([
+    activeOrgJson<ApiAgent | null>(path, { notFound: null }),
+    activeOrgJson<ApiDeployment[] | null>(
+      `${path}/deployments?environment=production`,
+      { notFound: null },
+    ),
+  ]);
   if (!agent) return null;
-  const deployment = agent.productionDeploymentId
-    ? await activeOrgJson<ApiDeployment | null>(
-        `${path}/deployments/${encodeURIComponent(agent.productionDeploymentId)}`,
+  const id = agent.productionDeploymentId;
+  const deployment = !id
+    ? null
+    : (recent?.find((candidate) => candidate.id === id) ??
+      (await activeOrgJson<ApiDeployment | null>(
+        `${path}/deployments/${encodeURIComponent(id)}`,
         { notFound: null },
-      )
-    : null;
+      )));
   return {
     ...toOrgAgent(agent),
     production: deployment && {
