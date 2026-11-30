@@ -1,6 +1,7 @@
 import type { AnyRoute } from "@tanstack/react-router";
 import { createMiddleware, createStart } from "@tanstack/react-start";
 
+import { activeOrganizationHeaders } from "./lib/active-organization";
 import { routeTree } from "./routeTree.gen";
 
 const CHUNK_OPTIONS = [
@@ -40,6 +41,11 @@ const settleRouteChunks = createMiddleware().server(async ({ next }) => {
   return next();
 });
 
+const sendActiveOrganization = createMiddleware({ type: "function" }).client(
+  ({ next }) => next({ headers: activeOrganizationHeaders() }),
+);
+
 export const startInstance = createStart(() => ({
   requestMiddleware: [settleRouteChunks],
+  functionMiddleware: [sendActiveOrganization],
 }));

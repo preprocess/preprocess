@@ -34,6 +34,7 @@ import {
   loadMonitoring,
   startMonitoring,
 } from "../features/monitoring/posthog";
+import { setActiveOrganization } from "../lib/active-organization";
 import { onDataChanged } from "../lib/data-changed";
 import { loadRequiredCheckout } from "../features/organizations/billing";
 import { OrganizationsProvider } from "../features/organizations/organizations-context";
@@ -196,6 +197,7 @@ function RootComponent() {
   const router = useRouter();
   const userId = session?.user.id;
   const organizationId = session?.organizationId ?? null;
+  setActiveOrganization(organizationId);
   useEffect(
     () =>
       startMonitoring(monitoring, userId ? { userId, organizationId } : null),
