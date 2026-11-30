@@ -14,14 +14,14 @@ export const Route = createFileRoute("/cases/")({
   validateSearch: (search: Record<string, unknown>): CasesSearchParams =>
     casesSearchForUrl(parseCasesSearch(search)),
   loader: async () => {
-    const { access, seeded } = await loadCasesPage();
-    return { access, seeded };
+    const { access, directory, seeded } = await loadCasesPage();
+    return { access, directory, seeded };
   },
   component: CasesIndexPage,
 });
 
 function CasesIndexPage() {
-  const { access, seeded } = Route.useLoaderData();
+  const { access, directory, seeded } = Route.useLoaderData();
   const search = parseCasesSearch(Route.useSearch());
   const navigate = Route.useNavigate();
 
@@ -33,6 +33,7 @@ function CasesIndexPage() {
           replace: meta?.replace ?? true,
         });
       }}
+      directory={directory}
       seeded={seeded}
       search={search}
       startAgents={access.startAgents}
