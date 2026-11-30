@@ -198,26 +198,25 @@ npx preprocess cases create --text "Code this invoice." --file ./invoice.pdf
 curl -X POST {api}/orgs/$PREPROCESS_ORG/files \\
   -H "Authorization: Bearer $PREPROCESS_API_KEY" \\
   -F file=@invoice.pdf
-
 # 2. Start the case with the returned file id
-
-curl -X POST
-{api}/orgs/$PREPROCESS*ORG/cases \\ -H "Authorization: Bearer
-$PREPROCESS_API_KEY"
-\\ -H "Content-Type: application/json" \\ -H "Idempotency-Key: invoice-4471" \\
--d '{ "agent": "invoices", "text": "Code this invoice.", "files": ["file*..."]
-}'`} />
+curl -X POST {api}/orgs/$PREPROCESS_ORG/cases \\
+  -H "Authorization: Bearer $PREPROCESS_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: invoice-4471" \\
+  -d '{ "agent": "invoices", "text": "Code this invoice.", "files": ["file_..."] }'`}
+    />
 
   </Tab>
 </Tabs>
 
-The API returns `202 Accepted` immediately with the case ID and status URL:
+The API returns `202 Accepted` immediately with the case ID and the URL to poll:
 
 ```json
 {
   "id": "case_01J...",
   "status": "queued",
-  "url": "https://app.preprocess.com/cases/case_01J..."
+  "statusUrl": "https://app.preprocess.com/v1/orgs/org_.../cases/case_01J...",
+  "createdAt": "2026-11-30T12:00:00.000Z"
 }
 ```
 
@@ -229,7 +228,8 @@ case instead of starting a duplicate.
 Once the agent reads the invoice, calls `find_vendor`, and fills in the schema,
 the case settles in `waiting` because `vendor` and `total` require human review.
 
-1. Open the case in the app from **Cases** (or the `url` returned above).
+1. Open the case in the app from **Cases** (or the `url` field of
+   `GET /cases/{id}`).
 2. In the **Review** tab, confirm or edit `vendor` and `total`. Editing a field
    automatically marks dependent answers `stale`.
 3. Select **Complete**. Preprocess runs `totalsMatch` and `allReviewed` again

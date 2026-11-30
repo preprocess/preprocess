@@ -20,7 +20,7 @@ default):
   on the active production deployment by default.
 - **Preview:** Deploys from any other branch—or outside a Git repo—never affect
   production traffic. Target a preview explicitly with `--deployment <id>` in
-  `preprocess cases create` or `preprocess evals run`, or `deploymentId` in the
+  `preprocess cases create` or `preprocess evals run`, or `deployment` in the
   API.
 - **Schedules on previews:** Cron schedules run on production only unless a
   schedule sets `previews: true` (and the deployment is still the newest live
@@ -46,28 +46,27 @@ and [Evals](/concepts/evals).
 
 ### Preprocess Cloud
 
-Preprocess Cloud runs in the **US region**. Your cases, files, secrets, audit
-logs, and agent model inference stay in the US.
+Preprocess Cloud stores your data in the **United States**: the database is in
+the US, and files, run capture, run logs, and audit copies are stored in Western
+North America. Our code runs on a global network. The `kimi-k3.1-pro` and
+`deepseek-v4.1-flash` models are served in the US. We don't offer data storage
+outside the US.
 
-<Callout title="Document OCR on Preprocess Cloud">
-  Document OCR requests are processed on a global endpoint with no regional
-  pinning, so files sent for OCR may be processed outside the US. If you require
-  strict regional or private OCR processing, self-host Preprocess and configure
-  a regional or private `ocr` endpoint in `MODEL_ENDPOINTS`.
+<Callout title="Processing that may leave the US">
+  Document OCR runs on a global endpoint, and the `qwen3.8-27b` model runs with
+  no region set, so content sent to either may be processed outside the US. If
+  you need regional or private processing, self-host Preprocess and point OCR
+  and models at your own endpoints.
 </Callout>
+
+Customers in the EU, EEA, UK, or Switzerland are covered by the Standard
+Contractual Clauses in our DPA. See the
+[privacy policy](https://preprocess.com/privacy) and the
+[subprocessor list](https://preprocess.com/subprocessors).
 
 ### Self-hosted installs
 
-When self-hosting, your data stays inside your own Cloudflare account and
-Postgres database:
-
-- Place your Postgres database in your chosen region.
-- Set `R2_LOCATION_HINT` (for example `wnam`, `enam`, or `weur`) to guide bucket
-  placement.
-- Point `MODEL_ENDPOINTS` at regional or private endpoints for models and OCR so
-  payloads stay within your network boundary.
-
-You can also run multiple isolated self-hosted environments (such as
-`selfhost-staging` and `selfhost-prod`) in one Cloudflare account with
-`preprocess install --stage`. See
-[Self-hosting on Cloudflare](/deploy-and-operate/self-hosting).
+A self-hosted install keeps your data in your own infrastructure, in the region
+you choose, and can send model and OCR requests to regional or private
+endpoints. See [Self-hosting](/deploy-and-operate/self-hosting) and
+[Pointing at model and OCR endpoints](/deploy-and-operate/self-hosting#pointing-at-model-and-ocr-endpoints).

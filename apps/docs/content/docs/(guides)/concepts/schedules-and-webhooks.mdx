@@ -67,23 +67,42 @@ subscribe to specific event types and `agentIds` (`null` for all agents).
 
 ### Event types
 
-| Event type         | When it fires              | Payload highlights                                                                                                 |
-| ------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `case.completed`   | A case reaches `completed` | `case` ref, `answers` (inlined under 256 KB, else `null`), and `answersUrl`                                        |
-| `case.failed`      | A case reaches `failed`    | `case` ref and `error` (`code`, `message`)                                                                         |
-| `case.needs_group` | A case waits on a group    | `case` ref, `group` (`id`, `slug`, `name`), `reason`, and optional `approval` (`id`, `level`, `target`, `payload`) |
+| Event type         | When it fires              | Payload highlights                                                                                                                 |
+| ------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `case.completed`   | A case reaches `completed` | `data.case`, `data.answers` (inlined under 256 KB, else `null`), and `data.answersUrl`                                             |
+| `case.failed`      | A case reaches `failed`    | `data.case` and `data.error` (`code`, `message`)                                                                                   |
+| `case.needs_group` | A case waits on a group    | `data.case`, `data.group` (`id`, `slug`, `name`), `data.reason`, and optional `data.approval` (`id`, `level`, `target`, `payload`) |
 
-Halted and cancelled cases do not emit webhooks.
+Halted and cancelled cases do not emit webhooks. Every delivery wraps its event
+in the same envelope: a delivery `id`, `type`, `createdAt`, `organization`
+(`id`, `slug`), and `data`. `data.case` carries the case `id`, `agent` (`id`,
+`slug`), `deployment` (`id`, `environment`), `status`, `source`,
+`idempotencyKey`, `url` (the case in the app), and `statusUrl` (the case in the
+API).
 
 <Tabs items={["case.completed", "case.needs_group"]}>
   <Tab value="case.completed">
 
 ```json
 {
+  "id": "msg_01J...",
   "type": "case.completed",
-  "case": { "id": "case_01J...", "agent": "invoices", "status": "completed" },
-  "answers": { "vendor": "v_001", "total": 812 },
-  "answersUrl": "https://app.preprocess.com/v1/orgs/org_.../cases/case_01J..."
+  "createdAt": "2026-11-30T12:00:00.000Z",
+  "organization": { "id": "org_...", "slug": "acme" },
+  "data": {
+    "case": {
+      "id": "case_01J...",
+      "agent": { "id": "agt_...", "slug": "invoices" },
+      "deployment": { "id": "dep_...", "environment": "production" },
+      "status": "completed",
+      "source": "api",
+      "idempotencyKey": "invoice-4471",
+      "url": "https://app.preprocess.com/cases/agt_.../case_01J...",
+      "statusUrl": "https://app.preprocess.com/v1/orgs/org_.../cases/case_01J..."
+    },
+    "answers": { "vendor": "v_001", "total": 812 },
+    "answersUrl": "https://app.preprocess.com/v1/orgs/org_.../cases/case_01J..."
+  }
 }
 ```
 
@@ -92,14 +111,34 @@ Halted and cancelled cases do not emit webhooks.
 
 ```json
 {
+  "id": "msg_01J...",
   "type": "case.needs_group",
-  "case": { "id": "case_01J...", "agent": "invoices", "status": "waiting" },
-  "group": {
-    "id": "grp_...",
-    "slug": "finance-leads",
-    "name": "Finance Leads"
-  },
-  "reason": "Tool pay_invoice requires approval"
+  "createdAt": "2026-11-30T12:00:00.000Z",
+  "organization": { "id": "org_...", "slug": "acme" },
+  "data": {
+    "case": {
+      "id": "case_01J...",
+      "agent": { "id": "agt_...", "slug": "invoices" },
+      "deployment": { "id": "dep_...", "environment": "production" },
+      "status": "waiting",
+      "source": "api",
+      "idempotencyKey": "invoice-4471",
+      "url": "https://app.preprocess.com/cases/agt_.../case_01J...",
+      "statusUrl": "https://app.preprocess.com/v1/orgs/org_.../cases/case_01J..."
+    },
+    "group": {
+      "id": "grp_...",
+      "slug": "finance-leads",
+      "name": "Finance Leads"
+    },
+    "reason": "Tool pay_invoice requires approval",
+    "approval": {
+      "id": "apr_...",
+      "level": "tool",
+      "target": "pay_invoice",
+      "payload": { "vendor": "v_001", "amount": 812 }
+    }
+  }
 }
 ```
 
