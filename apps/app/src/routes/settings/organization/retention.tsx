@@ -1,17 +1,10 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
-
-import { loadRetentionRole } from "../../../features/settings/retention-api";
-import { RetentionPanel } from "../../../features/settings/retention-panel";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/settings/organization/retention")({
-  loader: async () => {
-    const role = await loadRetentionRole();
-    if (!role) throw notFound();
-    return role;
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: "/settings/organization/audit",
+      search: { ...search, tab: "retention" },
+    });
   },
-  component: OrganizationRetention,
 });
-
-function OrganizationRetention() {
-  return <RetentionPanel role={Route.useLoaderData()} />;
-}

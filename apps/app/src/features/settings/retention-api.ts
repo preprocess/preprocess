@@ -11,6 +11,7 @@ import { currentScenario } from "../../scenarios/current-scenario";
 import type { ScenarioState } from "../../scenarios/scenarios";
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError } from "../auth/client";
+import { useSettingsRole } from "./use-role";
 
 export type RetentionKey =
   "documentsDays" | "runCaptureDays" | "runLogsDays" | "casesDays";
@@ -32,28 +33,16 @@ type Saved =
   | { ok: true; retention: Retention }
   | { ok: false; status: number; message: string };
 
-/** The signed-in person's role where they may manage retention, else null. */
-export const loadRetentionRole = createServerFn({ method: "GET" }).handler(
-  async (): Promise<RetentionRole | null> => {
-    const state = currentScenario().retention;
-    if (state !== "live") return state === "admin" ? "admin" : "owner";
-    const { activeOrganizationId, apiRequest } =
-      await import("../../server/api.server");
-    const member = await apiRequest(
-      `/api/auth/organization/get-active-member-role?organizationId=${encodeURIComponent(await activeOrganizationId())}`,
-    );
-    if (!member.ok) {
-      await member.body?.cancel();
-      return null;
-    }
-    const roles = (await member.json<{ role: string }>()).role.split(",");
-    return roles.includes("owner")
-      ? "owner"
-      : roles.includes("admin")
-        ? "admin"
-        : null;
-  },
-);
+/**
+ * The signed-in person's role where they may manage retention; undefined
+ * until it has loaded, and for anyone else.
+ */
+export function useRetentionRole(): RetentionRole | undefined {
+  const role = useSettingsRole();
+  const state = currentScenario().retention;
+  if (state !== "live") return state === "admin" ? "admin" : "owner";
+  return role === "owner" || role === "admin" ? role : undefined;
+}
 
 const liveRetention = createServerFn({ method: "GET" }).handler(
   async (): Promise<Retention> => {

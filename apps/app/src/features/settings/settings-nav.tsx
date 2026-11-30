@@ -42,8 +42,7 @@ type Page = {
     | "/settings/organization/guardrails"
     | "/settings/organization/sso"
     | "/settings/organization/directory-sync"
-    | "/settings/organization/audit-logs"
-    | "/settings/organization/retention"
+    | "/settings/organization/audit"
     | "/settings/organization/opentelemetry"
     | "/settings/organization/billing"
     | "/settings/organization/api-keys"
@@ -159,11 +158,10 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
         label: "Directory sync",
       },
       {
-        to: "/settings/organization/audit-logs",
-        label: "Audit log",
+        to: "/settings/organization/audit",
+        label: "Audit & data",
         roles: ADMIN_ROLES,
       },
-      { to: "/settings/organization/retention", label: "Retention" },
     ],
   },
 ];
@@ -197,10 +195,9 @@ export function deniedTo(
 // Billing shows only to the Owner, on our cloud with billing on, once the plan
 // has started or billing holds for the organization; License takes its slot on
 // a self-hosted install, for Owners and Admins, and in seeded license states.
-// Retention shows to Owners and Admins, and in seeded retention states. Single
-// sign-on and Directory sync show to Owners and Admins, and in seeded states
-// but "member". Pages with roles show only to those roles, once the role has
-// loaded, so no one lands on a page they can't use.
+// Single sign-on and Directory sync show to Owners and Admins, and in seeded
+// states but "member". Pages with roles show only to those roles, once the role
+// has loaded, so no one lands on a page they can't use.
 
 function useVisible() {
   const owner = useIsOwner();
@@ -209,8 +206,6 @@ function useVisible() {
   const role = useSettingsRole();
   const showBilling =
     owner === true && Boolean(billing.data && billingShown(billing.data));
-  const showRetention =
-    administers === true || currentScenario().retention !== "live";
   const ssoState = currentScenario().sso;
   const showSso =
     ssoState === "live" ? administers === true : ssoState !== "member";
@@ -226,8 +221,6 @@ function useVisible() {
         return showBilling && !showLicense;
       case "/settings/organization/license":
         return showLicense;
-      case "/settings/organization/retention":
-        return showRetention;
       case "/settings/organization/sso":
         return showSso;
       case "/settings/organization/directory-sync":

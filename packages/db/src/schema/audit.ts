@@ -4,7 +4,10 @@
 
 import {
   bigint,
+  boolean,
+  foreignKey,
   index,
+  integer,
   inet,
   jsonb,
   pgEnum,
@@ -14,6 +17,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 
+import { organization } from "./auth.ts";
 import { bytea } from "./columns.ts";
 
 export const auditActor = pgEnum("audit_actor", [
@@ -65,3 +69,26 @@ export const deletedOrganizations = pgTable("deleted_organizations", {
   finalSeq: bigint({ mode: "number" }).notNull(),
   finalHash: bytea().notNull(),
 });
+
+// The last chain verification an Owner or Admin ran, so Audit & data shows it
+// without walking the chain again. Not part of the chain; leaves with the
+// organization.
+export const auditVerifications = pgTable(
+  "audit_verifications",
+  {
+    organizationId: text().primaryKey(),
+    verifiedAt: timestamp({ withTimezone: true }).notNull(),
+    ok: boolean().notNull(),
+    checkedThroughSeq: bigint({ mode: "number" }).notNull(),
+    anchorsChecked: integer().notNull(),
+    breakSeq: bigint({ mode: "number" }),
+    breakReason: text(),
+    breakDay: text(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.organizationId],
+      foreignColumns: [organization.id],
+    }).onDelete("cascade"),
+  ],
+);
