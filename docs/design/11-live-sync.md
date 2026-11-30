@@ -52,10 +52,10 @@ sequenceDiagram
 
 | Frame | Direction | Meaning |
 | --- | --- | --- |
-| `hello {epoch, cursor, access, entities?}` | client → server | Start or restart after a gap. `entities`: what the client keeps; omitted, `case` only. |
+| `hello {epoch, cursor, access, entities?, missing?}` | client → server | Start or restart after a gap. `entities`: what the client keeps; omitted, `case` only. `missing`: of those, the ones it holds none of because its page's seed carried only some (Seeding); omitted, none. |
 | `reset {epoch}` | server → client | Drop every row; a snapshot follows. |
 | `rows {rows, deletes?}` | server → client | Snapshot or catch-up chunk (500 rows). |
-| `ready {epoch, cursor, access}` | server → client | Snapshot or catch-up complete. |
+| `ready {epoch, cursor, access, entities?}` | server → client | Snapshot or catch-up complete. `entities`: on a seed, the entities it carried; omitted, all the hello named. |
 | `changes {from, to, upserts, deletes, access?}` | server → client | Live changes in (from, to]. |
 | `changed {kinds}` | server → client | Data not synced row by row changed; refetch it (Change notices). |
 | `directory` | server → client | Older servers' `changed {kinds: ["directory"]}`; clients accept it for one release. |
@@ -81,10 +81,17 @@ The seed is skipped when the tab already holds current rows, and is null for
 non-members or above 1,000 visible cases when the page needs cases; then the
 socket's own snapshot fills the page as before. Members get a seed only of what
 they may see. `?entities=case,agent,inbox` names what the tab keeps (default
-`case`) and `?need=` what the page shows (default `case`). When cases are too
-many and the page doesn't need them (`/inbox`, `/agents`), the seed leaves them
-out; its access token then names fewer entities, so the socket's hello gets a
-full snapshot rather than a catch-up. The app always keeps all three.
+`case`) and `?need=` what the page shows (default `case`). **A seed carries
+only `need`** (`/cases` cases, `/agents` agents, `/inbox` the inbox), so a
+page pays for nothing it doesn't show; its `ready` names the entities it
+carried, and its access token covers only those. The socket's hello then
+says `missing`: the entities the tab keeps but holds none of. The server
+checks the token against the entities held, continues those from the seed's
+cursor, and sends the missing ones whole in the same catch-up, before
+`ready` with the token of everything kept. Until then a surface of a missing
+entity isn't ready (`SyncConnection.holds`). A hello without `missing`
+(tabs from before it) is answered as before: after a scoped seed its token
+doesn't match, so it gets a full snapshot. The app always keeps all three.
 
 ## Entities
 
@@ -109,8 +116,12 @@ review fields, and `inbox_reads` (`read:<userId>`, that person only). The
 sync object then works out again, from Postgres, the inboxes of the people
 connected, stores what changed at the current version, and sends each person
 only their own items. A case title or agent slug change it notices itself. A
-person nobody was connected as gets theirs worked out at their hello or seed,
-and the catch-up carries what changed while they were away. A change of roles,
+person's stored inbox stays current until a pulled stamp may have changed it
+(`read:<userId>` theirs; any other, or a change of access, everyone's):
+the pull marks it stale in the transaction that moves the cursor past the
+stamp. A hello or seed works out only a stale inbox, so a person nobody was
+connected as gets theirs worked out then, and the catch-up carries what
+changed while they were away; a current one costs no Postgres query. A change of roles,
 groups or grants works out every connected inbox again and sends each
 connection all of its items; clients that keep inbox items also carry the
 organization's access version in their access token, so one that was away
@@ -132,7 +143,8 @@ rows confirm it; a refused write shows them unread again.
 
 **The sidebar's unread count** reads the same rows: the tab's synced inbox once
 it is in, before that the inbox rows of the snapshot the page was rendered with
-(every seed carries them), and otherwise no count. No loader reads it.
+when it carried them (only `/inbox`'s does), and otherwise no count. No loader
+reads it.
 
 The app Worker passes `/v1/*` and `/api/auth/*` to the API Worker before
 TanStack Start, so the socket upgrade and API calls pay for no router work.

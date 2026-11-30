@@ -680,9 +680,10 @@ export const liveCaseRoomPage = createServerFn({ method: "GET" })
  */
 /**
  * The frames a new sync socket would get first, so the page renders with
- * the rows (design doc 11, Seeding): every entity the tab keeps, and at
- * least `need`, what this page shows. Null when what it needs is too much
- * to carry, or when the sync object can't answer: the socket brings it then.
+ * the rows (design doc 11, Seeding): only `need`, what this page shows; the
+ * socket brings the other entities the tab keeps after paint. Null when what
+ * it needs is too much to carry, or when the sync object can't answer: the
+ * socket brings it then.
  */
 export const liveSyncSeed = async ({
   data: need,
