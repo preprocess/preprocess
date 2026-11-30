@@ -229,7 +229,9 @@ jobs:
   smoke:
     name: Staging smoke test
     needs: staging
-    if: needs.staging.outputs.deployed == 'true'
+    if: >-
+      !cancelled() && needs.staging.result == 'success' &&
+      needs.staging.outputs.deployed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging
@@ -263,7 +265,9 @@ jobs:
   staging-checks:
     name: Staging checks (non-blocking)
     needs: staging
-    if: needs.staging.outputs.deployed == 'true'
+    if: >-
+      !cancelled() && needs.staging.result == 'success' &&
+      needs.staging.outputs.deployed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging
@@ -348,7 +352,9 @@ jobs:
   real-models:
     name: Real-model pass
     needs: smoke
-    if: inputs.real_models
+    if:
+      ${{ !cancelled() && needs.smoke.result == 'success' && inputs.real_models
+      }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: staging
@@ -381,7 +387,9 @@ jobs:
   production:
     name: Promote to production
     needs: smoke
-    if: github.event_name == 'push'
+    if: >-
+      !cancelled() && needs.smoke.result == 'success' && github.event_name ==
+      'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: production
