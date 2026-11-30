@@ -199,7 +199,8 @@ const Home = z
               description: "A production deployment serves cases",
             }),
             hours: z.array(z.number().int()).openapi({
-              description: "Cases started in each of the last 24 hours",
+              description:
+                "Cases started in each of the last 24 hours; empty with omit=synced",
             }),
           }),
         ),
@@ -221,11 +222,22 @@ const Home = z
       .nullable()
       .openapi({
         description:
-          "The newest production cases, for anyone who can see an agent's cases",
+          "The newest production cases, for anyone who can see an agent's cases; null with omit=synced",
       }),
     deployed: z.boolean().openapi({
       description: "A production deployment of some agent serves cases",
     }),
+    deploys: z.number().int().nullable().openapi({
+      description:
+        "Deployments in the last 24 hours, as today.deploys; Developers, Owners and Admins",
+    }),
+    groups: z
+      .array(z.object({ id: z.string(), slug: z.string(), name: z.string() }))
+      .optional()
+      .openapi({
+        description:
+          "The organization's groups by name, which name the groups inbox items wait on; only with omit=synced",
+      }),
     today: z
       .object({
         running: z.number().int(),
@@ -242,7 +254,8 @@ const Home = z
       })
       .nullable()
       .openapi({
-        description: "Case counts across the agents the person can see",
+        description:
+          "Case counts across the agents the person can see; null with omit=synced",
       }),
     activity: z
       .object({
@@ -258,7 +271,7 @@ const Home = z
       .nullable()
       .openapi({
         description:
-          "Cases started, completed and failed in each of the last 24 hours; Developers, Owners and Admins",
+          "Cases started, completed and failed in each of the last 24 hours; Developers, Owners and Admins; null with omit=synced",
       }),
     members: z
       .object({
@@ -290,10 +303,10 @@ const Home = z
         agent: AgentRef.nullable().openapi({
           description: "The first agent to serve production",
         }),
-        firstCase: z
-          .object({ id: z.string() })
-          .nullable()
-          .openapi({ description: "That agent's first production case" }),
+        firstCase: z.object({ id: z.string() }).nullable().openapi({
+          description:
+            "That agent's first production case; null with omit=synced",
+        }),
         invited: z.number().int().openapi({
           description: "Invitations ever sent; Owners and Admins, else 0",
         }),
@@ -413,7 +426,14 @@ const regressedAgents = async (tx: Tx) => {
     .orderBy(asc(agents.slug));
 };
 
-const developerCards = async (tx: Tx, userId: string, now: Date) => {
+// With `synced`, the cards the app works out from live sync rows are left
+// out: review-failed-cases here, deploy-first-agent in managerCards.
+const developerCards = async (
+  tx: Tx,
+  userId: string,
+  now: Date,
+  synced: boolean,
+) => {
   const latest = await latestDeployments(tx);
   const reauth = await tx
     .select({ slug: mcpServers.slug })
@@ -421,15 +441,17 @@ const developerCards = async (tx: Tx, userId: string, now: Date) => {
     .innerJoin(mcpServers, eq(mcpServers.id, mcpConnections.serverId))
     .where(inArray(mcpConnections.status, ["needs_reauth", "revoked"]))
     .orderBy(asc(mcpServers.slug));
-  const [failed] = await tx
-    .select({ n: count() })
-    .from(cases)
-    .where(
-      and(
-        eq(cases.status, "failed"),
-        gte(cases.updatedAt, new Date(now.getTime() - DAY)),
-      ),
-    );
+  const [failed] = synced
+    ? []
+    : await tx
+        .select({ n: count() })
+        .from(cases)
+        .where(
+          and(
+            eq(cases.status, "failed"),
+            gte(cases.updatedAt, new Date(now.getTime() - DAY)),
+          ),
+        );
   const regressed = await regressedAgents(tx);
   const sources = await tx
     .selectDistinct({ source: deployments.source })
@@ -524,12 +546,15 @@ const managerCards = async (
   org: string,
   plan: Plan,
   now: Date,
+  synced: boolean,
 ) => {
-  const [agent] = await tx
-    .select({ id: agents.id })
-    .from(agents)
-    .where(isNull(agents.archivedAt))
-    .limit(1);
+  const [agent] = synced
+    ? [{ id: "" }]
+    : await tx
+        .select({ id: agents.id })
+        .from(agents)
+        .where(isNull(agents.archivedAt))
+        .limit(1);
   const [members] = await tx
     .select({ n: count() })
     .from(member)
@@ -628,7 +653,15 @@ export const homeRoutes = new OpenAPIHono<{
       path: "/home",
       tags: ["Home"],
       summary: "The signed-in person's home page",
-      request: { params: OrgParam },
+      request: {
+        params: OrgParam,
+        query: z.object({
+          omit: z.enum(["synced"]).optional().openapi({
+            description:
+              "synced: leave out what a client holding the organization's live sync rows works out itself (cases, today, activity, agents' hours, and the review-failed-cases and deploy-first-agent cards)",
+          }),
+        }),
+      },
       responses: {
         200: {
           content: { "application/json": { schema: Home } },
@@ -640,6 +673,7 @@ export const homeRoutes = new OpenAPIHono<{
     async (c) => {
       const userId = person(c.var.caller);
       const org = c.var.org;
+      const synced = c.req.valid("query").omit === "synced";
       const now = new Date();
       const since = new Date(now.getTime() - DAY);
       const manager =
@@ -685,10 +719,10 @@ export const homeRoutes = new OpenAPIHono<{
         const builds = roles.developer || manager;
 
         const managing = plan
-          ? await managerCards(c.env, tx, org, plan, now)
+          ? await managerCards(c.env, tx, org, plan, now, synced)
           : null;
         const developing = roles.developer
-          ? await developerCards(tx, userId, now)
+          ? await developerCards(tx, userId, now, synced)
           : null;
         const [worked] = roles.operator
           ? await tx
@@ -722,9 +756,9 @@ export const homeRoutes = new OpenAPIHono<{
           ]),
         ].filter((name) => !gone.has(name));
 
-        const visible = await visibleAgents(tx, c.var.caller);
+        const visible = synced ? [] : await visibleAgents(tx, c.var.caller);
         const recent =
-          visible === null || visible.length
+          !synced && (visible === null || visible.length)
             ? await tx
                 .select({
                   id: cases.id,
@@ -753,6 +787,14 @@ export const homeRoutes = new OpenAPIHono<{
             .from(cases)
             .where(and(seen, where))
             .then((rows) => rows[0]?.n ?? 0);
+        const deploys = builds
+          ? ((
+              await tx
+                .select({ n: count() })
+                .from(deployments)
+                .where(gte(deployments.createdAt, since))
+            )[0]?.n ?? 0)
+          : null;
         const today = recent && {
           running: await tally(eq(cases.status, "running")),
           waiting: await tally(eq(cases.status, "waiting")),
@@ -762,14 +804,7 @@ export const homeRoutes = new OpenAPIHono<{
           failed: await tally(
             and(eq(cases.status, "failed"), gte(cases.updatedAt, since)),
           ),
-          deploys: builds
-            ? ((
-                await tx
-                  .select({ n: count() })
-                  .from(deployments)
-                  .where(gte(deployments.createdAt, since))
-              )[0]?.n ?? 0)
-            : null,
+          deploys,
         };
         const [served] = await tx
           .select({ id: deployments.id })
@@ -784,20 +819,21 @@ export const homeRoutes = new OpenAPIHono<{
         const shown = [...latest]
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
           .slice(0, 4);
-        const started = shown.length
-          ? await tx
-              .select({ agentId: cases.agentId, createdAt: cases.createdAt })
-              .from(cases)
-              .where(
-                and(
-                  inArray(
-                    cases.agentId,
-                    shown.map((d) => d.agentId),
+        const started =
+          shown.length && !synced
+            ? await tx
+                .select({ agentId: cases.agentId, createdAt: cases.createdAt })
+                .from(cases)
+                .where(
+                  and(
+                    inArray(
+                      cases.agentId,
+                      shown.map((d) => d.agentId),
+                    ),
+                    gte(cases.createdAt, since),
                   ),
-                  gte(cases.createdAt, since),
-                ),
-              )
-          : [];
+                )
+            : [];
         const hoursOf = (agentId: string) => {
           const hours = Array.from({ length: 24 }, () => 0);
           for (const row of started)
@@ -875,25 +911,26 @@ export const homeRoutes = new OpenAPIHono<{
                   )?.createdAt.getTime() ?? 0) >
                     now.getTime() - NEW_ORG),
               agent: firstAgent,
-              firstCase: firstAgent
-                ? await first(
-                    tx
-                      .select({ id: cases.id })
-                      .from(cases)
-                      .innerJoin(
-                        deployments,
-                        eq(deployments.id, cases.deploymentId),
-                      )
-                      .where(
-                        and(
-                          eq(cases.agentId, firstAgent.id),
-                          eq(deployments.environment, "production"),
-                        ),
-                      )
-                      .orderBy(asc(cases.createdAt))
-                      .limit(1),
-                  )
-                : null,
+              firstCase:
+                firstAgent && !synced
+                  ? await first(
+                      tx
+                        .select({ id: cases.id })
+                        .from(cases)
+                        .innerJoin(
+                          deployments,
+                          eq(deployments.id, cases.deploymentId),
+                        )
+                        .where(
+                          and(
+                            eq(cases.agentId, firstAgent.id),
+                            eq(deployments.environment, "production"),
+                          ),
+                        )
+                        .orderBy(asc(cases.createdAt))
+                        .limit(1),
+                    )
+                  : null,
               invited: manager
                 ? ((
                     await first(
@@ -953,7 +990,7 @@ export const homeRoutes = new OpenAPIHono<{
                   slug: d.slug,
                   status: d.status,
                   live: d.live,
-                  hours: hoursOf(d.agentId),
+                  hours: synced ? [] : hoursOf(d.agentId),
                 })),
               }
             : null,
@@ -967,14 +1004,22 @@ export const homeRoutes = new OpenAPIHono<{
             })),
           },
           deployed: Boolean(served),
+          deploys,
           today,
-          activity: builds
-            ? {
-                since: since.toISOString(),
-                hours: await activityHours(tx, since),
-              }
-            : null,
+          activity:
+            builds && !synced
+              ? {
+                  since: since.toISOString(),
+                  hours: await activityHours(tx, since),
+                }
+              : null,
           members,
+          groups: synced
+            ? await tx
+                .select({ id: groups.id, slug: groups.slug, name: groups.name })
+                .from(groups)
+                .orderBy(asc(groups.name))
+            : undefined,
         };
       });
       const [signedIn] = await cliLogin;

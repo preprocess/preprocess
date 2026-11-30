@@ -3,14 +3,15 @@
 // it refetches in the background. Data on screen stays while it does, so
 // scroll, selection, view and filters are untouched.
 //
-// Subscribe by kind, where `agents` covers `agents:<id>` and `settings`
+// Subscribe by kind, where an agent area such as `agents` covers
+// `agents:<id>`, and `settings`
 // every `settings:<area>`:
 // - a query: `meta: { notices: ["settings:secrets"] }` on useQuery;
 // - a route loader: `staticData: { notices: (match) => [...] }`;
 // - anything else: `useSyncNotice(kinds, onChange)`.
 
 import { noticeMatches } from "@preprocess/sync/client";
-import type { ChangeKind } from "@preprocess/sync/protocol";
+import type { AgentArea, ChangeKind } from "@preprocess/sync/protocol";
 import type { QueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +23,7 @@ import {
 } from "./connection";
 
 /** A kind, or a prefix of kinds such as `agents` or `settings`. */
-export type NoticeKind = ChangeKind | "agents" | "settings";
+export type NoticeKind = ChangeKind | AgentArea | "settings";
 
 declare module "@tanstack/react-query" {
   interface Register {

@@ -54,14 +54,16 @@ organization"; it may never override an organization secret.
 The inbox reads live sync (`live-inbox.ts`) in its `live` state and in every
 build outside dev, and the sidebar's unread count reads it in every state: the
 tab's synced rows, or the page's sync snapshot until they are in; no loader
-reads it. The case list and the case room's work (answers, checks, approvals,
-thread) read the API through server functions in
-`features/agent-cases/case-api.ts` when their scenario is `live`, the default in
-development and the only state outside it; every other state of those surfaces
-is seeded. In development, the inbox's other states, the seeded case states, and
-the seeded case room chat load seeded data: `inbox-seed.ts` (reads stick in
-memory until restart), `case-seed.ts`, `agent-seed.ts` and `agent-store.ts`,
-`platform-store.ts`, `case-room-transcripts.ts`, and the case room's Input files
+reads it. Home's `live` state reads live sync too (`live-home.ts`, design doc
+11, Home); its other states are seeded personas (`home-seed.ts`). The case list
+and the case room's work (answers, checks, approvals, thread) read the API
+through server functions in `features/agent-cases/case-api.ts` when their
+scenario is `live`, the default in development and the only state outside it;
+every other state of those surfaces is seeded. In development, the inbox's other
+states, the seeded case states, and the seeded case room chat load seeded data:
+`inbox-seed.ts` (reads stick in memory until restart), `case-seed.ts`,
+`agent-seed.ts` and `agent-store.ts`, `platform-store.ts`,
+`case-room-transcripts.ts`, and the case room's Input files
 (`flue-lab-input-samples.ts`, one of each viewer's formats). Builds outside dev
 serve none.
 

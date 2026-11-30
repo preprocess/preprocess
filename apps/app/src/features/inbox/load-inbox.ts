@@ -1,7 +1,5 @@
-import { currentScenario } from "../../scenarios/current-scenario";
 import type { Case } from "../agent-cases/case";
 import { getOrgCase } from "../agent-cases/list-org-cases";
-import { loadApiInbox } from "./inbox-api";
 import {
   createInboxStore,
   type InboxLoad,
@@ -11,21 +9,14 @@ import type { InboxCounts, MarkReadSelector } from "./notification";
 
 export type { InboxLoad } from "./inbox-seed";
 
-// The "live" scenario, and every build outside dev, read the API; the inbox
-// page reads live sync (live-inbox.ts). The seeded scenarios are a
+// The inbox's seeded scenarios; the "live" scenario, and every build outside
+// dev, read live sync (live-inbox.ts). The seeded scenarios are a
 // development aid: their store lives per runtime (server render and
 // browser), so reads reset on a full page load.
 const inboxStore = createInboxStore();
 
 export function resetInboxStore() {
   inboxStore.reset();
-}
-
-/** The inbox and its unread count, for Home. */
-export function loadInbox(): Promise<InboxLoad> {
-  const scenario = currentScenario().inbox;
-  if (scenario === "live") return loadApiInbox();
-  return Promise.resolve(inboxStore.load(scenario));
 }
 
 /** A seeded inbox page: the inbox and the cases its items link to. */

@@ -4,7 +4,7 @@
 // optimistic (inbox-reads.ts).
 
 import { useQuery } from "@tanstack/react-query";
-import type { ServerMessage, SyncInboxItem } from "@preprocess/sync/protocol";
+import type { ServerMessage } from "@preprocess/sync/protocol";
 import { useMemo } from "react";
 
 import { useSyncedRows } from "../../lib/sync/collection";
@@ -13,42 +13,9 @@ import { liveCaseDirectory } from "../agent-cases/case-api";
 import { toCase, type CaseDirectory } from "../agent-cases/live-cases";
 import { useOrganizationId } from "../auth/auth-context";
 import { inboxCaseKey, type InboxCases } from "./inbox";
-import { toItem, type ApiInboxItem } from "./inbox-items";
+import { syncedItem, toItem } from "./inbox-items";
 import { useMarking, useSettledMarks } from "./inbox-reads";
 import type { InboxItem } from "./notification";
-
-/** A synced item as the inbox API returns it, with its group's name. */
-function apiItem(row: SyncInboxItem, directory: CaseDirectory): ApiInboxItem {
-  const group = directory.groups.find((g) => g.id === row.groupId) ?? null;
-  return {
-    key: row.id,
-    kind: row.kind,
-    at: row.at,
-    read: row.read,
-    case: row.case && {
-      id: row.case.id,
-      agent: { id: row.case.agentId, slug: row.case.agentSlug },
-      title: row.case.title,
-      status: row.case.status,
-    },
-    group,
-    message: row.message,
-    approval: row.approval,
-    guardrail: row.guardrail && {
-      id: row.guardrail.id,
-      agent:
-        row.guardrail.agentId && row.guardrail.agentSlug
-          ? { id: row.guardrail.agentId, slug: row.guardrail.agentSlug }
-          : null,
-      change: row.guardrail.change as NonNullable<
-        ApiInboxItem["guardrail"]
-      >["change"],
-      reason: row.guardrail.reason,
-      requestedBy: row.guardrail.requestedBy,
-    },
-    review: row.review && { fields: [...row.review.fields] },
-  };
-}
 
 type LiveInbox = {
   readonly items: readonly InboxItem[];
@@ -92,9 +59,9 @@ export function useLiveInbox(
             .sort((a, b) => b.at.localeCompare(a.at))
             .map((row) =>
               toItem(
-                apiItem(
+                syncedItem(
                   pending.has(row.id) ? { ...row, read: true } : row,
-                  names,
+                  names.groups,
                 ),
               ),
             )
