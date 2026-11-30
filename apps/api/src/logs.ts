@@ -105,40 +105,29 @@ export const r2Store = (bucket: R2Bucket): LogStore => ({
   async query(q) {
     const { from, to } = range(q);
     const [fromIso, toIso] = [from.toISOString(), to.toISOString()];
-    const found: LogRecord[] = [];
-    // Newest day first; ids sort by time, so once a day yields enough the
-    // older days cannot hold anything newer.
-    for (
-      let day = Date.UTC(
-        to.getUTCFullYear(),
-        to.getUTCMonth(),
-        to.getUTCDate(),
-      );
-      day >= from.getTime() - DAY && found.length <= q.limit;
-      day -= DAY
-    ) {
+    const list = async (prefix: string, delimiter?: string) => {
+      const keys: string[] = [];
+      const folders: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await bucket.list({
+          prefix,
+          ...(delimiter && { delimiter }),
+          ...(cursor && { cursor }),
+        });
+        keys.push(...page.objects.map((o) => o.key));
+        folders.push(...page.delimitedPrefixes);
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+      return { keys, folders };
+    };
+    const keysOf = async (day: number) => {
       const parts = [
         q.organizationId,
         new Date(day).toISOString().slice(0, 10),
       ];
       if (q.agentId) parts.push(q.agentId, ...(q.caseId ? [q.caseId] : []));
       const prefix = `${parts.join("/")}/`;
-      const list = async (prefix: string, delimiter?: string) => {
-        const keys: string[] = [];
-        const folders: string[] = [];
-        let cursor: string | undefined;
-        do {
-          const page = await bucket.list({
-            prefix,
-            ...(delimiter && { delimiter }),
-            ...(cursor && { cursor }),
-          });
-          keys.push(...page.objects.map((o) => o.key));
-          folders.push(...page.delimitedPrefixes);
-          cursor = page.truncated ? page.cursor : undefined;
-        } while (cursor);
-        return { keys, folders };
-      };
       // Across agents, the agent folders are listed one by one, which skips
       // the organization's records with no agent.
       const keys =
@@ -153,19 +142,40 @@ export const r2Store = (bucket: R2Bucket): LogStore => ({
           : (await list(prefix)).keys;
       // A file is named for its first record, so one named at or after the
       // cursor holds nothing older than it.
-      const wanted = keys.filter(
+      return keys.filter(
         (k) =>
           (!q.caseId || q.agentId || k.split("/")[3] === q.caseId) &&
           (!q.cursor ||
             k.slice(k.lastIndexOf("/") + 1, -".ndjson".length) < q.cursor),
       );
-      const bodies = await Promise.all(
-        wanted.map(async (key) => (await bucket.get(key))?.text() ?? ""),
+    };
+    const days: number[] = [];
+    for (
+      let day = Date.UTC(
+        to.getUTCFullYear(),
+        to.getUTCMonth(),
+        to.getUTCDate(),
       );
-      for (const line of bodies.join("\n").split("\n")) {
-        if (!line) continue;
-        const record = JSON.parse(line) as LogRecord;
-        if (matches(q, record, fromIso, toIso)) found.push(record);
+      day >= from.getTime() - DAY;
+      day -= DAY
+    )
+      days.push(day);
+    const found: LogRecord[] = [];
+    // Newest day first; ids sort by time, so once a day yields enough the
+    // older days cannot hold anything newer. A week of days is listed at
+    // once, since listing them one after another is most of a query's time.
+    for (let i = 0; i < days.length && found.length <= q.limit; i += 7) {
+      const listed = await Promise.all(days.slice(i, i + 7).map(keysOf));
+      for (const wanted of listed) {
+        if (found.length > q.limit) break;
+        const bodies = await Promise.all(
+          wanted.map(async (key) => (await bucket.get(key))?.text() ?? ""),
+        );
+        for (const line of bodies.join("\n").split("\n")) {
+          if (!line) continue;
+          const record = JSON.parse(line) as LogRecord;
+          if (matches(q, record, fromIso, toIso)) found.push(record);
+        }
       }
     }
     found.sort((a, b) => (a.id < b.id ? 1 : -1));
