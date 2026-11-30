@@ -403,7 +403,7 @@ function Summary({ trace, steps }: { trace: Trace; steps: Step[] }) {
     ["Cost", formatCost(trace.run.costMicroUsd)],
   ];
   return (
-    <SettingsCard className="grid grid-cols-3 md:grid-cols-6">
+    <SettingsCard className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6">
       {cells.map(([label, value]) => (
         <div className="flex flex-col gap-0.5 px-5 py-3" key={label}>
           <span className="text-caption text-muted-foreground">{label}</span>
@@ -419,7 +419,7 @@ function Summary({ trace, steps }: { trace: Trace; steps: Step[] }) {
 function TraceSkeleton() {
   return (
     <>
-      <SettingsCard className="grid grid-cols-3 md:grid-cols-6">
+      <SettingsCard className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <div className="flex flex-col gap-2 px-5 py-3" key={i}>
             <SkeletonLine role="caption" width={56} />
