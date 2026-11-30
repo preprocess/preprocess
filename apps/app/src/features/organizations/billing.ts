@@ -38,7 +38,10 @@ export const loadRequiredCheckout = createServerFn({ method: "GET" })
   .handler(async ({ data: next }): Promise<string | null> => {
     const { activeOrgRequest } = await import("../../server/api.server");
     const billing = await activeOrgRequest("/billing");
-    if (!billing.ok) return null;
+    if (!billing.ok) {
+      await billing.body?.cancel();
+      return null;
+    }
     const { started, required } = await billing.json<{
       started: boolean;
       required: boolean;
@@ -52,6 +55,9 @@ export const loadRequiredCheckout = createServerFn({ method: "GET" })
         returnTo: `${new URL(getRequest().url).origin}${next}`,
       }),
     });
-    if (!checkout.ok) return null;
+    if (!checkout.ok) {
+      await checkout.body?.cancel();
+      return null;
+    }
     return (await checkout.json<{ url: string }>()).url;
   });
