@@ -30,7 +30,7 @@ import { useBilling, useIsOwner } from "../billing/billing-api";
 import { billingShown } from "../billing/billing-types";
 import { currentScenario } from "../../scenarios/current-scenario";
 import { useLicense } from "./license-api";
-import { useAdministers } from "./use-role";
+import { type SettingsRole, useAdministers, useSettingsRole } from "./use-role";
 
 type Page = {
   to:
@@ -54,6 +54,7 @@ type Page = {
     | "/settings/organization/models"
     | "/settings/organization/license";
   label: string;
+  roles?: readonly SettingsRole[];
   also?: readonly string[];
   anchors?: readonly { id: string; label: string }[];
 };
@@ -65,6 +66,15 @@ export const GUARDRAIL_SECTIONS = [
   { id: "sandbox", label: "Sandbox size" },
   { id: "models", label: "Models" },
 ] as const;
+
+// Who may open a page. A page without roles is open to everyone, or gated
+// by its own rule in useVisible. Developers see Runtime pages read-only.
+export const ADMIN_ROLES: readonly SettingsRole[] = ["owner", "admin"];
+export const BUILDER_ROLES: readonly SettingsRole[] = [
+  "owner",
+  "admin",
+  "developer",
+];
 
 const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
   {
@@ -80,33 +90,63 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
         label: "People",
         also: ["/settings/organization/groups"],
       },
-      { to: "/settings/organization/billing", label: "Billing" },
-      { to: "/settings/organization/license", label: "License" },
+      { to: "/settings/organization/billing", label: "Billing & license" },
+      { to: "/settings/organization/license", label: "Billing & license" },
     ],
   },
   {
     label: "Runtime",
     pages: [
-      { to: "/settings/organization/defaults", label: "Defaults" },
+      {
+        to: "/settings/organization/defaults",
+        label: "Defaults",
+        roles: BUILDER_ROLES,
+      },
       {
         to: "/settings/organization/guardrails",
         label: "Guardrails",
+        roles: BUILDER_ROLES,
         anchors: GUARDRAIL_SECTIONS,
       },
-      { to: "/settings/organization/network", label: "Network" },
-      { to: "/settings/organization/sandboxes", label: "Sandboxes" },
-      { to: "/settings/organization/models", label: "Models" },
-      { to: "/settings/organization/secrets", label: "Secrets" },
+      {
+        to: "/settings/organization/network",
+        label: "Network",
+        roles: BUILDER_ROLES,
+      },
+      {
+        to: "/settings/organization/sandboxes",
+        label: "Sandboxes",
+        roles: BUILDER_ROLES,
+      },
+      {
+        to: "/settings/organization/models",
+        label: "Models",
+        roles: BUILDER_ROLES,
+      },
+      {
+        to: "/settings/organization/secrets",
+        label: "Secrets",
+        roles: ADMIN_ROLES,
+      },
     ],
   },
   {
     label: "Developers",
     pages: [
-      { to: "/settings/organization/api-keys", label: "API & webhooks" },
-      { to: "/settings/organization/integrations", label: "Integrations" },
+      {
+        to: "/settings/organization/api-keys",
+        label: "API & webhooks",
+        roles: ADMIN_ROLES,
+      },
+      {
+        to: "/settings/organization/integrations",
+        label: "Integrations",
+        roles: ADMIN_ROLES,
+      },
       {
         to: "/settings/organization/opentelemetry",
         label: "OpenTelemetry export",
+        roles: ADMIN_ROLES,
       },
     ],
   },
@@ -118,7 +158,11 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
         to: "/settings/organization/directory-sync",
         label: "Directory sync",
       },
-      { to: "/settings/organization/audit-logs", label: "Audit log" },
+      {
+        to: "/settings/organization/audit-logs",
+        label: "Audit log",
+        roles: ADMIN_ROLES,
+      },
       { to: "/settings/organization/retention", label: "Retention" },
     ],
   },
@@ -139,25 +183,30 @@ export function currentSettingsPage(pathname: string) {
   )[0];
 }
 
+/**
+ * Whether the role may not open the page: known role, page gated to others.
+ * Until the role loads nothing is denied, and gated pages stay out of the nav.
+ */
+export function deniedTo(
+  page: { roles?: readonly SettingsRole[] } | undefined,
+  role: SettingsRole | undefined,
+) {
+  return Boolean(role && page?.roles && !page.roles.includes(role));
+}
+
 // Billing shows only to the Owner, on our cloud with billing on, once the plan
 // has started or billing holds for the organization; License takes its slot on
 // a self-hosted install, for Owners and Admins, and in seeded license states.
 // Retention shows to Owners and Admins, and in seeded retention states. Single
 // sign-on and Directory sync show to Owners and Admins, and in seeded states
-// but "member". Pages the API keeps to Owners and Admins are left out of the
-// nav for everyone else, so no one lands on a page they can't use.
-const ADMIN_ONLY: ReadonlySet<Page["to"]> = new Set([
-  "/settings/organization/secrets",
-  "/settings/organization/api-keys",
-  "/settings/organization/integrations",
-  "/settings/organization/opentelemetry",
-  "/settings/organization/audit-logs",
-]);
+// but "member". Pages with roles show only to those roles, once the role has
+// loaded, so no one lands on a page they can't use.
 
 function useVisible() {
   const owner = useIsOwner();
   const billing = useBilling();
   const administers = useAdministers();
+  const role = useSettingsRole();
   const showBilling =
     owner === true && Boolean(billing.data && billingShown(billing.data));
   const showRetention =
@@ -171,7 +220,7 @@ function useVisible() {
   const license = useLicense(administers === true);
   const showLicense = Boolean(license.data);
   return (page: Page) => {
-    if (ADMIN_ONLY.has(page.to)) return administers === true;
+    if (page.roles) return Boolean(role && page.roles.includes(role));
     switch (page.to) {
       case "/settings/organization/billing":
         return showBilling && !showLicense;
@@ -261,9 +310,13 @@ export function SettingsSwitcher() {
           const page = PAGES.find((p) => p.to === to);
           if (page) void navigate({ to: page.to });
         }}
-        value={current?.to ?? ""}
+        value={current && visible(current) ? current.to : ""}
       >
-        <SelectTrigger aria-label="Settings section" className="w-56" />
+        <SelectTrigger
+          aria-label="Settings section"
+          className="w-56"
+          placeholder={current?.label}
+        />
         <SelectContent>
           {GROUPS.filter((group) => group.pages.some(visible)).map((group) => (
             <SelectGroup key={group.label}>
