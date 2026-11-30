@@ -157,14 +157,6 @@ jobs:
           done
           pnpm --filter @preprocess/infra staging:deploy
 
-      # The account's container registry has a fixed 50 GB cap (PRE-90). A
-      # warning annotation here from 35 GB and a failed step from 42 GB; it
-      # never blocks the deploy.
-      - name: Estimate container registry usage
-        if: steps.deploy.outcome == 'success'
-        continue-on-error: true
-        run: pnpm --filter @preprocess/infra registry usage
-
       # The stage's URLs contain the account's workers.dev subdomain, which
       # matches a secret's value, so GitHub drops them as a job output. They
       # reach the smoke test as an artifact instead.
@@ -212,6 +204,42 @@ jobs:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
         run: OUTPUTS="$(cat outputs.json)" pnpm --filter @preprocess/infra smoke
+
+  # Checks of staging that do not gate production. They run beside the smoke
+  # test instead of in front of the promotion, against the same staging: the
+  # workflow's concurrency group holds the next push until they finish.
+  staging-checks:
+    name: Staging checks (non-blocking)
+    needs: staging
+    if: needs.staging.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    env:
+      MODELS: ${{ inputs.real_models && 'real' || 'stub' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: staging-outputs
+
+      # The account's container registry has a fixed 50 GB cap (PRE-90). A
+      # warning annotation here from 35 GB and a failed step from 42 GB; it
+      # never blocks the deploy.
+      - name: Estimate container registry usage
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @preprocess/infra registry usage
 
       # One case per agent model on the stub, each with an invoice that is
       # OCR'd and a decide call, so our routing, parsing and metering for
