@@ -86,7 +86,7 @@ jobs:
       - name: Require every workspace check
         run: '[ "${{ needs.checks.result }}" = success ]'
 
-  # The API's suite is most of the test time, so it runs in four shards; every
+  # The API's suite is most of the test time, so it runs in six shards; every
   # other package's tests run in one more job. Each job gets its own Postgres.
   # Tenant isolation, RLS and audit tests run against it. The superuser stands
   # in for the migrator; the tests create the runtime roles.
@@ -97,7 +97,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [api 1/4, api 2/4, api 3/4, api 4/4, other packages]
+        part:
+          [api 1/6, api 2/6, api 3/6, api 4/6, api 5/6, api 6/6, other packages]
 
     services:
       postgres:
