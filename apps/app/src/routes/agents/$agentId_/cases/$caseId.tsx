@@ -1,5 +1,5 @@
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   AgentNotFound,
@@ -10,6 +10,7 @@ import {
   stringifyAgentCaseRef,
 } from "../../../../features/agent-cases/agent-case-ref";
 import { AgentCaseRoom } from "../../../../features/agent-cases/agent-case-room";
+import type { CaseRoomState } from "../../../../features/agent-cases/case-room-state";
 import { rememberedCasesSearch } from "../../../../features/agent-cases/case-inbox-search";
 import {
   attachCaseFiles,
@@ -54,12 +55,20 @@ export const Route = createFileRoute("/agents/$agentId_/cases/$caseId")({
 function AgentCasePage() {
   const caseRef = Route.useParams();
   const { view } = Route.useSearch();
-  const { agent, room, access, files, directory, seed, seeded } =
-    Route.useLoaderData();
+  const {
+    agent,
+    room: roomPromise,
+    access,
+    files,
+    directory,
+    seed,
+    seeded,
+  } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
   const router = useRouter();
   const { organizationId } = useAuth();
   const { agentId, caseId } = caseRef;
+  const room = useSettledRoom(caseId, roomPromise);
   const item = cases.find((candidate) => candidate.id === caseId) ?? null;
   // Prev/next step through the list as it was last shown.
   const neighbors = useMemo(
@@ -89,7 +98,7 @@ function AgentCasePage() {
         files,
         open: (file) => openCaseFile(organizationId, agentId, caseId, file),
         attach:
-          canWork && room.status !== "cancelled"
+          canWork && room && room.status !== "cancelled"
             ? (picked) => refresh(attachCaseFiles(agentId, caseId, picked))
             : undefined,
       }}
@@ -104,10 +113,15 @@ function AgentCasePage() {
           : undefined
       }
       neighbors={neighbors}
-      work={{
-        room,
-        actions: caseWorkActions(agentId, caseId, refresh, canWork),
-      }}
+      work={
+        room
+          ? {
+              room,
+              actions: caseWorkActions(agentId, caseId, refresh, canWork),
+            }
+          : null
+      }
+      workPending={!room}
       onStatusChange={
         setStatus
           ? (status) => refresh(setStatus(agentId, caseId, status))
@@ -115,4 +129,43 @@ function AgentCasePage() {
       }
     />
   );
+}
+
+type Settled = { room?: CaseRoomState; error?: Error };
+
+// Settled room reads by promise, so a room preloaded on hover shows at once
+// instead of a frame of skeleton.
+const settledReads = new WeakMap<Promise<CaseRoomState>, Settled>();
+
+/**
+ * The room's work once its promise settles. A reload after a write keeps the
+ * work shown until the new one arrives; only another case starts empty. A
+ * failed read throws to the route's error component, as the loader did.
+ */
+function useSettledRoom(caseId: string, promise: Promise<CaseRoomState>) {
+  const [settled, setSettled] = useState<(Settled & { caseId: string }) | null>(
+    null,
+  );
+  useEffect(() => {
+    let current = true;
+    const keep = (read: Settled) => {
+      settledReads.set(promise, read);
+      if (current) setSettled({ caseId, ...read });
+    };
+    promise.then(
+      (room) => keep({ room }),
+      (error: unknown) =>
+        keep({
+          error: error instanceof Error ? error : new Error(String(error)),
+        }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [caseId, promise]);
+  const read =
+    settledReads.get(promise) ?? (settled?.caseId === caseId ? settled : null);
+  if (!read) return null;
+  if (read.error) throw read.error;
+  return read.room ?? null;
 }

@@ -67,6 +67,7 @@ type CaseObject = {
 const runtimeFor = (env: Env, c: CaseKey) =>
   env.CASE_RUNTIME.getByName(
     `${c.organizationId}:${c.agentId}:${c.caseId}`,
+    env.CASE_LOCATION_HINT ? { locationHint: env.CASE_LOCATION_HINT } : {},
   ) as unknown as CaseObject;
 
 // The runtime's RPC surface for the platform's other Workers. The API starts

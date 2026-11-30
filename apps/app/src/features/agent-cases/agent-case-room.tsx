@@ -59,7 +59,9 @@ import { CaseRoomRun } from "./case-room-run";
 import type { CaseRoomState } from "./case-room-state";
 import {
   CaseWorkContext,
+  CaseWorkPendingContext,
   useCaseWork,
+  useCaseWorkPending,
   type CaseWorkActions,
 } from "./case-work-context";
 import type { CaseNeighbors } from "./list-org-cases";
@@ -85,6 +87,8 @@ export type AgentCaseRoomProps = {
   readonly initialView?: "review";
   /** The case's fields, answers, checks and thread, and what a person can do. */
   readonly work?: { room: CaseRoomState; actions: CaseWorkActions } | null;
+  /** True while the work is still on its way: its views show their skeleton. */
+  readonly workPending?: boolean;
 };
 
 const CHAT_PANEL_SIZE_STORAGE_KEY = "preprocess-agent-case-chat-panel-size";
@@ -165,10 +169,12 @@ function CaseWorkspacePane({
 }) {
   const fileTabs = useCaseFileTabs(pane.openIds);
   const room = useCaseWork()?.room;
+  const pending = useCaseWorkPending();
   const hasContent = (viewId: CaseRoomEmptyViewId) =>
-    viewId === "review"
+    pending ||
+    (viewId === "review"
       ? room !== undefined && hasReview(room)
-      : (room?.thread.length ?? 0) > 0;
+      : (room?.thread.length ?? 0) > 0);
   const emptyViewId =
     isRoomViewId(pane.selectedId) && pane.selectedId !== INPUT_TAB
       ? pane.selectedId
@@ -273,6 +279,7 @@ export function AgentCaseRoom({
   caseFiles,
   initialView,
   work = null,
+  workPending = false,
 }: AgentCaseRoomProps) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isChatSelected, setIsChatSelected] = useState(false);
@@ -549,244 +556,246 @@ export function AgentCaseRoom({
   return (
     <CaseRecordContext.Provider value={caseItem}>
       <CaseWorkContext.Provider value={work}>
-        <div
-          className={cn(
-            REPLAY_BLOCK,
-            "@container/case-room flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden @max-[941px]/case-room:[&_[data-room-pane=fill]]:grow! @max-[941px]/case-room:[&_[data-room-pane=hidden]]:hidden! @max-[941px]/case-room:[&_[data-room-pane=tabs]]:shrink-0! @max-[941px]/case-room:[&_[data-room-pane=tabs]]:grow-0! @max-[941px]/case-room:[&_[data-room-pane=tabs]]:basis-auto!",
-          )}
-          data-testid="agent-case-room"
-        >
-          <CaseRoomHeader
-            agent={agent}
-            caseItem={caseItem}
-            caseRef={caseRef}
-            detailsOpen={caseItem ? isDetailsOpen : undefined}
-            neighbors={neighbors}
-            onStatusChange={onStatusChange}
-            assign={assign}
-            onToggleDetails={() => setIsDetailsOpen((open) => !open)}
-          />
-          <div className="flex min-h-0 flex-1">
-            <AgentSectionNav agent={agent} section="cases" />
-            <ResizablePanelGroup
-              className="min-h-0 min-w-0 flex-1 @max-[941px]/case-room:flex-col!"
-              orientation="horizontal"
-            >
-              <ResizablePanel
-                className="min-h-0 min-w-0 bg-surface-2"
-                data-room-pane={
-                  caseItem && isDetailsOpen
-                    ? "hidden"
-                    : isChatSelected
-                      ? "tabs"
-                      : "fill"
-                }
-                id={`${idPrefix}-workspace`}
-                minSize={MIN_WORKSPACE_PANEL_SIZE}
-                suppressHydrationWarning
+        <CaseWorkPendingContext.Provider value={workPending}>
+          <div
+            className={cn(
+              REPLAY_BLOCK,
+              "@container/case-room flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden @max-[941px]/case-room:[&_[data-room-pane=fill]]:grow! @max-[941px]/case-room:[&_[data-room-pane=hidden]]:hidden! @max-[941px]/case-room:[&_[data-room-pane=tabs]]:shrink-0! @max-[941px]/case-room:[&_[data-room-pane=tabs]]:grow-0! @max-[941px]/case-room:[&_[data-room-pane=tabs]]:basis-auto!",
+            )}
+            data-testid="agent-case-room"
+          >
+            <CaseRoomHeader
+              agent={agent}
+              caseItem={caseItem}
+              caseRef={caseRef}
+              detailsOpen={caseItem ? isDetailsOpen : undefined}
+              neighbors={neighbors}
+              onStatusChange={onStatusChange}
+              assign={assign}
+              onToggleDetails={() => setIsDetailsOpen((open) => !open)}
+            />
+            <div className="flex min-h-0 flex-1">
+              <AgentSectionNav agent={agent} section="cases" />
+              <ResizablePanelGroup
+                className="min-h-0 min-w-0 flex-1 @max-[941px]/case-room:flex-col!"
+                orientation="horizontal"
               >
-                <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface-2">
-                  <CaseInputWorkspace
-                    caseFiles={caseFiles}
-                    idPrefix={idPrefix}
-                    onOpenItem={openFileInFocusedPane}
-                    onOpenItemInBackground={openFileInFocusedPaneBackground}
-                    onOpenItemInOtherPane={openFileInOtherPane}
-                    samples={inputSamples}
-                  >
-                    {isSplit && side ? (
-                      <ResizablePanelGroup
-                        className="min-h-0 flex-1"
-                        orientation="horizontal"
-                      >
-                        <ResizablePanel
-                          className="min-h-0 min-w-0"
-                          data-room-pane="fill"
-                          minSize={160}
-                        >
-                          <CaseWorkspacePane
-                            chatSelected={isChatSelected}
-                            focused={focusedPane === "main"}
-                            idPrefix={`${idPrefix}-main`}
-                            label="Main case views"
-                            name="main"
-                            onCloseFile={(id) => closePaneFile("main", id)}
-                            onFocus={() => setFocusedPane("main")}
-                            onReorderFiles={(ids) =>
-                              setMain((current) => ({
-                                ...current,
-                                openIds: ids,
-                              }))
-                            }
-                            onSelect={selectMainView}
-                            onTransferFile={(id, from, index) =>
-                              transferFile(from, "main", id, index)
-                            }
-                            pane={main}
-                            toolbar={roomToolbar(
-                              "@min-[941px]/case-room:hidden",
-                            )}
-                          />
-                        </ResizablePanel>
-                        <ResizableHandle
-                          aria-label="Resize split panel"
-                          className="@max-[941px]/case-room:hidden"
-                        />
-                        <ResizablePanel
-                          className="min-h-0 min-w-0"
-                          data-room-pane="hidden"
-                          minSize={160}
-                        >
-                          <CaseWorkspacePane
-                            focused={focusedPane === "side"}
-                            idPrefix={`${idPrefix}-side`}
-                            label="Split case views"
-                            name="side"
-                            onCloseFile={(id) => closePaneFile("side", id)}
-                            onFocus={() => setFocusedPane("side")}
-                            onReorderFiles={(ids) =>
-                              setSide((current) =>
-                                current
-                                  ? { ...current, openIds: ids }
-                                  : current,
-                              )
-                            }
-                            onSelect={(id) => selectTab("side", id)}
-                            onTransferFile={(id, from, index) =>
-                              transferFile(from, "side", id, index)
-                            }
-                            pane={side}
-                            toolbar={roomToolbar()}
-                          />
-                        </ResizablePanel>
-                      </ResizablePanelGroup>
-                    ) : (
-                      <CaseWorkspacePane
-                        chatSelected={isChatSelected}
-                        focused={false}
-                        idPrefix={`${idPrefix}-main`}
-                        label="Case views"
-                        name="main"
-                        onCloseFile={(id) => closePaneFile("main", id)}
-                        onFocus={() => setFocusedPane("main")}
-                        onReorderFiles={(ids) =>
-                          setMain((current) => ({ ...current, openIds: ids }))
-                        }
-                        onSelect={selectMainView}
-                        pane={main}
-                        toolbar={roomToolbar()}
-                      />
-                    )}
-                  </CaseInputWorkspace>
-                </div>
-              </ResizablePanel>
-              {caseItem && isDetailsOpen ? (
-                <>
-                  <ResizableHandle
-                    aria-label="Resize details"
-                    className="@max-[941px]/case-room:hidden"
-                  />
-                  <ResizablePanel
-                    aria-label="Details"
-                    className="flex min-h-0 min-w-0 flex-col bg-surface-2"
-                    data-room-pane="fill"
-                    defaultSize={360}
-                    id={`${idPrefix}-details`}
-                    maxSize="40%"
-                    minSize={300}
-                    role="complementary"
-                  >
-                    <CaseRoomDetails item={caseItem} />
-                  </ResizablePanel>
-                </>
-              ) : null}
-              <ResizableHandle
-                aria-label="Resize chat panel"
-                className="@max-[941px]/case-room:hidden"
-                onPointerDown={stopPanelAnimation}
-              />
-              <ResizablePanel
-                aria-hidden={!isChatPanelOpen}
-                aria-label="Chat"
-                className="h-full min-w-0 overflow-hidden bg-surface-2"
-                collapsedSize={0}
-                collapsible={chatPanelMinSize === 0}
-                data-room-pane={
-                  isChatSelected && !(caseItem && isDetailsOpen)
-                    ? "fill"
-                    : "hidden"
-                }
-                data-state={isChatPanelOpen ? "open" : "closed"}
-                defaultSize={DEFAULT_CHAT_PANEL_SIZE}
-                groupResizeBehavior="preserve-pixel-size"
-                id={chatPanelId}
-                inert={!isChatPanelOpen}
-                maxSize="70%"
-                minSize={chatPanelMinSize}
-                onResize={(size) => {
-                  const group =
-                    document.getElementById(chatPanelId)?.parentElement;
-                  if (
-                    group &&
-                    getComputedStyle(group).flexDirection === "column"
-                  ) {
-                    wasNarrowRef.current = true;
-                    return;
+                <ResizablePanel
+                  className="min-h-0 min-w-0 bg-surface-2"
+                  data-room-pane={
+                    caseItem && isDetailsOpen
+                      ? "hidden"
+                      : isChatSelected
+                        ? "tabs"
+                        : "fill"
                   }
-                  if (wasNarrowRef.current) {
-                    wasNarrowRef.current = false;
-                    setIsChatSelected(false);
-                    chatPanelRef.current?.resize(
-                      isChatPanelOpen ? lastChatPanelSizeRef.current : 0,
-                    );
-                    return;
-                  }
-                  if (
-                    isClosingRef.current ||
-                    isPanelAnimating ||
-                    !hasRestoredChatPanelSizeRef.current
-                  ) {
-                    return;
-                  }
-
-                  const isOpen = size.inPixels > 0;
-                  setIsChatPanelOpen(isOpen);
-                  if (isOpen && size.inPixels >= MIN_CHAT_PANEL_SIZE) {
-                    lastChatPanelSizeRef.current = size.inPixels;
-                    setChatContentWidth(size.inPixels);
-                    storeChatPanelSize(size.inPixels);
-                  }
-                }}
-                panelRef={chatPanelRef}
-                role="complementary"
-                suppressHydrationWarning
-              >
-                <motion.div
-                  animate={{ opacity: isChatPanelOpen ? 1 : 0 }}
-                  className="h-full min-h-0"
-                  id={`${idPrefix}-main-panel-${CHAT_VIEW.id}`}
-                  initial={false}
-                  style={
-                    lockChatContentWidth
-                      ? { width: chatContentWidth }
-                      : { width: "100%" }
-                  }
-                  transition={
-                    isChatPanelOpen ? spring.moderate : spring.moderate.exit
-                  }
+                  id={`${idPrefix}-workspace`}
+                  minSize={MIN_WORKSPACE_PANEL_SIZE}
+                  suppressHydrationWarning
                 >
-                  <CaseRoomChat
+                  <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface-2">
+                    <CaseInputWorkspace
+                      caseFiles={caseFiles}
+                      idPrefix={idPrefix}
+                      onOpenItem={openFileInFocusedPane}
+                      onOpenItemInBackground={openFileInFocusedPaneBackground}
+                      onOpenItemInOtherPane={openFileInOtherPane}
+                      samples={inputSamples}
+                    >
+                      {isSplit && side ? (
+                        <ResizablePanelGroup
+                          className="min-h-0 flex-1"
+                          orientation="horizontal"
+                        >
+                          <ResizablePanel
+                            className="min-h-0 min-w-0"
+                            data-room-pane="fill"
+                            minSize={160}
+                          >
+                            <CaseWorkspacePane
+                              chatSelected={isChatSelected}
+                              focused={focusedPane === "main"}
+                              idPrefix={`${idPrefix}-main`}
+                              label="Main case views"
+                              name="main"
+                              onCloseFile={(id) => closePaneFile("main", id)}
+                              onFocus={() => setFocusedPane("main")}
+                              onReorderFiles={(ids) =>
+                                setMain((current) => ({
+                                  ...current,
+                                  openIds: ids,
+                                }))
+                              }
+                              onSelect={selectMainView}
+                              onTransferFile={(id, from, index) =>
+                                transferFile(from, "main", id, index)
+                              }
+                              pane={main}
+                              toolbar={roomToolbar(
+                                "@min-[941px]/case-room:hidden",
+                              )}
+                            />
+                          </ResizablePanel>
+                          <ResizableHandle
+                            aria-label="Resize split panel"
+                            className="@max-[941px]/case-room:hidden"
+                          />
+                          <ResizablePanel
+                            className="min-h-0 min-w-0"
+                            data-room-pane="hidden"
+                            minSize={160}
+                          >
+                            <CaseWorkspacePane
+                              focused={focusedPane === "side"}
+                              idPrefix={`${idPrefix}-side`}
+                              label="Split case views"
+                              name="side"
+                              onCloseFile={(id) => closePaneFile("side", id)}
+                              onFocus={() => setFocusedPane("side")}
+                              onReorderFiles={(ids) =>
+                                setSide((current) =>
+                                  current
+                                    ? { ...current, openIds: ids }
+                                    : current,
+                                )
+                              }
+                              onSelect={(id) => selectTab("side", id)}
+                              onTransferFile={(id, from, index) =>
+                                transferFile(from, "side", id, index)
+                              }
+                              pane={side}
+                              toolbar={roomToolbar()}
+                            />
+                          </ResizablePanel>
+                        </ResizablePanelGroup>
+                      ) : (
+                        <CaseWorkspacePane
+                          chatSelected={isChatSelected}
+                          focused={false}
+                          idPrefix={`${idPrefix}-main`}
+                          label="Case views"
+                          name="main"
+                          onCloseFile={(id) => closePaneFile("main", id)}
+                          onFocus={() => setFocusedPane("main")}
+                          onReorderFiles={(ids) =>
+                            setMain((current) => ({ ...current, openIds: ids }))
+                          }
+                          onSelect={selectMainView}
+                          pane={main}
+                          toolbar={roomToolbar()}
+                        />
+                      )}
+                    </CaseInputWorkspace>
+                  </div>
+                </ResizablePanel>
+                {caseItem && isDetailsOpen ? (
+                  <>
+                    <ResizableHandle
+                      aria-label="Resize details"
+                      className="@max-[941px]/case-room:hidden"
+                    />
+                    <ResizablePanel
+                      aria-label="Details"
+                      className="flex min-h-0 min-w-0 flex-col bg-surface-2"
+                      data-room-pane="fill"
+                      defaultSize={360}
+                      id={`${idPrefix}-details`}
+                      maxSize="40%"
+                      minSize={300}
+                      role="complementary"
+                    >
+                      <CaseRoomDetails item={caseItem} />
+                    </ResizablePanel>
+                  </>
+                ) : null}
+                <ResizableHandle
+                  aria-label="Resize chat panel"
+                  className="@max-[941px]/case-room:hidden"
+                  onPointerDown={stopPanelAnimation}
+                />
+                <ResizablePanel
+                  aria-hidden={!isChatPanelOpen}
+                  aria-label="Chat"
+                  className="h-full min-w-0 overflow-hidden bg-surface-2"
+                  collapsedSize={0}
+                  collapsible={chatPanelMinSize === 0}
+                  data-room-pane={
+                    isChatSelected && !(caseItem && isDetailsOpen)
+                      ? "fill"
+                      : "hidden"
+                  }
+                  data-state={isChatPanelOpen ? "open" : "closed"}
+                  defaultSize={DEFAULT_CHAT_PANEL_SIZE}
+                  groupResizeBehavior="preserve-pixel-size"
+                  id={chatPanelId}
+                  inert={!isChatPanelOpen}
+                  maxSize="70%"
+                  minSize={chatPanelMinSize}
+                  onResize={(size) => {
+                    const group =
+                      document.getElementById(chatPanelId)?.parentElement;
+                    if (
+                      group &&
+                      getComputedStyle(group).flexDirection === "column"
+                    ) {
+                      wasNarrowRef.current = true;
+                      return;
+                    }
+                    if (wasNarrowRef.current) {
+                      wasNarrowRef.current = false;
+                      setIsChatSelected(false);
+                      chatPanelRef.current?.resize(
+                        isChatPanelOpen ? lastChatPanelSizeRef.current : 0,
+                      );
+                      return;
+                    }
+                    if (
+                      isClosingRef.current ||
+                      isPanelAnimating ||
+                      !hasRestoredChatPanelSizeRef.current
+                    ) {
+                      return;
+                    }
+
+                    const isOpen = size.inPixels > 0;
+                    setIsChatPanelOpen(isOpen);
+                    if (isOpen && size.inPixels >= MIN_CHAT_PANEL_SIZE) {
+                      lastChatPanelSizeRef.current = size.inPixels;
+                      setChatContentWidth(size.inPixels);
+                      storeChatPanelSize(size.inPixels);
+                    }
+                  }}
+                  panelRef={chatPanelRef}
+                  role="complementary"
+                  suppressHydrationWarning
+                >
+                  <motion.div
+                    animate={{ opacity: isChatPanelOpen ? 1 : 0 }}
                     className="h-full min-h-0"
-                    key={`${caseRef.agentId}/${caseRef.caseId}`}
-                  />
-                </motion.div>
-              </ResizablePanel>
-            </ResizablePanelGroup>
+                    id={`${idPrefix}-main-panel-${CHAT_VIEW.id}`}
+                    initial={false}
+                    style={
+                      lockChatContentWidth
+                        ? { width: chatContentWidth }
+                        : { width: "100%" }
+                    }
+                    transition={
+                      isChatPanelOpen ? spring.moderate : spring.moderate.exit
+                    }
+                  >
+                    <CaseRoomChat
+                      className="h-full min-h-0"
+                      key={`${caseRef.agentId}/${caseRef.caseId}`}
+                    />
+                  </motion.div>
+                </ResizablePanel>
+              </ResizablePanelGroup>
+            </div>
+            <ScriptOnce>
+              {getInitialChatPanelLayoutScript(chatPanelId)}
+            </ScriptOnce>
           </div>
-          <ScriptOnce>
-            {getInitialChatPanelLayoutScript(chatPanelId)}
-          </ScriptOnce>
-        </div>
+        </CaseWorkPendingContext.Provider>
       </CaseWorkContext.Provider>
     </CaseRecordContext.Provider>
   );

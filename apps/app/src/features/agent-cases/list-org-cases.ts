@@ -10,6 +10,7 @@ import {
   liveCase,
   liveCaseAccess,
   liveCaseRights,
+  liveCaseRoom,
   liveCaseRoomPage,
   liveSetAssignees,
   liveStartCase,
@@ -17,7 +18,6 @@ import {
   type AssigneeCandidate,
   type CaseAccess,
   type CaseRights,
-  type LiveCaseRoomPage,
   liveCaseDirectory,
   liveSyncSeed,
 } from "./case-api";
@@ -434,20 +434,23 @@ export async function loadAgentsPage() {
 }
 
 /**
- * The case room: its agent, the room's work, the person's case access and the
- * case's files. The case itself and its neighbors come from the case list.
+ * The case room: its agent, the person's case access and the case's files,
+ * and the room's work as a promise, so the room paints before the case's
+ * runtime answers. The case itself and its neighbors come from the case list.
  */
 export async function loadCaseRoomPage(agentId: string, caseId: string) {
   if (currentScenario()["case-work"] === "live") {
-    const [raw, directory, seed] = await Promise.all([
+    const room = liveCaseRoom(caseId);
+    // Its failure shows where the room shows it, not as an unhandled one.
+    room.catch(() => undefined);
+    const [page, directory, seed] = await Promise.all([
       liveCaseRoomPage({ data: { agent: agentId, caseId } }),
       caseDirectory(),
       syncSeed(),
     ]);
-    const page = JSON.parse(raw) as LiveCaseRoomPage;
     return {
       agent: live() ? page.agent : await getCaseAgent(agentId),
-      room: page.room,
+      room,
       access: page.access,
       files: page.files,
       directory,
@@ -465,7 +468,7 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
   ]);
   return {
     agent,
-    room,
+    room: Promise.resolve(room),
     access,
     files,
     directory,

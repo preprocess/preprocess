@@ -740,6 +740,9 @@ export default Alchemy.Stack(
         CASE_RUNTIME: Cloudflare.DurableObject(
           runtimeDurableObjects.CASE_RUNTIME,
         ),
+        ...(region && {
+          CASE_LOCATION_HINT: regionConfig(region).caseLocationHint,
+        }),
         ...sandboxes,
         RUNS: runs,
         BUNDLES: bundles,

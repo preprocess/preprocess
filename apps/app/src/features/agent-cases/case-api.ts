@@ -687,26 +687,25 @@ export const liveSearchOptions = createServerFn({ method: "POST" })
     };
   });
 
-/** Everything the case room loads besides the case, which live sync holds. */
+/**
+ * What the case room paints first. The case comes from live sync, and its
+ * work (liveCaseRoom) streams in after: it reads the case's runtime.
+ */
 export type LiveCaseRoomPage = {
   readonly agent: OrgAgentDetail | null;
-  readonly room: CaseRoomState;
   readonly access: CaseAccess;
   readonly files: CaseFile[];
 };
 
-/** The case room as JSON text, since the room's answers are any JSON. */
 export const liveCaseRoomPage = createServerFn({ method: "GET" })
   .validator((input: { agent: string; caseId: string }) => input)
-  .handler(async ({ data }): Promise<string> => {
-    const [agent, room, access, files] = await Promise.all([
+  .handler(async ({ data }): Promise<LiveCaseRoomPage> => {
+    const [agent, access, files] = await Promise.all([
       orgAgent(data.agent),
-      caseRoom(data.caseId),
       caseAccess(),
       caseFiles(data.caseId),
     ]);
-    const result: LiveCaseRoomPage = { agent, room, access, files };
-    return JSON.stringify(result);
+    return { agent, access, files };
   });
 
 /**
