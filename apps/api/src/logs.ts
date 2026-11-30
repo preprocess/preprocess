@@ -163,20 +163,41 @@ export const r2Store = (bucket: R2Bucket): LogStore => ({
     const found: LogRecord[] = [];
     // Newest day first; ids sort by time, so once a day yields enough the
     // older days cannot hold anything newer. A week of days is listed at
-    // once, since listing them one after another is most of a query's time.
+    // once, and their files are read eight at a time in day order, keeping
+    // only whole days up to the one that yields enough.
     for (let i = 0; i < days.length && found.length <= q.limit; i += 7) {
       const listed = await Promise.all(days.slice(i, i + 7).map(keysOf));
-      for (const wanted of listed) {
-        if (found.length > q.limit) break;
-        const bodies = await Promise.all(
-          wanted.map(async (key) => (await bucket.get(key))?.text() ?? ""),
-        );
-        for (const line of bodies.join("\n").split("\n")) {
-          if (!line) continue;
-          const record = JSON.parse(line) as LogRecord;
-          if (matches(q, record, fromIso, toIso)) found.push(record);
-        }
-      }
+      const queue = listed.flatMap((keys, day) =>
+        keys.map((key) => ({ key, day })),
+      );
+      const read = listed.map((): LogRecord[] => []);
+      const left = listed.map((keys) => keys.length);
+      let settled = 0;
+      const settle = () => {
+        while (
+          found.length <= q.limit &&
+          settled < listed.length &&
+          left[settled] === 0
+        )
+          found.push(...read[settled++]!);
+      };
+      settle();
+      let next = 0;
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          while (found.length <= q.limit && next < queue.length) {
+            const { key, day } = queue[next++]!;
+            const body = (await (await bucket.get(key))?.text()) ?? "";
+            for (const line of body.split("\n")) {
+              if (!line) continue;
+              const record = JSON.parse(line) as LogRecord;
+              if (matches(q, record, fromIso, toIso)) read[day]!.push(record);
+            }
+            left[day]!--;
+            settle();
+          }
+        }),
+      );
     }
     found.sort((a, b) => (a.id < b.id ? 1 : -1));
     const records = found.slice(0, q.limit);
