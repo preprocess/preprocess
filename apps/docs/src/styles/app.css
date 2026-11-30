@@ -429,8 +429,9 @@ figure.docs-codeblock .line {
   }
 }
 
-/* Fumadocs draws Lucide icons. Hold them at the stroke the app and marketing
-   take from @preprocess/ui's --icon-stroke: 1.15px on screen at every size. */
+/* Fumadocs draws its own built-in Lucide icons (svg.lucide), apart from
+   @preprocess/ui's Hugeicons. Hold them at the same --icon-stroke weight the
+   app and marketing use: 1.15px on screen at every size. */
 svg.lucide {
   stroke-width: 1.15px;
 }

@@ -484,8 +484,8 @@ function StatusLink({
   );
 }
 
-// The GitHub mark (Octicons mark-github, MIT). Lucide dropped its brand
-// icons, so the kit has none to offer.
+// The GitHub mark (Octicons mark-github, MIT). The kit's icon set carries no
+// brand marks, so the docs draw GitHub's own.
 function GitHubLink({
   className,
   variant = "ghost",

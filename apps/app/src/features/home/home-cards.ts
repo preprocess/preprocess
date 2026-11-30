@@ -12,8 +12,8 @@ export type HomeCardName = ProductProperties<"home_card_clicked">["card"];
 
 export type HomeCardIcon =
   | "approve"
+  | "card"
   | "case"
-  | "coins"
   | "deploy"
   | "failed"
   | "guardrail"
@@ -324,7 +324,7 @@ function apiCard(card: ApiHomeCard, origin: string): HomeCardView {
     case "add-payment-method":
       return {
         ...base,
-        icon: "coins",
+        icon: "card",
         title: "Add a payment method",
         action: link("Add card", "/settings/organization/billing"),
       };
@@ -450,7 +450,7 @@ export function homeCards(
           {
             id: "fix-failed-payment",
             name: "fix_failed_payment",
-            icon: "coins",
+            icon: "card",
             title: "Fix failed payment",
             line: null,
             at: null,
