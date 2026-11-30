@@ -1,19 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-
-import { SandboxesOverview } from "../../../features/developers/sandboxes-overview";
-
-const loadDocsUrl = createServerFn({ method: "GET" }).handler(async () => {
-  const { docsUrl } = await import("../../../server/run-mode.server");
-  return docsUrl();
-});
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/settings/organization/sandboxes")({
-  loader: () => loadDocsUrl(),
-  component: OrganizationSandboxes,
+  beforeLoad: ({ location }) => {
+    throw redirect({
+      to: "/settings/organization/policies",
+      search: location.search,
+      hash: "sandboxes",
+    });
+  },
 });
-
-function OrganizationSandboxes() {
-  const docsUrl = Route.useLoaderData();
-  return <SandboxesOverview docsUrl={docsUrl} />;
-}

@@ -65,6 +65,7 @@ import { Route as SettingsOrganizationMembersRouteImport } from "./routes/settin
 import { Route as SettingsOrganizationModelsRouteImport } from "./routes/settings/organization/models";
 import { Route as SettingsOrganizationNetworkRouteImport } from "./routes/settings/organization/network";
 import { Route as SettingsOrganizationOpentelemetryRouteImport } from "./routes/settings/organization/opentelemetry";
+import { Route as SettingsOrganizationPoliciesRouteImport } from "./routes/settings/organization/policies";
 import { Route as SettingsOrganizationRetentionRouteImport } from "./routes/settings/organization/retention";
 import { Route as SettingsOrganizationSandboxesRouteImport } from "./routes/settings/organization/sandboxes";
 import { Route as SettingsOrganizationSecretsRouteImport } from "./routes/settings/organization/secrets";
@@ -377,6 +378,12 @@ const SettingsOrganizationOpentelemetryRoute =
     path: "/opentelemetry",
     getParentRoute: () => SettingsOrganizationRoute,
   } as any);
+const SettingsOrganizationPoliciesRoute =
+  SettingsOrganizationPoliciesRouteImport.update({
+    id: "/policies",
+    path: "/policies",
+    getParentRoute: () => SettingsOrganizationRoute,
+  } as any);
 const SettingsOrganizationRetentionRoute =
   SettingsOrganizationRetentionRouteImport.update({
     id: "/retention",
@@ -508,6 +515,7 @@ export interface FileRoutesByFullPath {
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
+  "/settings/organization/policies": typeof SettingsOrganizationPoliciesRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
   "/settings/organization/secrets": typeof SettingsOrganizationSecretsRoute;
@@ -576,6 +584,7 @@ export interface FileRoutesByTo {
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
+  "/settings/organization/policies": typeof SettingsOrganizationPoliciesRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
   "/settings/organization/secrets": typeof SettingsOrganizationSecretsRoute;
@@ -648,6 +657,7 @@ export interface FileRoutesById {
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
+  "/settings/organization/policies": typeof SettingsOrganizationPoliciesRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
   "/settings/organization/secrets": typeof SettingsOrganizationSecretsRoute;
@@ -721,6 +731,7 @@ export interface FileRouteTypes {
     | "/settings/organization/models"
     | "/settings/organization/network"
     | "/settings/organization/opentelemetry"
+    | "/settings/organization/policies"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
     | "/settings/organization/secrets"
@@ -789,6 +800,7 @@ export interface FileRouteTypes {
     | "/settings/organization/models"
     | "/settings/organization/network"
     | "/settings/organization/opentelemetry"
+    | "/settings/organization/policies"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
     | "/settings/organization/secrets"
@@ -860,6 +872,7 @@ export interface FileRouteTypes {
     | "/settings/organization/models"
     | "/settings/organization/network"
     | "/settings/organization/opentelemetry"
+    | "/settings/organization/policies"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
     | "/settings/organization/secrets"
@@ -1302,6 +1315,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsOrganizationOpentelemetryRouteImport;
       parentRoute: typeof SettingsOrganizationRoute;
     };
+    "/settings/organization/policies": {
+      id: "/settings/organization/policies";
+      path: "/policies";
+      fullPath: "/settings/organization/policies";
+      preLoaderRoute: typeof SettingsOrganizationPoliciesRouteImport;
+      parentRoute: typeof SettingsOrganizationRoute;
+    };
     "/settings/organization/retention": {
       id: "/settings/organization/retention";
       path: "/retention";
@@ -1423,6 +1443,7 @@ interface SettingsOrganizationRouteChildren {
   SettingsOrganizationModelsRoute: typeof SettingsOrganizationModelsRoute;
   SettingsOrganizationNetworkRoute: typeof SettingsOrganizationNetworkRoute;
   SettingsOrganizationOpentelemetryRoute: typeof SettingsOrganizationOpentelemetryRoute;
+  SettingsOrganizationPoliciesRoute: typeof SettingsOrganizationPoliciesRoute;
   SettingsOrganizationRetentionRoute: typeof SettingsOrganizationRetentionRoute;
   SettingsOrganizationSandboxesRoute: typeof SettingsOrganizationSandboxesRoute;
   SettingsOrganizationSecretsRoute: typeof SettingsOrganizationSecretsRoute;
@@ -1448,6 +1469,7 @@ const SettingsOrganizationRouteChildren: SettingsOrganizationRouteChildren = {
   SettingsOrganizationNetworkRoute: SettingsOrganizationNetworkRoute,
   SettingsOrganizationOpentelemetryRoute:
     SettingsOrganizationOpentelemetryRoute,
+  SettingsOrganizationPoliciesRoute: SettingsOrganizationPoliciesRoute,
   SettingsOrganizationRetentionRoute: SettingsOrganizationRetentionRoute,
   SettingsOrganizationSandboxesRoute: SettingsOrganizationSandboxesRoute,
   SettingsOrganizationSecretsRoute: SettingsOrganizationSecretsRoute,

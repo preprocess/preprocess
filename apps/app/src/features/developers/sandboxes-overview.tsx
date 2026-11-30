@@ -1,5 +1,17 @@
+// Policies › Sandboxes (spec 3): the largest size the guardrail allows (its
+// only editor), the sizes and presets agents choose from in code, and which
+// agents declare a sandbox. Owners and Admins change the largest size;
+// Developers read.
+
 import { Badge } from "@preprocess/ui/components/badge";
 import { Button } from "@preprocess/ui/components/button";
+import { LoadingButton } from "@preprocess/ui/components/loading-button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@preprocess/ui/components/select";
 import {
   Table,
   TableBody,
@@ -8,46 +20,36 @@ import {
   TableHeader,
   TableRow,
 } from "@preprocess/ui/components/table";
-import { fontWeights } from "@preprocess/ui/lib/font-weight";
-import { ChevronRight } from "@preprocess/ui/lib/icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import { CouldntLoadArt, SandboxesArt } from "../../components/empty-art";
+import { SandboxesArt } from "../../components/empty-art";
+import { shortDeploymentId } from "../agents/agent-store";
 import { useOrganizationId } from "../auth/auth-context";
-import { ApiError, orgApi } from "../auth/client";
+import { orgApi } from "../auth/client";
+import { ErrorLine } from "../settings/guardrails-panel";
 import {
   SettingsCard,
   SettingsEmpty,
   SettingsError,
   SettingsRow,
-  SettingsRowSkeleton,
   SettingsRows,
   SettingsSection,
+  SettingsSkeletonRows,
 } from "../settings/kit";
-import { SettingsStacked } from "../settings/settings-widgets";
-import { useCanAdminister, useOwns } from "../settings/use-role";
+import { SANDBOX_SIZE_OPTIONS } from "../settings/sandbox-sizes";
+import { useSettingsRole } from "../settings/use-role";
 
 type Size = "small" | "medium" | "large";
 type Preset = "standard" | "node" | "python" | "python-data";
 
-type Environment =
-  | null
-  | { status: "building" }
-  | { status: "ready"; bytes: number; large: boolean }
-  | { status: "failed"; deploymentId: string; serving: boolean };
-
 type SandboxAgent = {
   id: string;
   slug: string;
-  path: string | null;
   preset: Preset;
   size: Size;
-  packages: number;
-  waiting: boolean;
-  paused: boolean;
-  environment: Environment;
+  deployment: string;
 };
 
 type Sandboxes = {
@@ -73,438 +75,237 @@ const PRESETS: { preset: Preset; name: string; detail: string }[] = [
   },
 ];
 
-const presetName = (preset: Preset) =>
-  PRESETS.find((p) => p.preset === preset)?.name ?? preset;
+const ANY_SIZE = "any";
 
 const sizeName = (size: Size) => size[0].toUpperCase() + size.slice(1);
 
-const packagesLabel = (n: number) =>
-  n === 0 ? "None" : n === 1 ? "1 package" : `${n} packages`;
-
-const layerSize = (bytes: number) =>
-  bytes >= 1_000_000_000
-    ? `${(bytes / 1_000_000_000).toFixed(1)} GB`
-    : `${Math.round(bytes / 1_000_000)} MB`;
-
-function Code({ children }: { children: ReactNode }) {
+function Chip({ children }: { children: ReactNode }) {
   return (
-    <code className="hidden font-mono text-caption text-muted-foreground sm:inline">
+    <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-caption text-muted-foreground">
       {children}
     </code>
   );
 }
 
-function Strong({ children }: { children: ReactNode }) {
+function Mono({ children }: { children: ReactNode }) {
   return (
-    <span
-      className="truncate text-body text-foreground"
-      style={{ fontVariationSettings: fontWeights.medium }}
-    >
-      {children}
-    </span>
+    <code className="font-mono text-caption text-foreground">{children}</code>
   );
 }
 
-function EnvironmentStatus({ agent }: { agent: SandboxAgent }) {
-  const env = agent.environment;
-  if (!env) return <span className="text-muted-foreground">None</span>;
-  if (env.status === "building")
-    return (
-      <Badge color="blue" size="compact" variant="dot">
-        Building…
-      </Badge>
-    );
-  if (env.status === "failed")
-    return (
-      <span className="flex flex-col items-start gap-1">
-        <Badge color="red" size="compact" variant="dot">
-          Failed
-        </Badge>
-        <Link
-          className="text-caption text-foreground underline decoration-border underline-offset-2"
-          hash={env.deploymentId}
-          onClick={(event) => event.stopPropagation()}
-          params={{ agentId: agent.slug }}
-          to="/agents/$agentId/deployments"
-        >
-          View build log
-        </Link>
-      </span>
-    );
+function Caption({ children }: { children: ReactNode }) {
   return (
-    <span className="flex flex-col items-start gap-1">
-      <Badge
-        color={agent.paused ? "gray" : "green"}
-        size="compact"
-        variant="dot"
+    <p className="px-1 pt-3 text-caption text-muted-foreground">{children}</p>
+  );
+}
+
+function LargestSize({
+  saved,
+  canEdit,
+}: {
+  saved: Size | null;
+  canEdit: boolean;
+}) {
+  const organizationId = useOrganizationId();
+  const queryClient = useQueryClient();
+  const value = saved ?? ANY_SIZE;
+  const [draft, setDraft] = useState<string>(value);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <>
+      <SettingsRow
+        description="Larger sizes wait for approval"
+        label="Largest size"
+        value={
+          <Select
+            disabled={!canEdit}
+            onValueChange={(next) => setDraft(next)}
+            value={draft}
+          >
+            <SelectTrigger aria-label="Largest size" className="w-72" />
+            <SelectContent>
+              <SelectItem index={0} value={ANY_SIZE}>
+                Any size
+              </SelectItem>
+              {SANDBOX_SIZE_OPTIONS.map((option, index) => (
+                <SelectItem
+                  index={index + 1}
+                  key={option.value}
+                  value={option.value}
+                >
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
       >
-        Ready
-      </Badge>
-      <span className="text-caption text-muted-foreground">
-        {env.large
-          ? `${layerSize(env.bytes)} · slower starts`
-          : layerSize(env.bytes)}
-      </span>
-    </span>
-  );
-}
-
-function caption(agent: SandboxAgent) {
-  if (agent.environment?.status === "failed")
-    return agent.environment.serving
-      ? "Latest deployment failed to build its custom environment. The previous deployment is still serving."
-      : "Latest deployment failed to build its custom environment.";
-  if (agent.paused)
-    return "Custom environments require Team. Remove the setup in code, or upgrade to resume.";
-  if (agent.path)
-    return (
-      <>
-        Declared in{" "}
-        {agent.path.split("/").map((segment, i, segments) => (
-          <Fragment key={i}>
-            {segment}
-            {i < segments.length - 1 ? (
-              <>
-                /<wbr />
-              </>
-            ) : null}
-          </Fragment>
-        ))}
-      </>
-    );
-  return null;
-}
-
-function AgentName({ agent }: { agent: SandboxAgent }) {
-  const reason = caption(agent);
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5 py-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <Strong>{agent.slug}</Strong>
-        {agent.paused ? (
-          <Badge color="amber" size="compact">
-            Paused
-          </Badge>
+        {canEdit ? (
+          <LoadingButton
+            disabled={draft === value}
+            onAction={async () => {
+              setError(null);
+              await orgApi(organizationId, "/guardrails/sandbox-size", {
+                method: "PUT",
+                body: JSON.stringify({
+                  size: draft === ANY_SIZE ? null : draft,
+                }),
+              });
+              await Promise.all(
+                [
+                  "sandboxes",
+                  "guardrails",
+                  "deployments",
+                  "guardrail-requests",
+                ].map((key) =>
+                  queryClient.invalidateQueries({
+                    queryKey: [key, organizationId],
+                  }),
+                ),
+              );
+            }}
+            onError={setError}
+            size="compact"
+          >
+            Save
+          </LoadingButton>
         ) : null}
-        {agent.waiting ? (
-          <Badge color="amber" size="compact" variant="dot">
-            Waiting for approval
-          </Badge>
-        ) : null}
-      </div>
-      {reason ? (
-        <span className="whitespace-normal hyphens-none wrap-anywhere text-caption text-muted-foreground">
-          {reason}
-        </span>
-      ) : null}
-    </div>
+      </SettingsRow>
+      <ErrorLine error={error} fallback="Could not change the largest size." />
+    </>
   );
 }
 
 function AgentsTable({ agents }: { agents: SandboxAgent[] }) {
   const navigate = useNavigate();
   return (
-    <>
-      <div className="hidden sm:block">
-        <SettingsCard table>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Agent</TableHead>
-                <TableHead className="w-28">Preset</TableHead>
-                <TableHead className="w-20">Size</TableHead>
-                <TableHead className="w-24">Packages</TableHead>
-                <TableHead className="w-44 whitespace-nowrap">
-                  Custom environment
-                </TableHead>
-                <TableHead className="w-8">
-                  <span className="sr-only">Open</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {agents.map((agent, index) => (
-                <TableRow
-                  className="cursor-pointer"
-                  index={index}
-                  key={agent.id}
-                  onClick={() =>
-                    void navigate({
-                      to: "/agents/$agentId",
-                      params: { agentId: agent.slug },
-                    })
-                  }
-                >
-                  <TableCell className="max-w-0 whitespace-normal">
-                    <AgentName agent={agent} />
-                  </TableCell>
-                  <TableCell>{presetName(agent.preset)}</TableCell>
-                  <TableCell>{sizeName(agent.size)}</TableCell>
-                  <TableCell>{packagesLabel(agent.packages)}</TableCell>
-                  <TableCell>
-                    <EnvironmentStatus agent={agent} />
-                  </TableCell>
-                  <TableCell>
-                    <Link
-                      params={{ agentId: agent.slug }}
-                      to="/agents/$agentId"
-                    >
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="size-4 text-muted-foreground"
-                      />
-                      <span className="sr-only">Open</span>
-                    </Link>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </SettingsCard>
-      </div>
-      <div className="sm:hidden">
-        <SettingsRows>
-          {agents.map((agent) => (
-            <Link
-              className="flex flex-col gap-1.5 px-5 py-3"
+    <SettingsCard table>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Agent</TableHead>
+            <TableHead>Preset</TableHead>
+            <TableHead>Size</TableHead>
+            <TableHead>Deployment</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {agents.map((agent, index) => (
+            <TableRow
+              className="cursor-pointer"
+              index={index}
               key={agent.id}
-              params={{ agentId: agent.slug }}
-              to="/agents/$agentId"
+              onClick={() =>
+                void navigate({
+                  to: "/agents/$agentId",
+                  params: { agentId: agent.slug },
+                })
+              }
             >
-              <div className="flex items-start justify-between gap-3">
-                <AgentName agent={agent} />
-                <ChevronRight
-                  aria-hidden="true"
-                  className="mt-2.5 size-4 shrink-0 text-muted-foreground"
-                />
-              </div>
-              <div className="text-caption text-muted-foreground">
-                {presetName(agent.preset)} · {sizeName(agent.size)} ·{" "}
-                {packagesLabel(agent.packages)}
-              </div>
-              {agent.environment ? (
-                <div className="pb-1">
-                  <EnvironmentStatus agent={agent} />
-                </div>
-              ) : null}
-            </Link>
+              <TableCell>{agent.slug}</TableCell>
+              <TableCell>
+                <Mono>{agent.preset}</Mono>
+              </TableCell>
+              <TableCell>{sizeName(agent.size)}</TableCell>
+              <TableCell className="text-muted-foreground">
+                <Mono>{shortDeploymentId(agent.deployment)}</Mono>
+              </TableCell>
+            </TableRow>
           ))}
-        </SettingsRows>
-      </div>
-    </>
+        </TableBody>
+      </Table>
+    </SettingsCard>
   );
 }
 
-function AgentsSection({
-  agents,
-  docsUrl,
-}: {
-  agents: SandboxAgent[];
-  docsUrl: string | null;
-}) {
-  return (
-    <SettingsSection
-      description="Each agent declares its sandbox in code. To change one, edit the code and redeploy."
-      title="Agents using a sandbox"
-    >
-      {agents.length ? (
-        <AgentsTable agents={agents} />
-      ) : (
-        <SettingsEmpty
-          action={
-            docsUrl ? (
-              <Button asChild size="sm" variant="secondary">
-                <a
-                  href={`${docsUrl}/sdk/sandbox`}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  Read the sandbox docs
-                </a>
-              </Button>
-            ) : undefined
-          }
-          art={<SandboxesArt />}
-          description="An agent gets a sandbox when its code declares one."
-          title="No agents use a sandbox"
-        />
-      )}
-    </SettingsSection>
-  );
-}
-
-function PresetsSection({
-  customEnvironments,
-}: {
-  customEnvironments: boolean;
-}) {
-  const owns = useOwns();
-  const custom =
-    "A preset plus your own setup steps, built once at deploy and billed as storage.";
-  return (
-    <SettingsSection
-      description="Agents choose a preset and size in code."
-      title="Presets"
-    >
-      <SettingsRows>
-        {PRESETS.map((preset) => (
-          <SettingsRow
-            description={preset.detail}
-            key={preset.preset}
-            label={
-              preset.preset === "standard" ? (
-                <span className="flex items-center gap-2">
-                  {preset.name}
-                  <Badge size="compact">Default</Badge>
-                </span>
-              ) : (
-                preset.name
-              )
-            }
-          >
-            <Code>preset: "{preset.preset}"</Code>
-          </SettingsRow>
-        ))}
-        <SettingsRow
-          description="Agents can add up to 50 apt, pip and npm packages each. They install when the sandbox starts."
-          label="Packages"
-        >
-          <Code>packages</Code>
-        </SettingsRow>
-        <SettingsRow
-          description={
-            customEnvironments ? custom : `${custom} Available on Team.`
-          }
-          label={
-            <span className="flex items-center gap-2">
-              Custom environments
-              <Badge size="compact">Team</Badge>
-            </span>
-          }
-        >
-          {customEnvironments ? (
-            <Code>setup</Code>
-          ) : owns ? (
-            <Button asChild size="compact" variant="secondary">
-              <Link to="/settings/organization/billing">See plans</Link>
-            </Button>
-          ) : null}
-        </SettingsRow>
-      </SettingsRows>
-      <p className="flex items-center gap-2 px-5 text-caption text-muted-foreground">
-        Fully custom images
-        <Badge size="compact">Coming soon</Badge>
-      </p>
-    </SettingsSection>
-  );
-}
-
-function SizesSection({ data }: { data: Sandboxes }) {
-  const canAdminister = useCanAdminister();
-  const limit = data.maxSize
-    ? data.sizes.findIndex((s) => s.size === data.maxSize)
-    : -1;
-  return (
-    <SettingsSection
-      actions={
-        canAdminister ? (
-          <Button asChild size="compact" variant="secondary">
-            <Link to="/settings/organization/guardrails">
-              Manage in Guardrails
-            </Link>
-          </Button>
-        ) : undefined
-      }
-      description="Deployments that ask for a larger size wait for approval."
-      title="Sizes"
-    >
-      <SettingsRows>
-        <SettingsRow label="Largest size allowed">
-          <Strong>{data.maxSize ? sizeName(data.maxSize) : "No limit"}</Strong>
-        </SettingsRow>
-        {data.sizes.map((size, index) => (
-          <SettingsRow
-            description={`${size.vcpu} vCPU · ${size.memoryGib} GiB memory · ${size.diskGb} GB disk`}
-            key={size.size}
-            label={
-              <span className="flex items-center gap-2">
-                {sizeName(size.size)}
-                {limit >= 0 && index === limit ? (
-                  <Badge color="green" size="compact" variant="dot">
-                    Largest allowed
-                  </Badge>
-                ) : null}
-                {limit >= 0 && index > limit ? (
-                  <Badge color="amber" size="compact" variant="dot">
-                    Needs approval
-                  </Badge>
-                ) : null}
-              </span>
-            }
-          >
-            <Code>size: "{size.size}"</Code>
-          </SettingsRow>
-        ))}
-      </SettingsRows>
-    </SettingsSection>
-  );
-}
-
-function LoadingSection({ title, rows }: { title: string; rows: number }) {
-  return (
-    <SettingsSection title={title}>
-      <SettingsRows>
-        {Array.from({ length: rows }, (_, i) => (
-          <SettingsRowSkeleton description={220} key={i} label={120} />
-        ))}
-      </SettingsRows>
-    </SettingsSection>
-  );
-}
-
-export function SandboxesOverview({ docsUrl }: { docsUrl: string | null }) {
+export function SandboxesSection() {
   const organizationId = useOrganizationId();
+  const role = useSettingsRole();
+  const canEdit = role === "owner" || role === "admin";
   const sandboxes = useQuery({
     queryKey: ["sandboxes", organizationId],
     queryFn: () => orgApi<Sandboxes>(organizationId, "/sandboxes"),
   });
-  if (sandboxes.error) {
-    const error = sandboxes.error;
-    if (
-      error instanceof ApiError &&
-      (error.status === 401 || error.status === 403)
-    )
-      return <SettingsError error={error} />;
-    return (
-      <SettingsEmpty
-        action={
-          <Button
-            onClick={() => void sandboxes.refetch()}
-            size="sm"
-            variant="secondary"
-          >
-            Try again
-          </Button>
-        }
-        art={<CouldntLoadArt />}
-        description="Something went wrong loading sandboxes. Try again."
-        title="Couldn't load sandboxes"
-      />
-    );
-  }
-  if (!sandboxes.data)
-    return (
-      <SettingsStacked>
-        <LoadingSection rows={4} title="Agents using a sandbox" />
-        <LoadingSection rows={6} title="Presets" />
-        <LoadingSection rows={4} title="Sizes" />
-      </SettingsStacked>
-    );
+  const data = sandboxes.data;
+
   return (
-    <SettingsStacked>
-      <AgentsSection agents={sandboxes.data.agents} docsUrl={docsUrl} />
-      <PresetsSection customEnvironments={sandboxes.data.customEnvironments} />
-      <SizesSection data={sandboxes.data} />
-    </SettingsStacked>
+    <SettingsSection
+      description="Each agent declares its preset and size in code. Larger sizes wait for an Owner or Admin."
+      title="Sandboxes"
+    >
+      {sandboxes.isError ? (
+        <SettingsError error={sandboxes.error} />
+      ) : !data ? (
+        <SettingsSkeletonRows count={4} />
+      ) : (
+        <>
+          <SettingsRows>
+            <LargestSize canEdit={canEdit} saved={data.maxSize} />
+            {data.sizes.map((size) => (
+              <SettingsRow
+                description={`${size.vcpu} vCPU · ${size.memoryGib} GiB memory · ${size.diskGb} GB disk`}
+                key={size.size}
+                label={sizeName(size.size)}
+              >
+                <Chip>size: "{size.size}"</Chip>
+              </SettingsRow>
+            ))}
+          </SettingsRows>
+          <Caption>Agents using a sandbox</Caption>
+          {data.agents.length ? (
+            <AgentsTable agents={data.agents} />
+          ) : (
+            <SettingsEmpty
+              art={<SandboxesArt />}
+              description="None declares one in code."
+              title="No agents use a sandbox"
+            />
+          )}
+          <Caption>Presets</Caption>
+          <SettingsRows>
+            {PRESETS.map((preset) => (
+              <SettingsRow
+                description={preset.detail}
+                key={preset.preset}
+                label={
+                  preset.preset === "standard" ? (
+                    <span className="flex items-center gap-2">
+                      {preset.name}
+                      <Badge size="compact">Default</Badge>
+                    </span>
+                  ) : (
+                    preset.name
+                  )
+                }
+              >
+                <Chip>preset: "{preset.preset}"</Chip>
+              </SettingsRow>
+            ))}
+            <SettingsRow
+              description="Your own setup steps on a preset"
+              label={
+                <span className="flex items-center gap-2">
+                  Custom environments
+                  <Badge size="compact">Team</Badge>
+                </span>
+              }
+            >
+              {data.customEnvironments ? (
+                <Chip>setup</Chip>
+              ) : role === "owner" ? (
+                <Button
+                  render={<Link to="/settings/organization/billing" />}
+                  size="compact"
+                  variant="secondary"
+                >
+                  See plans
+                </Button>
+              ) : null}
+            </SettingsRow>
+          </SettingsRows>
+        </>
+      )}
+    </SettingsSection>
   );
 }
