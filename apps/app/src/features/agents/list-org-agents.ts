@@ -55,7 +55,7 @@ const toOrgAgent = (agent: ApiAgent): OrgAgent => ({
 });
 
 /** The organization's agents that aren't archived, by name. */
-export async function orgAgents(): Promise<OrgAgent[]> {
+async function orgAgents(): Promise<OrgAgent[]> {
   const { activeOrgJson } = await server();
   const agents = await activeOrgJson<ApiAgent[]>("/agents");
   return agents.filter((agent) => !agent.archived).map(toOrgAgent);

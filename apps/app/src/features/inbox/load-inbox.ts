@@ -21,7 +21,7 @@ export function resetInboxStore() {
   inboxStore.reset();
 }
 
-/** The inbox and its unread count, for the sidebar's first render and Home. */
+/** The inbox and its unread count, for Home. */
 export function loadInbox(): Promise<InboxLoad> {
   const scenario = currentScenario().inbox;
   if (scenario === "live") return loadApiInbox();

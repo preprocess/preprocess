@@ -50,7 +50,7 @@ function apiItem(row: SyncInboxItem, directory: CaseDirectory): ApiInboxItem {
   };
 }
 
-export type LiveInbox = {
+type LiveInbox = {
   readonly items: readonly InboxItem[];
   /** The cases items link to, from the tab's synced cases. */
   readonly cases: InboxCases;
