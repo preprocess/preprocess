@@ -51,7 +51,7 @@ export const orgCaller = createMiddleware<{
   let caller: Caller | null = null;
   let personSession: OrgVariables["session"] = null;
   const callerMs: Record<string, number> = {};
-  let started = Date.now();
+  const started = Date.now();
   // Organization API keys carry the pp_ prefix; any other bearer token is a
   // session, such as the one `preprocess login` holds, and is read below.
   if (key?.startsWith("pp_")) {
@@ -67,24 +67,37 @@ export const orgCaller = createMiddleware<{
     callerMs.key = Date.now() - started;
     caller = { type: "api_key", keyId: result.key.id, role: "admin" };
   } else {
-    const session = await readSession(c.env, c.req.raw);
-    callerMs.session = Date.now() - started;
-    started = Date.now();
-    if (!session) throw new HTTPException(401, { message: "Sign in first." });
+    if (!key && !c.req.header("cookie"))
+      throw new HTTPException(401, { message: "Sign in first." });
+    let sessionRead = started;
+    const reading = readSession(c.env, c.req.raw).then((session) => {
+      sessionRead = Date.now();
+      callerMs.session = sessionRead - started;
+      return session;
+    });
     // Reading the membership through withOrg on the path's organization can
-    // only ever see that organization's rows.
-    const [membership] = await withOrg(c.env, orgId(pathOrg), (tx) =>
-      tx
-        .select({ role: member.role })
-        .from(member)
-        .where(
-          and(
-            eq(member.organizationId, pathOrg),
-            eq(member.userId, session.user.id),
-          ),
-        ),
-    );
-    callerMs.membership = Date.now() - started;
+    // only ever see that organization's rows. Its connection and transaction
+    // open while the session is read, and the select runs once the session
+    // names the user.
+    const [session, membership] = await Promise.all([
+      reading,
+      withOrg(c.env, orgId(pathOrg), async (tx) => {
+        const signedIn = await reading;
+        if (!signedIn) return null;
+        const [row] = await tx
+          .select({ role: member.role })
+          .from(member)
+          .where(
+            and(
+              eq(member.organizationId, pathOrg),
+              eq(member.userId, signedIn.user.id),
+            ),
+          );
+        return row ?? null;
+      }),
+    ]);
+    callerMs.membership = Date.now() - sessionRead;
+    if (!session) throw new HTTPException(401, { message: "Sign in first." });
     if (!membership)
       throw new HTTPException(403, {
         message: "Not a member of this organization.",
