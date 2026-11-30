@@ -4,7 +4,6 @@
 // when neither its code nor a dashboard override sets them. Owners and Admins
 // change them; everyone else reads them.
 
-import { Badge } from "@preprocess/ui/components/badge";
 import { LoadingButton } from "@preprocess/ui/components/loading-button";
 import {
   Select,
@@ -37,7 +36,6 @@ type Defaults = {
   searchCases?: boolean;
   timeoutSeconds?: number;
   toolRetries?: number;
-  sandboxImage?: string;
   "evals.onPush"?: boolean;
 };
 
@@ -53,7 +51,6 @@ export type Field<K extends string = Key> = {
 } & (
   | { kind: "choice"; options: readonly { value: string; label: string }[] }
   | { kind: "number" | "text"; placeholder: string }
-  | { kind: "coming-soon" }
 );
 
 const BOOLEAN = [
@@ -110,12 +107,6 @@ export const FIELDS: readonly Field[] = [
     description: "Retries after a tool call fails",
     kind: "number",
     placeholder: "Platform default",
-  },
-  {
-    key: "sandboxImage",
-    label: "Sandbox image",
-    description: "The image agent code runs in",
-    kind: "coming-soon",
   },
   {
     key: "evals.onPush",
@@ -244,8 +235,6 @@ function DefaultField({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
-  if (field.kind === "coming-soon")
-    return <Badge size="compact">Coming soon</Badge>;
   if (field.kind === "choice")
     return (
       <Select

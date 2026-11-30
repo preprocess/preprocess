@@ -4,7 +4,6 @@
 // comes from, with dashboard overrides that last until the next promotion, and
 // the agent's own network rules, which only narrow the organization's.
 
-import { Badge } from "@preprocess/ui/components/badge";
 import { Button } from "@preprocess/ui/components/button";
 import { LoadingButton } from "@preprocess/ui/components/loading-button";
 import {
@@ -239,15 +238,6 @@ function SettingRow({
   useEffect(() => setDraft(text(setting.value)), [setting.value]);
   const label = field?.label ?? setting.key;
   const changed = draft !== "" && draft !== text(setting.value);
-
-  if (field?.kind === "coming-soon")
-    return (
-      <SettingsRow
-        description={field.description}
-        label={label}
-        value={<Badge size="compact">Coming soon</Badge>}
-      />
-    );
 
   if (setting.key === "sandbox.size")
     return (
