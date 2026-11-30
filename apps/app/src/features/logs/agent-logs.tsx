@@ -6,7 +6,11 @@ import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { ChevronDown } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import { LEVELS, type LogLevel } from "@preprocess/logs";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -19,6 +23,7 @@ import {
 import { parseAgentCaseRef } from "../agent-cases/agent-case-ref";
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError, orgApi } from "../auth/client";
+import { preloadWholeLog, wholeLog } from "./whole-log";
 import {
   SettingsCard,
   SettingsEmpty,
@@ -349,11 +354,11 @@ function LogRow({
     ...(log.error?.fix ? ([["Fix", log.error.fix]] as [string, string][]) : []),
   ];
   const organizationId = useOrganizationId();
+  const client = useQueryClient();
+  const preload = () => preloadWholeLog(client, organizationId, log);
   const whole = useQuery({
-    queryKey: ["log", organizationId, log.id],
-    queryFn: () => orgApi<Log>(organizationId, `/logs/${log.id}`),
+    ...wholeLog(organizationId, log.id),
     enabled: open && log.dataTruncated === true,
-    staleTime: Infinity,
   });
   const fields = whole.data?.data ?? log.data;
   const data = Object.keys(fields).length
@@ -365,6 +370,8 @@ function LogRow({
         aria-expanded={open}
         className="flex min-h-11 w-full items-center gap-3 px-5 py-2 text-left outline-none hover:bg-hover focus-visible:bg-hover max-sm:flex-wrap max-sm:gap-y-1"
         onClick={onToggle}
+        onFocus={preload}
+        onPointerEnter={preload}
         type="button"
       >
         <time
