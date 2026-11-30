@@ -188,7 +188,11 @@ orgApi.use(orgCaller);
 const CLIENT_ERROR_WEIGHT = 10;
 orgApi.use(async (c, next) => {
   c.get("log").set({ organizationId: c.var.org });
+  const started = Date.now();
   await next();
+  c.get("log").set({
+    timing: { ...c.var.callerMs, handler: Date.now() - started },
+  });
   const { status } = c.res;
   if (status < 400 || status === 429) return;
   const server = status >= 500;
