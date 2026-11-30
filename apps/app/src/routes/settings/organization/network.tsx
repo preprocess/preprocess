@@ -1,7 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { OrgNetworkSection } from "../../../features/developers/network-section";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/settings/organization/network")({
-  component: OrgNetworkSection,
+  beforeLoad: ({ location }) => {
+    throw redirect({
+      to: "/settings/organization/policies",
+      search: location.search,
+      hash: "network",
+    });
+  },
 });

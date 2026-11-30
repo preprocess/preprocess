@@ -15,7 +15,7 @@ export const ANNOUNCEMENTS: readonly Announcement[] = [
     id: "case-sandboxes",
     title: "Case sandboxes are live",
     detail: "Run agent code in containers",
-    href: "/settings/organization/sandboxes",
+    href: "/settings/organization/policies#sandboxes",
     date: "2026-11-27",
   },
 ];

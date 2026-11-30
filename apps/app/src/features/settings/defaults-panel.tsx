@@ -1,8 +1,8 @@
 "use client";
 
-// Organization defaults (spec 5): the values an agent's settings fall back to
-// when neither its code nor a dashboard override sets them. Owners and Admins
-// change them; everyone else reads them.
+// Organization defaults (spec 5), the Defaults section of Policies: the values
+// an agent's settings fall back to when neither its code nor a dashboard
+// override sets them. Owners and Admins change them; Developers read them.
 
 import { LoadingButton } from "@preprocess/ui/components/loading-button";
 import {
@@ -26,8 +26,7 @@ import {
   SettingsSection,
   SettingsSkeletonRows,
 } from "./kit";
-import { SettingsStacked } from "./settings-widgets";
-import { useCanAdminister } from "./use-role";
+import { useSettingsRole } from "./use-role";
 
 type Defaults = {
   model?: string;
@@ -131,10 +130,11 @@ const toValue = (field: Field, text: string) => {
   return text;
 };
 
-export function DefaultsPanel() {
+export function DefaultsSection() {
   const organizationId = useOrganizationId();
   const queryClient = useQueryClient();
-  const canEdit = useCanAdminister();
+  const role = useSettingsRole();
+  const canEdit = role === "owner" || role === "admin";
   const defaults = useQuery({
     queryKey: ["defaults", organizationId],
     meta: { notices: ["settings:defaults"] },
@@ -146,8 +146,6 @@ export function DefaultsPanel() {
     if (defaults.data) setDraft(toDraft(defaults.data));
   }, [defaults.data]);
 
-  if (defaults.isError) return <SettingsError error={defaults.error} />;
-
   const saved = defaults.data ? toDraft(defaults.data) : null;
   const changed = FIELDS.filter(
     (f) => draft && saved && draft[f.key] !== saved[f.key],
@@ -157,71 +155,71 @@ export function DefaultsPanel() {
   );
 
   return (
-    <SettingsStacked>
-      <SettingsSection
-        actions={
-          canEdit ? (
-            <LoadingButton
-              disabled={changed.length === 0}
-              onAction={async () => {
-                if (!draft) return;
-                if (invalid.length)
-                  throw new Error(
-                    `${invalid.map((f) => f.label).join(", ")} must be a whole number.`,
-                  );
-                await orgApi(organizationId, "/defaults", {
-                  method: "PATCH",
-                  body: JSON.stringify(
-                    Object.fromEntries(
-                      changed.map((f) => [f.key, toValue(f, draft[f.key])]),
-                    ),
+    <SettingsSection
+      actions={
+        canEdit ? (
+          <LoadingButton
+            disabled={changed.length === 0}
+            size="compact"
+            onAction={async () => {
+              if (!draft) return;
+              if (invalid.length)
+                throw new Error(
+                  `${invalid.map((f) => f.label).join(", ")} must be a whole number.`,
+                );
+              await orgApi(organizationId, "/defaults", {
+                method: "PATCH",
+                body: JSON.stringify(
+                  Object.fromEntries(
+                    changed.map((f) => [f.key, toValue(f, draft[f.key])]),
                   ),
-                });
-                await queryClient.invalidateQueries({
-                  queryKey: ["defaults", organizationId],
-                });
-              }}
-              onError={setError}
-              onStatusChange={(status) => {
-                if (status === "pending") setError(null);
-              }}
-            >
-              Save
-            </LoadingButton>
-          ) : null
-        }
-        description="An agent uses these when its code and the dashboard leave a setting unset. Code always wins at deploy."
-      >
-        {draft ? (
-          <SettingsRows>
-            {FIELDS.map((field) => (
-              <SettingsRow
-                description={field.description}
-                key={field.key}
-                label={field.label}
-                value={
-                  <DefaultField
-                    disabled={!canEdit}
-                    field={field}
-                    onChange={(text) =>
-                      setDraft({ ...draft, [field.key]: text })
-                    }
-                    value={draft[field.key]}
-                  />
-                }
-              />
-            ))}
-          </SettingsRows>
-        ) : (
-          <SettingsSkeletonRows count={FIELDS.length} />
-        )}
-        {error ? (
-          <p className="text-caption text-destructive" role="alert">
-            {actionErrorMessage(error, "Could not save the defaults.")}
-          </p>
-        ) : null}
-      </SettingsSection>
-    </SettingsStacked>
+                ),
+              });
+              await queryClient.invalidateQueries({
+                queryKey: ["defaults", organizationId],
+              });
+            }}
+            onError={setError}
+            onStatusChange={(status) => {
+              if (status === "pending") setError(null);
+            }}
+          >
+            Save
+          </LoadingButton>
+        ) : null
+      }
+      description="Used when an agent's code leaves a setting unset. Code wins at deploy."
+      title="Defaults"
+    >
+      {defaults.isError ? (
+        <SettingsError error={defaults.error} />
+      ) : draft ? (
+        <SettingsRows>
+          {FIELDS.map((field) => (
+            <SettingsRow
+              description={field.description}
+              key={field.key}
+              label={field.label}
+              value={
+                <DefaultField
+                  disabled={!canEdit}
+                  field={field}
+                  onChange={(text) => setDraft({ ...draft, [field.key]: text })}
+                  value={draft[field.key]}
+                />
+              }
+            />
+          ))}
+        </SettingsRows>
+      ) : (
+        <SettingsSkeletonRows count={5} />
+      )}
+      {error ? (
+        <p className="text-caption text-destructive" role="alert">
+          {actionErrorMessage(error, "Could not save the defaults.")}
+        </p>
+      ) : null}
+    </SettingsSection>
   );
 }
 

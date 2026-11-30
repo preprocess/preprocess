@@ -59,12 +59,12 @@ type AppPath =
   | "/settings/organization/audit-logs"
   | "/settings/organization/api-keys"
   | "/settings/organization/integrations"
-  | "/settings/organization/sandboxes"
-  | "/settings/organization/secrets"
-  | "/settings/organization/network";
+  | "/settings/organization/policies"
+  | "/settings/organization/secrets";
 
 const PAGES: readonly {
   to: AppPath;
+  hash?: string;
   label: string;
   group: string;
   icon: CommandMenuItemData["icon"];
@@ -145,6 +145,20 @@ const PAGES: readonly {
     roles: ADMIN_ROLES,
   },
   {
+    to: "/settings/organization/policies",
+    label: "Policies",
+    group: "Runtime",
+    icon: Shield,
+    roles: BUILDER_ROLES,
+    keywords: [
+      "guardrails",
+      "requests",
+      "approvals",
+      "defaults",
+      "spending limit",
+    ],
+  },
+  {
     to: "/settings/organization/secrets",
     label: "Secrets",
     group: "Runtime",
@@ -153,7 +167,8 @@ const PAGES: readonly {
     keywords: ["environment", "env", "variables"],
   },
   {
-    to: "/settings/organization/network",
+    to: "/settings/organization/policies",
+    hash: "network",
     label: "Network",
     group: "Runtime",
     icon: Globe,
@@ -161,7 +176,8 @@ const PAGES: readonly {
     keywords: ["allowlist", "blocklist", "internet", "urls"],
   },
   {
-    to: "/settings/organization/sandboxes",
+    to: "/settings/organization/policies",
+    hash: "sandboxes",
     label: "Sandboxes",
     group: "Runtime",
     icon: Monitor,
@@ -216,14 +232,14 @@ export function AppCommandMenu({
     const pages = PAGES.filter(
       (page) => !page.roles || (role !== undefined && !deniedTo(page, role)),
     ).map((page): CommandMenuItemData => ({
-      value: page.to,
+      value: page.hash ? `${page.to}#${page.hash}` : page.to,
       label: page.label,
       action: `Open ${page.label}`,
       group: page.group,
       icon: page.icon,
       keywords: page.keywords,
       onSelect: () => {
-        void navigate({ to: page.to });
+        void navigate({ to: page.to, hash: page.hash });
       },
     }));
     const organizations = switcher.organizations

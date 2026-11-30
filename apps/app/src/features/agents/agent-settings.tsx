@@ -372,7 +372,7 @@ function AgentNetwork({ agentSlug }: { agentSlug: string }) {
           <Link
             className="underline underline-offset-2"
             hash="network"
-            to="/settings/organization/guardrails"
+            to="/settings/organization/policies"
           >
             network guardrail
           </Link>
