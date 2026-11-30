@@ -40,12 +40,10 @@ npx preprocess logs --agent invoice-coder --search "timeout" --limit 50
       code={`# Logs for one case
 curl "{api}/orgs/$PREPROCESS_ORG/cases/<case-id>/logs?level=error" \\
   -H "Authorization: Bearer $PREPROCESS_API_KEY"
-
 # Search across an agent or organization
-
-curl
-"{api}/orgs/$PREPROCESS_ORG/logs?agent=invoice-coder&search=timeout&limit=50" \\
--H "Authorization: Bearer $PREPROCESS_API_KEY"`} />
+curl "{api}/orgs/$PREPROCESS_ORG/logs?agent=invoice-coder&search=timeout&limit=50" \\
+  -H "Authorization: Bearer $PREPROCESS_API_KEY"`}
+    />
 
   </Tab>
   <Tab value="MCP">

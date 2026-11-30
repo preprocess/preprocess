@@ -61,16 +61,13 @@ prompt drift.
       code={`# List accepted or proposed rules
 curl "{api}/orgs/$PREPROCESS_ORG/agents/invoices/memories?status=accepted" \\
   -H "Authorization: Bearer $PREPROCESS_API_KEY"
-
 # List proposals from one case
-
-curl "{api}/orgs/$PREPROCESS*ORG/cases/case*.../memories" \\ -H "Authorization:
-Bearer $PREPROCESS_API_KEY"
-
+curl "{api}/orgs/$PREPROCESS_ORG/cases/case_.../memories" \\
+  -H "Authorization: Bearer $PREPROCESS_API_KEY"
 # Delete an accepted rule
-
-curl -X DELETE "{api}/orgs/$PREPROCESS*ORG/agents/invoices/memories/mem*..." \\
--H "Authorization: Bearer $PREPROCESS_API_KEY"`} />
+curl -X DELETE "{api}/orgs/$PREPROCESS_ORG/agents/invoices/memories/mem_..." \\
+  -H "Authorization: Bearer $PREPROCESS_API_KEY"`}
+    />
 
     Accepting or dismissing proposals
     (`POST /v1/orgs/{org}/cases/{id}/memories/{memory}/accept` or `/dismiss`)

@@ -96,11 +96,10 @@ curl -X POST "{api}/orgs/$PREPROCESS_ORG/eval-suites/<suite-id>/runs" \\
   -H "Authorization: Bearer $PREPROCESS_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{ "models": ["deepseek-v4.1-flash", "kimi-k3.1-pro"] }'
-
 # Poll run results
-
-curl "{api}/orgs/$PREPROCESS_ORG/eval-runs/<run-id>" \\ -H "Authorization:
-Bearer $PREPROCESS_API_KEY"`} />
+curl "{api}/orgs/$PREPROCESS_ORG/eval-runs/<run-id>" \\
+  -H "Authorization: Bearer $PREPROCESS_API_KEY"`}
+    />
 
   </Tab>
   <Tab value="MCP">

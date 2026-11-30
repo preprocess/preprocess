@@ -68,9 +68,10 @@ recorded in the audit log.
   metered calls and transitions active cases to `halted`.
 - **Allowed models:** Restricts which catalog or `org:<slug>` models agents may
   use (`null` allows all). Configure via
-  `PUT /v1/orgs/{org}/guardrails/allowed-models` or **Guardrails → Models**.
-  Checked on deploys, defaults, overrides, case starts, reruns, approvals, and
-  evals; disallowed models return `409 model_not_allowed`.
+  `PUT /v1/orgs/{org}/guardrails/allowed-models` or the Models section of
+  **Settings → Runtime → Guardrails**. Checked on deploys, defaults, overrides,
+  case starts, reruns, approvals, and evals; disallowed models return
+  `409 model_not_allowed`.
 - **Secret grants:** Controls which agents may receive each organization secret.
 - **MCP server grants:** Controls which agents may call each registered MCP
   server.
