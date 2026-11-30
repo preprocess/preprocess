@@ -20,7 +20,7 @@ import { groupMembers, groups } from "@preprocess/db/schema/access";
 import * as authSchema from "@preprocess/db/schema/auth";
 import { ssoDomains as ssoDomainRows } from "@preprocess/db/schema/sso";
 import { runMode } from "@preprocess/runmode";
-import { betterAuth } from "better-auth";
+import { betterAuth } from "better-auth/minimal";
 import { generateRandomString } from "better-auth/crypto";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
