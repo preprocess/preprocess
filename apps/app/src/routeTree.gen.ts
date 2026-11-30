@@ -64,6 +64,7 @@ import { Route as SettingsOrganizationLicenseRouteImport } from "./routes/settin
 import { Route as SettingsOrganizationMembersRouteImport } from "./routes/settings/organization/members";
 import { Route as SettingsOrganizationModelsRouteImport } from "./routes/settings/organization/models";
 import { Route as SettingsOrganizationNetworkRouteImport } from "./routes/settings/organization/network";
+import { Route as SettingsOrganizationObservabilityRouteImport } from "./routes/settings/organization/observability";
 import { Route as SettingsOrganizationOpentelemetryRouteImport } from "./routes/settings/organization/opentelemetry";
 import { Route as SettingsOrganizationRetentionRouteImport } from "./routes/settings/organization/retention";
 import { Route as SettingsOrganizationSandboxesRouteImport } from "./routes/settings/organization/sandboxes";
@@ -75,6 +76,7 @@ import { Route as AgentsAgentIdCasesIndexRouteImport } from "./routes/agents/$ag
 import { Route as AgentsAgentIdCasesCaseIdRouteImport } from "./routes/agents/$agentId_/cases/$caseId";
 import { Route as SettingsOrganizationGroupsIndexRouteImport } from "./routes/settings/organization/groups/index";
 import { Route as SettingsOrganizationGroupsGroupIdRouteImport } from "./routes/settings/organization_/groups/$groupId";
+import { Route as SettingsOrganizationObservabilityRunIdRouteImport } from "./routes/settings/organization_/observability/$runId";
 import { Route as AgentsAgentIdEvaluationsSuiteIdIndexRouteImport } from "./routes/agents/$agentId/evaluations/$suiteId/index";
 import { Route as AgentsAgentIdTrainingDatasetsDatasetIdRouteImport } from "./routes/agents/$agentId/training/datasets/$datasetId";
 import { Route as AgentsAgentIdEvaluationsSuiteIdRunsRunIdRouteImport } from "./routes/agents/$agentId/evaluations/$suiteId/runs/$runId";
@@ -371,6 +373,12 @@ const SettingsOrganizationNetworkRoute =
     path: "/network",
     getParentRoute: () => SettingsOrganizationRoute,
   } as any);
+const SettingsOrganizationObservabilityRoute =
+  SettingsOrganizationObservabilityRouteImport.update({
+    id: "/observability",
+    path: "/observability",
+    getParentRoute: () => SettingsOrganizationRoute,
+  } as any);
 const SettingsOrganizationOpentelemetryRoute =
   SettingsOrganizationOpentelemetryRouteImport.update({
     id: "/opentelemetry",
@@ -433,6 +441,12 @@ const SettingsOrganizationGroupsGroupIdRoute =
   SettingsOrganizationGroupsGroupIdRouteImport.update({
     id: "/organization_/groups/$groupId",
     path: "/organization/groups/$groupId",
+    getParentRoute: () => SettingsRoute,
+  } as any);
+const SettingsOrganizationObservabilityRunIdRoute =
+  SettingsOrganizationObservabilityRunIdRouteImport.update({
+    id: "/organization_/observability/$runId",
+    path: "/organization/observability/$runId",
     getParentRoute: () => SettingsRoute,
   } as any);
 const AgentsAgentIdEvaluationsSuiteIdIndexRoute =
@@ -507,6 +521,7 @@ export interface FileRoutesByFullPath {
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
+  "/settings/organization/observability": typeof SettingsOrganizationObservabilityRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
@@ -517,6 +532,7 @@ export interface FileRoutesByFullPath {
   "/settings/organization/": typeof SettingsOrganizationIndexRoute;
   "/agents/$agentId/cases/$caseId": typeof AgentsAgentIdCasesCaseIdRoute;
   "/settings/organization/groups/$groupId": typeof SettingsOrganizationGroupsGroupIdRoute;
+  "/settings/organization/observability/$runId": typeof SettingsOrganizationObservabilityRunIdRoute;
   "/agents/$agentId/evaluations/": typeof AgentsAgentIdEvaluationsIndexRoute;
   "/agents/$agentId/training/": typeof AgentsAgentIdTrainingIndexRoute;
   "/agents/$agentId/cases/": typeof AgentsAgentIdCasesIndexRoute;
@@ -575,6 +591,7 @@ export interface FileRoutesByTo {
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
+  "/settings/organization/observability": typeof SettingsOrganizationObservabilityRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
@@ -585,6 +602,7 @@ export interface FileRoutesByTo {
   "/settings/organization": typeof SettingsOrganizationIndexRoute;
   "/agents/$agentId/cases/$caseId": typeof AgentsAgentIdCasesCaseIdRoute;
   "/settings/organization/groups/$groupId": typeof SettingsOrganizationGroupsGroupIdRoute;
+  "/settings/organization/observability/$runId": typeof SettingsOrganizationObservabilityRunIdRoute;
   "/agents/$agentId/evaluations": typeof AgentsAgentIdEvaluationsIndexRoute;
   "/agents/$agentId/training": typeof AgentsAgentIdTrainingIndexRoute;
   "/agents/$agentId/cases": typeof AgentsAgentIdCasesIndexRoute;
@@ -647,6 +665,7 @@ export interface FileRoutesById {
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
   "/settings/organization/models": typeof SettingsOrganizationModelsRoute;
   "/settings/organization/network": typeof SettingsOrganizationNetworkRoute;
+  "/settings/organization/observability": typeof SettingsOrganizationObservabilityRoute;
   "/settings/organization/opentelemetry": typeof SettingsOrganizationOpentelemetryRoute;
   "/settings/organization/retention": typeof SettingsOrganizationRetentionRoute;
   "/settings/organization/sandboxes": typeof SettingsOrganizationSandboxesRoute;
@@ -657,6 +676,7 @@ export interface FileRoutesById {
   "/settings/organization/": typeof SettingsOrganizationIndexRoute;
   "/agents/$agentId_/cases/$caseId": typeof AgentsAgentIdCasesCaseIdRoute;
   "/settings/organization_/groups/$groupId": typeof SettingsOrganizationGroupsGroupIdRoute;
+  "/settings/organization_/observability/$runId": typeof SettingsOrganizationObservabilityRunIdRoute;
   "/agents/$agentId/evaluations/": typeof AgentsAgentIdEvaluationsIndexRoute;
   "/agents/$agentId/training/": typeof AgentsAgentIdTrainingIndexRoute;
   "/agents/$agentId_/cases/": typeof AgentsAgentIdCasesIndexRoute;
@@ -720,6 +740,7 @@ export interface FileRouteTypes {
     | "/settings/organization/members"
     | "/settings/organization/models"
     | "/settings/organization/network"
+    | "/settings/organization/observability"
     | "/settings/organization/opentelemetry"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
@@ -730,6 +751,7 @@ export interface FileRouteTypes {
     | "/settings/organization/"
     | "/agents/$agentId/cases/$caseId"
     | "/settings/organization/groups/$groupId"
+    | "/settings/organization/observability/$runId"
     | "/agents/$agentId/evaluations/"
     | "/agents/$agentId/training/"
     | "/agents/$agentId/cases/"
@@ -788,6 +810,7 @@ export interface FileRouteTypes {
     | "/settings/organization/members"
     | "/settings/organization/models"
     | "/settings/organization/network"
+    | "/settings/organization/observability"
     | "/settings/organization/opentelemetry"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
@@ -798,6 +821,7 @@ export interface FileRouteTypes {
     | "/settings/organization"
     | "/agents/$agentId/cases/$caseId"
     | "/settings/organization/groups/$groupId"
+    | "/settings/organization/observability/$runId"
     | "/agents/$agentId/evaluations"
     | "/agents/$agentId/training"
     | "/agents/$agentId/cases"
@@ -859,6 +883,7 @@ export interface FileRouteTypes {
     | "/settings/organization/members"
     | "/settings/organization/models"
     | "/settings/organization/network"
+    | "/settings/organization/observability"
     | "/settings/organization/opentelemetry"
     | "/settings/organization/retention"
     | "/settings/organization/sandboxes"
@@ -869,6 +894,7 @@ export interface FileRouteTypes {
     | "/settings/organization/"
     | "/agents/$agentId_/cases/$caseId"
     | "/settings/organization_/groups/$groupId"
+    | "/settings/organization_/observability/$runId"
     | "/agents/$agentId/evaluations/"
     | "/agents/$agentId/training/"
     | "/agents/$agentId_/cases/"
@@ -1295,6 +1321,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsOrganizationNetworkRouteImport;
       parentRoute: typeof SettingsOrganizationRoute;
     };
+    "/settings/organization/observability": {
+      id: "/settings/organization/observability";
+      path: "/observability";
+      fullPath: "/settings/organization/observability";
+      preLoaderRoute: typeof SettingsOrganizationObservabilityRouteImport;
+      parentRoute: typeof SettingsOrganizationRoute;
+    };
     "/settings/organization/opentelemetry": {
       id: "/settings/organization/opentelemetry";
       path: "/opentelemetry";
@@ -1372,6 +1405,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsOrganizationGroupsGroupIdRouteImport;
       parentRoute: typeof SettingsRoute;
     };
+    "/settings/organization_/observability/$runId": {
+      id: "/settings/organization_/observability/$runId";
+      path: "/organization/observability/$runId";
+      fullPath: "/settings/organization/observability/$runId";
+      preLoaderRoute: typeof SettingsOrganizationObservabilityRunIdRouteImport;
+      parentRoute: typeof SettingsRoute;
+    };
     "/agents/$agentId/evaluations/$suiteId/": {
       id: "/agents/$agentId/evaluations/$suiteId/";
       path: "/evaluations/$suiteId";
@@ -1422,6 +1462,7 @@ interface SettingsOrganizationRouteChildren {
   SettingsOrganizationMembersRoute: typeof SettingsOrganizationMembersRoute;
   SettingsOrganizationModelsRoute: typeof SettingsOrganizationModelsRoute;
   SettingsOrganizationNetworkRoute: typeof SettingsOrganizationNetworkRoute;
+  SettingsOrganizationObservabilityRoute: typeof SettingsOrganizationObservabilityRoute;
   SettingsOrganizationOpentelemetryRoute: typeof SettingsOrganizationOpentelemetryRoute;
   SettingsOrganizationRetentionRoute: typeof SettingsOrganizationRetentionRoute;
   SettingsOrganizationSandboxesRoute: typeof SettingsOrganizationSandboxesRoute;
@@ -1446,6 +1487,8 @@ const SettingsOrganizationRouteChildren: SettingsOrganizationRouteChildren = {
   SettingsOrganizationMembersRoute: SettingsOrganizationMembersRoute,
   SettingsOrganizationModelsRoute: SettingsOrganizationModelsRoute,
   SettingsOrganizationNetworkRoute: SettingsOrganizationNetworkRoute,
+  SettingsOrganizationObservabilityRoute:
+    SettingsOrganizationObservabilityRoute,
   SettingsOrganizationOpentelemetryRoute:
     SettingsOrganizationOpentelemetryRoute,
   SettingsOrganizationRetentionRoute: SettingsOrganizationRetentionRoute,
@@ -1463,6 +1506,7 @@ interface SettingsRouteChildren {
   SettingsAccountRoute: typeof SettingsAccountRouteWithChildren;
   SettingsOrganizationRoute: typeof SettingsOrganizationRouteWithChildren;
   SettingsOrganizationGroupsGroupIdRoute: typeof SettingsOrganizationGroupsGroupIdRoute;
+  SettingsOrganizationObservabilityRunIdRoute: typeof SettingsOrganizationObservabilityRunIdRoute;
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
@@ -1470,6 +1514,8 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsOrganizationRoute: SettingsOrganizationRouteWithChildren,
   SettingsOrganizationGroupsGroupIdRoute:
     SettingsOrganizationGroupsGroupIdRoute,
+  SettingsOrganizationObservabilityRunIdRoute:
+    SettingsOrganizationObservabilityRunIdRoute,
 };
 
 const SettingsRouteWithChildren = SettingsRoute._addFileChildren(

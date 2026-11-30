@@ -7,7 +7,8 @@ import { ChevronDown } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import { LEVELS, type LogLevel } from "@preprocess/logs";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useState } from "react";
 
 import {
   LogsArt,
@@ -46,6 +47,8 @@ export type Log = {
   readonly durationMs: number | null;
   readonly traceId: string | null;
   readonly spanId: string | null;
+  // The case run the record belongs to, whose trace it links.
+  readonly runId?: string | null;
   readonly error: {
     readonly message: string;
     readonly why?: string;
@@ -121,57 +124,44 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const search = useDebounced(query.trim(), 300);
-  const [agentId, setAgentId] = useState<string | null>(null);
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [loadingOlder, setLoadingOlder] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    setState({ kind: "loading" });
-    (async () => {
-      const agent = await orgApi<{ id: string }>(
+  const agent = useQuery({
+    queryKey: ["agent-id", organizationId, agentSlug],
+    queryFn: () =>
+      orgApi<{ id: string }>(
         organizationId,
         `/agents/${encodeURIComponent(agentSlug)}`,
-      );
-      const page = await orgApi<LogPage>(
+      ),
+    staleTime: Infinity,
+  });
+  const agentId = agent.data?.id;
+  // Cached by agent and search, so a return visit paints at once while it
+  // refreshes.
+  const pages = useInfiniteQuery({
+    queryKey: ["agent-logs", organizationId, agentId, search],
+    enabled: agentId !== undefined,
+    queryFn: ({ pageParam }) =>
+      orgApi<LogPage>(
         organizationId,
-        logsPath(agent.id, search),
-      );
-      if (!live) return;
-      setAgentId(agent.id);
-      setState({ kind: "ready", logs: page.logs, cursor: page.cursor });
-    })().catch((error: unknown) => {
-      if (!live) return;
-      setState(
-        error instanceof ApiError && error.status === 404
-          ? { kind: "missing" }
-          : { kind: "failed", error },
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [organizationId, agentSlug, search]);
-
-  const loadOlder = async () => {
-    if (state.kind !== "ready" || !state.cursor || !agentId) return;
-    setLoadingOlder(true);
-    try {
-      const page = await orgApi<LogPage>(
-        organizationId,
-        logsPath(agentId, search, state.cursor),
-      );
-      setState({
-        kind: "ready",
-        logs: [...state.logs, ...page.logs],
-        cursor: page.cursor,
-      });
-    } catch (error) {
-      setState({ kind: "failed", error });
-    } finally {
-      setLoadingOlder(false);
-    }
-  };
+        logsPath(agentId ?? "", search, pageParam || undefined),
+      ),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.cursor ?? undefined,
+    placeholderData: (previous) => previous,
+  });
+  const failure = agent.error ?? pages.error;
+  const state: State = failure
+    ? failure instanceof ApiError && failure.status === 404
+      ? { kind: "missing" }
+      : { kind: "failed", error: failure }
+    : pages.data
+      ? {
+          kind: "ready",
+          logs: pages.data.pages.flatMap((page) => page.logs),
+          cursor: pages.hasNextPage ? "more" : null,
+        }
+      : { kind: "loading" };
+  const loadingOlder = pages.isFetchingNextPage;
+  const loadOlder = () => pages.fetchNextPage();
 
   const logs = state.kind === "ready" ? state.logs : [];
   const counts = new Map<Filter, number>([["all", logs.length]]);
@@ -281,16 +271,29 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
   );
 }
 
-/** Logs as rows in one card; a row opens to show its details. */
+/**
+ * Logs as rows in one card; a row opens to show its details. With
+ * `agentNames` (agent id to name) each message names its agent, or Platform.
+ */
 export function LogList({
   logs,
   agentSlug,
-}: Readonly<{ logs: readonly Log[]; agentSlug?: string }>) {
+  agentNames,
+}: Readonly<{
+  logs: readonly Log[];
+  agentSlug?: string;
+  agentNames?: ReadonlyMap<string, string>;
+}>) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <SettingsCard className="flex flex-col divide-y divide-border/60">
       {logs.map((log) => (
         <LogRow
+          agentName={
+            agentNames
+              ? ((log.agentId && agentNames.get(log.agentId)) ?? "Platform")
+              : undefined
+          }
           agentSlug={agentSlug}
           key={log.id}
           log={log}
@@ -307,15 +310,17 @@ function LogRow({
   open,
   onToggle,
   agentSlug,
+  agentName,
 }: Readonly<{
   log: Log;
   open: boolean;
   onToggle: () => void;
   agentSlug?: string;
+  agentName?: string;
 }>) {
   const at = new Date(log.at);
   const badge = LEVEL_BADGE[log.level];
-  const details: [string, string][] = [
+  const details: [string, ReactNode][] = [
     ["Kind", log.kind],
     ["Source", log.source === "agent" ? "Agent code" : "Platform"],
     ...(log.deploymentId
@@ -327,7 +332,24 @@ function LogRow({
           string,
         ][])
       : []),
-    ...(log.traceId ? ([["Trace", log.traceId]] as [string, string][]) : []),
+    ...(log.runId
+      ? ([
+          [
+            "Trace",
+            <Link
+              className="underline-offset-2 hover:underline"
+              key="trace"
+              params={{ runId: log.runId }}
+              search={agentSlug ? { agent: agentSlug } : {}}
+              to="/settings/organization/observability/$runId"
+            >
+              {log.traceId ?? log.runId}
+            </Link>,
+          ],
+        ] as [string, ReactNode][])
+      : log.traceId
+        ? ([["Trace", log.traceId]] as [string, ReactNode][])
+        : []),
     ...(log.error?.why ? ([["Why", log.error.why]] as [string, string][]) : []),
     ...(log.error?.fix ? ([["Fix", log.error.fix]] as [string, string][]) : []),
   ];
@@ -358,7 +380,7 @@ function LogRow({
             open ? "break-words whitespace-pre-wrap" : "truncate",
           )}
         >
-          {log.message}
+          {agentName ? `${agentName} · ${log.message}` : log.message}
         </span>
         <ChevronDown
           aria-hidden="true"

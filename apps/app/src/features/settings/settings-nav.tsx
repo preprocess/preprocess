@@ -44,7 +44,7 @@ type Page = {
     | "/settings/organization/directory-sync"
     | "/settings/organization/audit-logs"
     | "/settings/organization/retention"
-    | "/settings/organization/opentelemetry"
+    | "/settings/organization/observability"
     | "/settings/organization/billing"
     | "/settings/organization/api-keys"
     | "/settings/organization/integrations"
@@ -57,6 +57,8 @@ type Page = {
   roles?: readonly SettingsRole[];
   also?: readonly string[];
   anchors?: readonly { id: string; label: string }[];
+  // The wide chrome (max-w-6xl) for pages whose tables need the width.
+  wide?: true;
 };
 
 export const GUARDRAIL_SECTIONS = [
@@ -144,9 +146,10 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
         roles: ADMIN_ROLES,
       },
       {
-        to: "/settings/organization/opentelemetry",
-        label: "OpenTelemetry export",
-        roles: ADMIN_ROLES,
+        to: "/settings/organization/observability",
+        label: "Observability",
+        roles: BUILDER_ROLES,
+        wide: true,
       },
     ],
   },

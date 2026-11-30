@@ -17,6 +17,8 @@ export type LogQuery = {
   agentId?: string | undefined;
   deploymentId?: string | undefined;
   caseId?: string | undefined;
+  // Only records from agents' runs, leaving out the API's own records.
+  agents?: boolean | undefined;
   level?: LogLevel | undefined;
   search?: string | undefined;
   from?: string | undefined;
@@ -62,6 +64,7 @@ const range = (q: LogQuery) => {
 const matches = (q: LogQuery, r: LogRecord, from: string, to: string) => {
   if (r.organizationId !== q.organizationId) return false;
   if (q.agentId && r.agentId !== q.agentId) return false;
+  if (q.agents && !r.agentId) return false;
   if (q.deploymentId && r.deploymentId !== q.deploymentId) return false;
   if (q.caseId && r.caseId !== q.caseId) return false;
   if (q.level && r.level !== q.level) return false;
@@ -120,17 +123,42 @@ export const r2Store = (bucket: R2Bucket): LogStore => ({
       ];
       if (q.agentId) parts.push(q.agentId, ...(q.caseId ? [q.caseId] : []));
       const prefix = `${parts.join("/")}/`;
-      const keys: string[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await bucket.list({ prefix, ...(cursor && { cursor }) });
-        keys.push(...page.objects.map((o) => o.key));
-        cursor = page.truncated ? page.cursor : undefined;
-      } while (cursor);
-      const wanted =
-        q.caseId && !q.agentId
-          ? keys.filter((k) => k.split("/")[3] === q.caseId)
-          : keys;
+      const list = async (prefix: string, delimiter?: string) => {
+        const keys: string[] = [];
+        const folders: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await bucket.list({
+            prefix,
+            ...(delimiter && { delimiter }),
+            ...(cursor && { cursor }),
+          });
+          keys.push(...page.objects.map((o) => o.key));
+          folders.push(...page.delimitedPrefixes);
+          cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor);
+        return { keys, folders };
+      };
+      // Across agents, the agent folders are listed one by one, which skips
+      // the organization's records with no agent.
+      const keys =
+        q.agents && !q.agentId
+          ? (
+              await Promise.all(
+                (await list(prefix, "/")).folders
+                  .filter((folder) => !folder.endsWith("/_/"))
+                  .map(async (folder) => (await list(folder)).keys),
+              )
+            ).flat()
+          : (await list(prefix)).keys;
+      // A file is named for its first record, so one named at or after the
+      // cursor holds nothing older than it.
+      const wanted = keys.filter(
+        (k) =>
+          (!q.caseId || q.agentId || k.split("/")[3] === q.caseId) &&
+          (!q.cursor ||
+            k.slice(k.lastIndexOf("/") + 1, -".ndjson".length) < q.cursor),
+      );
       const bodies = await Promise.all(
         wanted.map(async (key) => (await bucket.get(key))?.text() ?? ""),
       );
@@ -211,6 +239,7 @@ export const logSql = (q: LogQuery) => {
   eq("deploymentId", q.deploymentId);
   eq("caseId", q.caseId);
   eq("level", q.level);
+  if (q.agents) where.push(`"agentId" IS NOT NULL`);
   if (q.cursor) where.push(`"id" < ${literal(q.cursor)}`);
   if (q.search) {
     const like = literal(`%${q.search.toLowerCase()}%`);

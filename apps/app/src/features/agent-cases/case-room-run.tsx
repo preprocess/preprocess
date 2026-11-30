@@ -1,12 +1,16 @@
+import { Button } from "@preprocess/ui/components/button";
 import { ScrollArea } from "@preprocess/ui/components/scroll-area";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { currentScenario } from "../../scenarios/current-scenario";
 import { useOrganizationId } from "../auth/auth-context";
 import { orgApi } from "../auth/client";
 import { LogList, type Log } from "../logs/agent-logs";
+import { useCaseRuns } from "../observability/observability-api";
+import { BUILDER_ROLES } from "../settings/settings-nav";
+import { useSettingsRole } from "../settings/use-role";
 
 import type { RoomMessage } from "./case-room-state";
 import { groupName } from "./case-room-review";
@@ -88,6 +92,38 @@ function CaseRunLogs({ caseId }: Readonly<{ caseId: string }>) {
   );
 }
 
+/** Each run's trace, for those who may open Observability. */
+function OpenTraces({ caseId }: Readonly<{ caseId: string }>) {
+  const role = useSettingsRole();
+  const runs = useCaseRuns(
+    caseId,
+    Boolean(role && BUILDER_ROLES.includes(role)),
+  );
+  const items = runs.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {items.map((run) => (
+        <span className="flex items-center gap-2" key={run.id}>
+          {items.length > 1 ? (
+            <span className="text-caption text-muted-foreground">
+              Run {run.number}
+            </span>
+          ) : null}
+          <Button asChild size="compact" variant="secondary">
+            <Link
+              params={{ runId: run.id }}
+              to="/settings/organization/observability/$runId"
+            >
+              Open trace
+            </Link>
+          </Button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** The Run view: each run and what happened in it, oldest first, and the
  * case's run logs when the room reads the API. */
 export function CaseRoomRun() {
@@ -99,6 +135,7 @@ export function CaseRoomRun() {
   return (
     <ScrollArea className="min-h-0 flex-1" viewportClassName="scroll-fade">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-5 py-5">
+        {live && caseId ? <OpenTraces caseId={caseId} /> : null}
         <span className="text-body text-muted-foreground">
           {room.run === 1 ? "1 run" : `${room.run} runs`}
         </span>

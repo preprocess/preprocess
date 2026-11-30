@@ -47,7 +47,8 @@ const SURFACES: Partial<Record<keyof FileRoutesById, Surface>> = {
   "/settings/organization/secrets": "developers_secrets",
   "/settings/organization/network": "developers_network",
   "/settings/organization/sandboxes": "developers_sandboxes",
-  "/settings/organization/opentelemetry": "developers_opentelemetry",
+  "/settings/organization/observability": "observability",
+  "/settings/organization_/observability/$runId": "observability",
 };
 
 export const surfaceOf = (routeId: string) =>

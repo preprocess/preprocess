@@ -1,7 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { OtelExportPanel } from "../../../features/settings/otel-export-panel";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/settings/organization/opentelemetry")({
-  component: OtelExportPanel,
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: "/settings/organization/observability",
+      search: { ...search, tab: "export" },
+    });
+  },
 });

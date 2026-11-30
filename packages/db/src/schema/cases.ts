@@ -102,6 +102,41 @@ export const cases = pgTable(
   ],
 );
 
+// One row per run of a case (a rerun or a continuation after an approval is
+// the next run), written by the case index's writer from the runtime's status
+// events, for Observability's run list and health (PRE-186). A run's capture
+// is the case's capture between its run's start markers.
+export const caseRuns = pgTable(
+  "case_runs",
+  {
+    id: text().primaryKey(),
+    organizationId: text().notNull(),
+    caseId: text().notNull(),
+    agentId: text().notNull(),
+    deploymentId: text().notNull(),
+    number: integer().notNull(),
+    // The OpenTelemetry trace id the export gives the case's records
+    // (apps/api/src/otel.ts), so a run is found by the id people see there.
+    traceId: text().notNull(),
+    status: caseStatus().notNull(),
+    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp({ withTimezone: true }),
+    // What this run added to the case's cost, and the case's cost when it
+    // started, which the run's cost is measured from.
+    costMicroUsd: bigint({ mode: "number" }).notNull().default(0),
+    caseCostBefore: bigint({ mode: "number" }).notNull().default(0),
+  },
+  (t) => [
+    unique("case_runs_case_number_unique").on(t.caseId, t.number),
+    index().on(t.organizationId, t.startedAt),
+    index().on(t.organizationId, t.agentId, t.startedAt),
+    foreignKey({
+      columns: [t.organizationId, t.caseId],
+      foreignColumns: [cases.organizationId, cases.id],
+    }).onDelete("cascade"),
+  ],
+);
+
 // Assigned through the API or by an Admin in the app; never by agent code.
 export const caseAssignees = pgTable(
   "case_assignees",

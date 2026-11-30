@@ -227,7 +227,10 @@ function apiCard(card: ApiHomeCard, origin: string): HomeCardView {
         detail: {
           body: deploy?.log.length ? { kind: "log", lines: deploy.log } : null,
           primary: deploys,
-          secondary: link("View logs", `/agents/${enc(agent)}/observability`),
+          secondary: link(
+            "View logs",
+            `/agents/${enc(agent)}/observability?tab=logs`,
+          ),
         },
       };
     }

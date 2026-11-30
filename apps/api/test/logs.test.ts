@@ -292,4 +292,44 @@ describe("the local store", () => {
     expect(page.records.length).toBeGreaterThan(0);
     expect(page.records.every((r) => r.caseId === a.caseId)).toBe(true);
   });
+
+  it("leaves the API's own records out across agents when asked", async () => {
+    const store = r2Store(env.LOG_BUCKET);
+    const at = Date.now();
+    await store.write([
+      {
+        id: logId(at),
+        at: new Date(at).toISOString(),
+        organizationId: a.org,
+        agentId: null,
+        deploymentId: null,
+        caseId: null,
+        source: "platform",
+        level: "info",
+        kind: "request",
+        message: "GET /v1/orgs/" + a.org + "/cases 200",
+        durationMs: 12,
+        traceId: null,
+        spanId: null,
+        error: null,
+        data: "{}",
+      },
+    ]);
+    const all = await store.query({ organizationId: a.org, limit: 100 });
+    expect(all.records.some((r) => r.kind === "request")).toBe(true);
+    const agents = await store.query({
+      organizationId: a.org,
+      agents: true,
+      limit: 100,
+    });
+    expect(agents.records.length).toBeGreaterThan(0);
+    expect(agents.records.every((r) => r.agentId !== null)).toBe(true);
+    const res = await owner.call<Page>(
+      "/v1/orgs/" + a.org + "/logs?agents=true",
+    );
+    expect(res.body.logs.map((l) => l.kind)).not.toContain("request");
+    expect(
+      logSql({ organizationId: a.org, agents: true, limit: 10 }),
+    ).toContain('"agentId" IS NOT NULL');
+  });
 });
