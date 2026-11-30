@@ -100,7 +100,10 @@ export const loadInvitationPreview = createServerFn({ method: "GET" })
     const response = await apiRequest(
       `/api/invitations/${encodeURIComponent(id)}`,
     );
-    if (!response.ok) return null;
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
     return response.json<InvitationPreview>();
   });
 
