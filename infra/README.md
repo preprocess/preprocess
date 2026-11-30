@@ -57,20 +57,12 @@ Every stage deploys the whole product, the same way:
 Stages differ only in their database (above) and hostname. Previews and staging
 are served on workers.dev and need no DNS. Production serves the app on
 `APP_DOMAIN` and the docs site (`apps/docs`) on `DOCS_DOMAIN` when they are set;
-the docs' API reference points at the app's origin. A stage with `APP_DOMAIN`
-(production, or a self-hosted install) also gets two Workers routes on that
-zone, `<APP_DOMAIN>/v1/*` and `<APP_DOMAIN>/api/auth/*`, that serve the API's
-paths from the API Worker directly, ahead of the app's custom domain
-(`src/stages.ts` `apiRoutesOnApp`). They are their own resources, applied after
-both Workers, so a route that can't be created (a token without Workers Routes
-edit, say) fails the deploy with both Workers already updated, and the app keeps
-forwarding those paths over its service binding, as it does on workers.dev.
-After a production deploy, `pnpm smoke:post-deploy` checks them
-(`scripts/smoke.ts`). Its values (hostname, database, credentials) come from the
-deploy environment, so our cloud's production configuration stays private; a
-self-hosted install sets its own. On staging and production the database, the
-file, audit, runs and bundles buckets and the secrets master key are protected:
-a plan that would delete or replace them fails.
+the docs' API reference points at the app's origin. Its values (hostname,
+database, credentials) come from the deploy environment, so our cloud's
+production configuration stays private; a self-hosted install sets its own. On
+staging and production the database, the file, audit, runs and bundles buckets
+and the secrets master key are protected: a plan that would delete or replace
+them fails.
 
 Because migrations run while the previous Workers still serve, every migration
 must work with both the old and the new code (expand, then contract; see

@@ -56,7 +56,6 @@ import { regionConfig } from "./src/regions.ts";
 import {
   analyticsVars,
   apiCrons,
-  apiRoutesOnApp,
   apiModelSecrets,
   apiSecrets,
   billingSecrets,
@@ -333,9 +332,7 @@ export default Alchemy.Stack(
     // creates each Worker before binding, so the cycle deploys.
     const apiRef = yield* Cloudflare.Worker.ref("Api");
 
-    // A stage with APP_DOMAIN serves the app there, and the API's paths on it
-    // through Workers routes (apiRoutesOnApp, declared last); without it,
-    // workers.dev.
+    // Production serves the app on APP_DOMAIN; other stages use workers.dev.
     const appDomain = yield* Config.String("APP_DOMAIN").pipe(
       Config.withDefault(""),
     );
@@ -951,38 +948,6 @@ export default Alchemy.Stack(
       deadLetterQueue: deadLetters.webhooks.queueName,
       settings: { maxWaitTimeMs: 1000, maxRetries: 20 },
     });
-
-    // The API's paths on the app's domain (apiRoutesOnApp), as their own
-    // resources rather than the API Worker's `routes`: each waits for both
-    // Workers (its pattern reads the app's domain, its script the API's name),
-    // and a failed route fails only itself. Both Workers still deploy, and
-    // until the routes exist the app keeps forwarding these paths. A zone
-    // that can't be found skips the routes the same way.
-    if (appDomain) {
-      const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
-      const zoneId = yield* Cloudflare.Zone.resolveZoneId({
-        accountId,
-        zone: undefined,
-        hostname: appDomain,
-      }).pipe(
-        Effect.tapError((error) =>
-          Effect.logWarning(
-            `No zone for ${appDomain}, so no Workers routes for the API's paths; the app keeps forwarding them: ${String(error)}`,
-          ),
-        ),
-        Effect.option,
-      );
-      if (zoneId._tag === "Some")
-        for (const [id, path] of Object.entries(apiRoutesOnApp))
-          yield* Cloudflare.Workers.WorkerRoute(id, {
-            zoneId: zoneId.value,
-            pattern: Output.map(
-              app.domain,
-              (domain) => `${domain?.name ?? appDomain}${path}`,
-            ),
-            script: api.workerName,
-          });
-    }
 
     return {
       app: appUrl,
