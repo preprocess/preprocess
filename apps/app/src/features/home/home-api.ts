@@ -16,7 +16,9 @@ export {
   type DeploymentStatus,
   type HomeBase,
   type HomeData,
+  type HomeSetup,
   type SetupCard,
+  type SetupStepKey,
 } from "./home-types";
 
 // The home page's data (PRE-178). Live, what live sync rows don't carry
@@ -96,7 +98,10 @@ export const homeBaseQuery = (organizationId: string) => ({
 export const landsOnInbox = ({ roles }: HomeData) =>
   roles.operator && !roles.owner && !roles.admin && !roles.developer;
 
-export function dismissHomeCard(organizationId: string, card: SetupCard) {
+export function dismissHomeCard(
+  organizationId: string,
+  card: SetupCard | "setup-done",
+) {
   if (currentScenario().home !== "live") return Promise.resolve();
   return orgApi(organizationId, `/home/dismissed/${card}`, { method: "PUT" });
 }

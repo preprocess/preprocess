@@ -9,7 +9,7 @@ export const Route = createFileRoute("/settings/organization/members")({
   loader: () => {
     const organizationId = activeOrganization();
     if (organizationId)
-      void import("../../../features/settings/members-panel").then((module) => {
+      void import("../../../features/settings/members-query").then((module) => {
         void queryClient.prefetchQuery(module.membersQuery(organizationId));
       });
   },

@@ -13,6 +13,7 @@ import { agentRole, canSeeCase } from "../access.ts";
 import type { OrgVariables } from "../caller.ts";
 import { ApiError } from "../cases.ts";
 import type { Env } from "../env.ts";
+import { fullRecord, indexedRow, queryIndex } from "../log-index.ts";
 import { logStore } from "../logs.ts";
 import { runAt, runsOfCases } from "../runs.ts";
 
@@ -58,6 +59,10 @@ const Log = z
       })
       .nullable(),
     data: z.record(z.string(), z.unknown()),
+    dataTruncated: z.boolean().optional().openapi({
+      description:
+        "true when data was too large to list; GET /logs/{id} returns it whole",
+    }),
   })
   .openapi("Log");
 
@@ -100,7 +105,10 @@ const page = async (
       ? ({ kind: "deployment", id: q.deploymentId } as const)
       : null;
   const [result, summary] = await Promise.all([
-    logStore(env).query({ ...q, organizationId: vars.org }),
+    queryIndex(env, { ...q, organizationId: vars.org }).then(
+      (indexed) =>
+        indexed ?? logStore(env).query({ ...q, organizationId: vars.org }),
+    ),
     subject
       ? withOrg(env, vars.org, async (tx) => {
           const [row] = await tx
@@ -189,6 +197,50 @@ export const logRoutes = new OpenAPIHono<{
           deploymentId: q.deployment,
           caseId: q.case,
         }),
+        200,
+      );
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/logs/{id}",
+      tags: ["Logs"],
+      summary: "One run log record whole",
+      description:
+        "For a record listed with dataTruncated, from the last eight days. For whoever may read the logs it was listed in.",
+      request: { params: OrgParam.extend({ id: z.string().max(26) }) },
+      responses: {
+        200: json(Log, "The record with all its data"),
+        404: json(z.object({}), "No such record"),
+      },
+    }),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const caller = c.var.caller;
+      const found = await withOrg(c.env, c.var.org, async (tx) => {
+        const row = await indexedRow(tx, id);
+        if (!row) return null;
+        return { ...row, role: await agentRole(tx, caller, row.agentId) };
+      });
+      const allowed =
+        found &&
+        (caller.role === "owner" ||
+          caller.role === "admin" ||
+          found.role === "manage" ||
+          (found.caseId !== null && canSeeCase(caller, found.role)));
+      const record = allowed ? await fullRecord(c.env, c.var.org, found) : null;
+      if (!record) throw new ApiError(404, "not_found", "No such log record.");
+      const { organizationId: _org, data, ...r } = record;
+      const runs = r.caseId
+        ? await withOrg(c.env, c.var.org, (tx) => runsOfCases(tx, [r.caseId!]))
+        : null;
+      return c.json(
+        {
+          ...r,
+          runId: r.caseId ? runAt(runs?.get(r.caseId), r.at) : null,
+          data: JSON.parse(data) as Record<string, unknown>,
+        },
         200,
       );
     },

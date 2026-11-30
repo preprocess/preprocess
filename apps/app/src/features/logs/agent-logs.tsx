@@ -6,7 +6,11 @@ import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { ChevronDown } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import { LEVELS, type LogLevel } from "@preprocess/logs";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -19,6 +23,7 @@ import {
 import { parseAgentCaseRef } from "../agent-cases/agent-case-ref";
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError, orgApi } from "../auth/client";
+import { preloadWholeLog, wholeLog } from "./whole-log";
 import {
   SettingsCard,
   SettingsEmpty,
@@ -56,6 +61,8 @@ export type Log = {
     readonly status?: number;
   } | null;
   readonly data: Readonly<Record<string, unknown>>;
+  // Data too large to list, fetched whole when the row opens.
+  readonly dataTruncated?: boolean;
 };
 
 type LogPage = { logs: Log[]; cursor: string | null };
@@ -346,8 +353,16 @@ function LogRow({
     ...(log.error?.why ? ([["Why", log.error.why]] as [string, string][]) : []),
     ...(log.error?.fix ? ([["Fix", log.error.fix]] as [string, string][]) : []),
   ];
-  const data = Object.keys(log.data).length
-    ? JSON.stringify(log.data, null, 2)
+  const organizationId = useOrganizationId();
+  const client = useQueryClient();
+  const preload = () => preloadWholeLog(client, organizationId, log);
+  const whole = useQuery({
+    ...wholeLog(organizationId, log.id),
+    enabled: open && log.dataTruncated === true,
+  });
+  const fields = whole.data?.data ?? log.data;
+  const data = Object.keys(fields).length
+    ? JSON.stringify(fields, null, 2)
     : null;
   return (
     <div className="flex flex-col">
@@ -355,6 +370,8 @@ function LogRow({
         aria-expanded={open}
         className="flex min-h-11 w-full items-center gap-3 px-5 py-2 text-left outline-none hover:bg-hover focus-visible:bg-hover max-sm:flex-wrap max-sm:gap-y-1"
         onClick={onToggle}
+        onFocus={preload}
+        onPointerEnter={preload}
         type="button"
       >
         <time

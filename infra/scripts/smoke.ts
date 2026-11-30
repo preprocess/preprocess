@@ -115,16 +115,24 @@ const call = async <T = unknown>(
   return { status: response.status, text, body: json as T };
 };
 
-// 1. Health. A new workers.dev subdomain can take a while to answer.
-for (let attempt = 0; ; attempt++) {
-  const status = await fetch(api)
-    .then((r) => r.status)
-    .catch(() => 0);
-  if (status === 200) break;
-  if (attempt > 30) fail(`API health check at ${api} never answered 200`);
-  await sleep(2000);
+// 1. Health. A new workers.dev subdomain can take a while to answer, and the
+// API's and the app's become reachable independently, so wait for both.
+const signIn = new URL("/sign-in", app).href;
+for (const [what, url] of [
+  ["API health check", api],
+  ["app's sign-in page", signIn],
+] as const) {
+  for (let attempt = 0; ; attempt++) {
+    const status = await fetch(url)
+      .then((r) => r.status)
+      .catch(() => 0);
+    if (status === 200) break;
+    if (attempt > 30)
+      fail(`${what} at ${url} never answered 200 (last: ${status})`);
+    await sleep(2000);
+  }
+  console.log(`GET ${url} -> 200`);
 }
-console.log(`GET ${api} -> 200`);
 const signInPage = await call("GET", "/sign-in");
 if (signInPage.status !== 200 || !/<html/i.test(signInPage.text)) {
   fail("the app's sign-in page");

@@ -48,6 +48,7 @@ import { HTTPException } from "hono/http-exception";
 import { visibleAgents } from "../access.ts";
 import type { Caller, OrgVariables } from "../caller.ts";
 import type { Env } from "../env.ts";
+import { cloudPlan, planRequired } from "../billing.ts";
 import { getPlan } from "../plan.ts";
 import type { Plan } from "../plan.ts";
 import { countSeats } from "../seats.ts";
@@ -76,6 +77,44 @@ const SETUP_DONE = "setup-done";
 // An organization this young keeps its setup Home after its first agent
 // goes live, until the person closes it.
 const NEW_ORG = 30 * 24 * 60 * 60 * 1000;
+
+const SETUP_STEPS = [
+  "deploy",
+  "invite",
+  "payment",
+  "group",
+  "sso",
+  "cli",
+  "case",
+] as const;
+
+// Single sign-on providers by issuer host, for the setup step's line; any
+// other provider shows its host.
+const SSO_NAMES: [suffix: string, name: string][] = [
+  ["okta.com", "Okta"],
+  ["oktapreview.com", "Okta"],
+  ["microsoftonline.com", "Entra ID"],
+  ["windows.net", "Entra ID"],
+  ["google.com", "Google Workspace"],
+  ["onelogin.com", "OneLogin"],
+  ["auth0.com", "Auth0"],
+  ["jumpcloud.com", "JumpCloud"],
+  ["pingone.com", "PingOne"],
+];
+
+const ssoName = (issuer: string) => {
+  let host: string;
+  try {
+    host = new URL(issuer).hostname;
+  } catch {
+    return issuer;
+  }
+  return (
+    SSO_NAMES.find(
+      ([suffix]) => host === suffix || host.endsWith(`.${suffix}`),
+    )?.[1] ?? host
+  );
+};
 
 export const BROKEN_CARDS = [
   "fix-failed-deploy",
@@ -257,10 +296,10 @@ const Home = z
         agent: AgentRef.nullable().openapi({
           description: "The first agent to serve production",
         }),
-        firstCase: z
-          .object({ id: z.string() })
-          .nullable()
-          .openapi({ description: "That agent's first production case" }),
+        firstCase: z.object({ id: z.string() }).nullable().openapi({
+          description:
+            "That agent's first production case; null with omit=synced",
+        }),
         invited: z.number().int().openapi({
           description: "Invitations ever sent; Owners and Admins, else 0",
         }),
@@ -268,7 +307,11 @@ const Home = z
           description: "The first group's name; Owners and Admins",
         }),
         sso: z.string().nullable().openapi({
-          description: "The single sign-on provider's id; Owners and Admins",
+          description: "The single sign-on provider's name; Owners and Admins",
+        }),
+        steps: z.array(z.enum(SETUP_STEPS)).openapi({
+          description:
+            "The person's setup steps in order: Owners and Admins deploy, invite, payment (Owners on a paid self-serve plan), group and sso (plans with single sign-on); Developers cli, deploy and case",
         }),
         cli: z.string().nullable().openapi({
           description:
@@ -629,6 +672,14 @@ export const homeRoutes = new OpenAPIHono<{
       const manager =
         c.var.caller.role === "owner" || c.var.caller.role === "admin";
       const plan = manager ? await getPlan(c.env, org) : null;
+      // The Owner adds a card on Free and Team, once the plan has started or
+      // billing holds for the organization; the app shows it from /billing.
+      const billed =
+        c.var.caller.role === "owner" ? await cloudPlan(c.env, org) : null;
+      const paying =
+        !!billed &&
+        (billed.name === "free" || billed.name === "team") &&
+        (billed.started || planRequired(c.env, org, billed.started));
 
       // preprocess login's sessions are outside the organization's rows.
       const cliLogin = withoutOrgRead(c.env, "home cli sign-in", (tx) =>
@@ -853,25 +904,26 @@ export const homeRoutes = new OpenAPIHono<{
                   )?.createdAt.getTime() ?? 0) >
                     now.getTime() - NEW_ORG),
               agent: firstAgent,
-              firstCase: firstAgent
-                ? await first(
-                    tx
-                      .select({ id: cases.id })
-                      .from(cases)
-                      .innerJoin(
-                        deployments,
-                        eq(deployments.id, cases.deploymentId),
-                      )
-                      .where(
-                        and(
-                          eq(cases.agentId, firstAgent.id),
-                          eq(deployments.environment, "production"),
-                        ),
-                      )
-                      .orderBy(asc(cases.createdAt))
-                      .limit(1),
-                  )
-                : null,
+              firstCase:
+                firstAgent && !synced
+                  ? await first(
+                      tx
+                        .select({ id: cases.id })
+                        .from(cases)
+                        .innerJoin(
+                          deployments,
+                          eq(deployments.id, cases.deploymentId),
+                        )
+                        .where(
+                          and(
+                            eq(cases.agentId, firstAgent.id),
+                            eq(deployments.environment, "production"),
+                          ),
+                        )
+                        .orderBy(asc(cases.createdAt))
+                        .limit(1),
+                    )
+                  : null,
               invited: manager
                 ? ((
                     await first(
@@ -895,16 +947,23 @@ export const homeRoutes = new OpenAPIHono<{
                   )?.name ?? null)
                 : null,
               sso: manager
-                ? ((
-                    await first(
-                      tx
-                        .select({ id: ssoProvider.providerId })
-                        .from(ssoProvider)
-                        .where(eq(ssoProvider.organizationId, org))
-                        .limit(1),
-                    )
-                  )?.id ?? null)
+                ? await first(
+                    tx
+                      .select({ issuer: ssoProvider.issuer })
+                      .from(ssoProvider)
+                      .where(eq(ssoProvider.organizationId, org))
+                      .limit(1),
+                  ).then((row) => (row ? ssoName(row.issuer) : null))
                 : null,
+              steps: manager
+                ? ([
+                    "deploy",
+                    "invite",
+                    ...(paying ? (["payment"] as const) : []),
+                    "group",
+                    ...(plan?.has("sso") ? (["sso"] as const) : []),
+                  ] as const)
+                : (["cli", "deploy", "case"] as const),
             }
           : null;
 

@@ -185,7 +185,7 @@ const rowsOf = (frames: ServerMessage[] | null) => {
 // What the browser shows for a person, and what GET /home says.
 const both = async (who: Client) => {
   const [full, base, seed] = await Promise.all([
-    get<HomeData & { setup: unknown; deploys: number | null }>(who, "/home"),
+    get<HomeData & { deploys: number | null }>(who, "/home"),
     get<HomeBase>(who, "/home?omit=synced"),
     get<{ frames: ServerMessage[] | null }>(
       who,
@@ -194,7 +194,7 @@ const both = async (who: Client) => {
   ]);
   const rows = rowsOf(seed.frames);
   const browser = homeFromRows(base, rows.cases, rows.agents, Date.now());
-  const { setup: _setup, deploys: _deploys, ...server } = full;
+  const { deploys: _deploys, ...server } = full;
   return { server, browser, base, rows };
 };
 
@@ -212,7 +212,7 @@ describe("Home from synced rows", () => {
     const call = <T>(path: string) =>
       owner.client.call<T>(`/v1/orgs/${fresh}${path}`).then((r) => r.body);
     const [full, base, seed] = await Promise.all([
-      call<HomeData & { setup: unknown; deploys: number | null }>("/home"),
+      call<HomeData & { deploys: number | null }>("/home"),
       call<HomeBase>("/home?omit=synced"),
       call<{ frames: ServerMessage[] | null }>(
         "/sync/seed?entities=case,agent,inbox&need=case,agent,inbox",
@@ -220,7 +220,7 @@ describe("Home from synced rows", () => {
     ]);
     const rows = rowsOf(seed.frames);
     const browser = homeFromRows(base, rows.cases, rows.agents, Date.now());
-    const { setup: _setup, deploys: _deploys, ...server } = full;
+    const { deploys: _deploys, ...server } = full;
     expect(base.cards.map((c) => c.card)).not.toContain("deploy-first-agent");
     expect(browser.cards.map((c) => c.card)).toContain("deploy-first-agent");
     expect(comparable(browser)).toEqual(comparable(server));

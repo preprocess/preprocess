@@ -177,7 +177,11 @@ export class SyncConnection {
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(url);
     this.#ws = ws;
-    ws.addEventListener("open", () => this.#client.open());
+    let opened = false;
+    ws.addEventListener("open", () => {
+      opened = true;
+      this.#client.open();
+    });
     ws.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return;
       this.#client.receive(JSON.parse(event.data) as ServerMessage);
@@ -191,11 +195,47 @@ export class SyncConnection {
         return;
       }
       if (this.#ready) this.#set("reconnecting");
-      this.#timer = setTimeout(
-        () => this.#connect(),
-        reconnectDelay(this.#attempt++),
-      );
+      const attempt = this.#attempt++;
+      const retry = () => {
+        this.#timer = setTimeout(
+          () => this.#connect(),
+          reconnectDelay(attempt),
+        );
+      };
+      if (opened) return retry();
+      void upgradeRefused(attempt).then((next) => {
+        if (this.#closed) return;
+        if (next === "signed-out") this.#set("signed-out");
+        else retry();
+      });
     });
+  }
+}
+
+/**
+ * A socket that closed before it opened: a refused upgrade, which the
+ * browser shows only as close 1006, and which an ended session causes. Ask
+ * Better Auth whether the session is still there, only when the backoff
+ * delay goes up (so a few times per outage, never every 30 s): no session
+ * means signed out, like 4401; a session, or no answer (network, 5xx),
+ * means retry.
+ */
+export async function upgradeRefused(
+  attempt: number,
+  getSession: () => Promise<Response> = () =>
+    fetch("/api/auth/get-session", { credentials: "same-origin" }),
+): Promise<"signed-out" | "retry"> {
+  const rises =
+    attempt === 0 ||
+    reconnectDelay(attempt, () => 1) > reconnectDelay(attempt - 1, () => 1);
+  if (!rises) return "retry";
+  try {
+    const response = await getSession();
+    if (response.status === 401) return "signed-out";
+    if (!response.ok) return "retry";
+    return (await response.json()) === null ? "signed-out" : "retry";
+  } catch {
+    return "retry";
   }
 }
 

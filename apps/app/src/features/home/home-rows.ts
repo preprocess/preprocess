@@ -23,6 +23,22 @@ const blankCard = (card: ApiHomeCard["card"], kind: ApiHomeCard["kind"]) => ({
   deploy: null,
 });
 
+// Setup's "first case" step: the first production case of the first agent.
+const firstProductionCase = (
+  cases: readonly SyncCase[],
+  agentId: string | null,
+) => {
+  let first: SyncCase | null = null;
+  for (const row of cases)
+    if (
+      row.agentId === agentId &&
+      row.environment === "production" &&
+      (!first || row.createdAt < first.createdAt)
+    )
+      first = row;
+  return first && { id: first.id };
+};
+
 /**
  * Home from the server's part and the person's synced cases and agents (the
  * ones they may see), as of `now`. GET /home without omit=synced answers
@@ -153,5 +169,9 @@ export function homeFromRows(
     today,
     activity,
     members: base.members,
+    setup: base.setup && {
+      ...base.setup,
+      firstCase: firstProductionCase(cases, base.setup.agent?.id ?? null),
+    },
   };
 }

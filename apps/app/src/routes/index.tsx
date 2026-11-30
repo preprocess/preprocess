@@ -13,7 +13,8 @@ import {
   liveHomeBase,
   type LiveHomePage,
 } from "../features/home/home-api";
-import { HomePage, HomeSkeleton } from "../features/home/home-page";
+import { HomePage } from "../features/home/home-page";
+import { HomeSkeleton } from "../features/home/home-skeleton";
 import { seededHome } from "../features/home/home-seed";
 import { useLiveHome } from "../features/home/live-home";
 import { activeOrganization } from "../lib/active-organization";

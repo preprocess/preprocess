@@ -15,6 +15,7 @@ export const LIMITS = {
   org: 2400,
   apiKey: 600,
   auth: 30,
+  unauthorized: 120,
   feedback: 20,
 } as const;
 
@@ -27,6 +28,7 @@ const HOUR_MS = 3_600_000;
 export const rateLimitName = {
   org: (org: string) => `${org}:rate`,
   auth: (ip: string) => `auth:rate:${ip}`,
+  unauthorized: (ip: string) => `unauthorized:rate:${ip}`,
 };
 
 // A bucket counts in one-minute windows unless it names its own.
@@ -96,7 +98,7 @@ export class RateLimiter extends DurableObject<Env> {
 const take = (env: Env, name: string, buckets: Bucket[]) =>
   env.RATE_LIMITER.getByName(name).take(buckets);
 
-const tooManyRequests = (retryAfter: number) =>
+export const tooManyRequests = (retryAfter: number) =>
   Response.json(
     {
       error: "rate_limited",
@@ -194,6 +196,31 @@ export const authRateLimit = async (
   if (!result.over.length) return null;
   reportLimited(env, waitUntil, `auth:${ip}`, "sign_in");
   return tooManyRequests(result.retryAfter);
+};
+
+// Client addresses whose 401s on /v1/orgs/* filled their bucket, and until
+// when. orgCaller refuses them before it opens any connection; only the 401s
+// themselves wait on the limiter, so a signed-in request pays nothing.
+const refused = new Map<string, number>();
+
+export const unauthorizedRetryAfter = (request: Request) => {
+  const ip = request.headers.get("cf-connecting-ip");
+  const until = ip ? (refused.get(ip) ?? 0) : 0;
+  return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
+};
+
+// Counts one 401 from the request's address; the answer is the seconds to
+// wait once the address has used up its minute, or 0.
+export const countUnauthorized = async (env: Env, request: Request) => {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip) return 0;
+  const result = await take(env, rateLimitName.unauthorized(ip), [
+    { name: "unauthorized", limit: LIMITS.unauthorized },
+  ]);
+  if (!result.over.length) return 0;
+  if (refused.size >= 10_000) refused.clear();
+  refused.set(ip, Date.now() + result.retryAfter * 1000);
+  return result.retryAfter;
 };
 
 // Feedback (routes/feedback.ts): per API key, or per person for a session,
