@@ -403,6 +403,77 @@ describe("starting a case", () => {
         (await client.call(`/v1/orgs/${starterOrg}/cases/${id}`)).status,
       ).toBe(200);
     }
+
+    // Access to one case comes from every group the person is in: the
+    // highest grant on the case's agent, and nothing from grants on others.
+    const files = (client: Client) =>
+      client.call(`/v1/orgs/${starterOrg}/cases/${byOwner.body.id}/files`);
+    const cancel = (client: Client) =>
+      client.call(`/v1/orgs/${starterOrg}/cases/${byAdmin.body.id}/cancel`, {
+        method: "POST",
+      });
+    expect((await files(viewer.client)).status).toBe(200);
+    expect((await cancel(viewer.client)).status).toBe(403);
+    expect((await files(member.client)).status).toBe(404);
+    const operators = newId("group");
+    const elsewhere = newId("group");
+    await withOrg(environment, orgId(starterOrg), async (tx) => {
+      const other = newId("agent");
+      await tx
+        .insert(agents)
+        .values({ id: other, organizationId: starterOrg, slug: "other" });
+      await tx.insert(groups).values([
+        {
+          id: operators,
+          organizationId: starterOrg,
+          slug: "operators",
+          name: "Operators",
+        },
+        {
+          id: elsewhere,
+          organizationId: starterOrg,
+          slug: "elsewhere",
+          name: "Elsewhere",
+        },
+      ]);
+      const [intake] = await tx
+        .select({ id: agents.id })
+        .from(agents)
+        .where(eq(agents.slug, "intake"));
+      await tx.insert(groupMembers).values([
+        {
+          organizationId: starterOrg,
+          groupId: operators,
+          userId: viewer.userId,
+        },
+        {
+          organizationId: starterOrg,
+          groupId: elsewhere,
+          userId: member.userId,
+        },
+      ]);
+      await tx.insert(agentGrants).values([
+        {
+          organizationId: starterOrg,
+          agentId: intake!.id,
+          groupId: operators,
+          access: "operator",
+          grantedBy: founder.userId,
+        },
+        {
+          organizationId: starterOrg,
+          agentId: other,
+          groupId: elsewhere,
+          access: "operator",
+          grantedBy: founder.userId,
+        },
+      ]);
+    });
+    expect((await files(member.client)).status).toBe(404);
+    expect((await cancel(member.client)).status).toBe(404);
+    expect((await files(viewer.client)).status).toBe(200);
+    expect((await cancel(viewer.client)).status).toBe(204);
+    expect((await files(developer.client)).status).toBe(200);
   });
 });
 

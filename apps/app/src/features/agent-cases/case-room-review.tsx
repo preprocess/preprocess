@@ -34,7 +34,12 @@ import {
 import { CaseRoomApprovals } from "./case-room-approvals";
 import { CaseRoomMemories } from "./case-room-memories";
 import type { OptionPage } from "./case-api";
-import { useCaseWork, type CaseWorkActions } from "./case-work-context";
+import { CaseWorkSkeleton } from "./case-room-skeleton";
+import {
+  useCaseWork,
+  useCaseWorkPending,
+  type CaseWorkActions,
+} from "./case-work-context";
 
 const semibold = { fontVariationSettings: fontWeights.semibold };
 
@@ -601,6 +606,7 @@ function RunActions({
 /** The Review view: approvals, the case's answers, what to check, and Rerun. */
 export function CaseRoomReview() {
   const work = useCaseWork();
+  if (useCaseWorkPending()) return <CaseWorkSkeleton shape="rows" />;
   if (!work || !hasReview(work.room)) return null;
   const { room, actions } = work;
   const visible = room.fields.filter((f) => f.visible);

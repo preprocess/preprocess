@@ -32,7 +32,8 @@ import { useAuth } from "../auth/auth-context";
 import { currentScenario } from "../../scenarios/current-scenario";
 import type { RoomMessage } from "./case-room-state";
 import { caseRoomTranscript, seededReply } from "./case-room-transcripts";
-import { useCaseWork } from "./case-work-context";
+import { CaseWorkSkeleton } from "./case-room-skeleton";
+import { useCaseWork, useCaseWorkPending } from "./case-work-context";
 
 const REPLY_DELAY_MS = 700;
 /** Output lines a tool step shows before the rest folds away. */
@@ -366,6 +367,12 @@ function LiveCaseRoomChat({
  */
 export function CaseRoomChat({ className }: Readonly<{ className?: string }>) {
   const work = useCaseWork();
+  if (useCaseWorkPending())
+    return (
+      <div className={className}>
+        <CaseWorkSkeleton shape="thread" />
+      </div>
+    );
   if (work && currentScenario()["case-work"] === "live")
     return <LiveCaseRoomChat className={className} work={work} />;
   return <SeededCaseRoomChat className={className} />;

@@ -54,3 +54,10 @@ export const CaseWorkContext = createContext<{
 export function useCaseWork() {
   return useContext(CaseWorkContext);
 }
+
+/** True while the open case's work is still on its way from the runtime. */
+export const CaseWorkPendingContext = createContext(false);
+
+export function useCaseWorkPending() {
+  return useContext(CaseWorkPendingContext);
+}

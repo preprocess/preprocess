@@ -31,6 +31,14 @@ export const agentRole = async (
       and(eq(agentGrants.groupId, groups.id), eq(agentGrants.agentId, agentId)),
     )
     .where(eq(groupMembers.userId, caller.userId));
+  return roleOf(rows);
+};
+
+// The role a person's groups give them on one agent, from each group's
+// Developers flag and its grant on that agent.
+export const roleOf = (
+  rows: { isDevelopers: boolean | null; access: string | null }[],
+): AgentRole => {
   if (rows.some((r) => r.isDevelopers)) return "manage";
   if (rows.some((r) => r.access === "operator")) return "operator";
   if (rows.some((r) => r.access === "viewer")) return "viewer";

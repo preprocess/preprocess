@@ -23,6 +23,9 @@ export type Env = PostHogEnv & {
   MODEL_SERVICE_URL?: string;
   MODEL_SERVICE_KEY?: string;
   CASE_RUNTIME: DurableObjectNamespace<CaseRuntime>;
+  // Where a new case object is created: beside the API, which reads it on
+  // every case room load. Unset on a self-hosted install.
+  CASE_LOCATION_HINT?: DurableObjectLocationHint;
   // Case sandboxes (spec 3), one class per size (sandbox.ts).
   SANDBOX_SMALL: DurableObjectNamespace<SandboxSmall>;
   SANDBOX_MEDIUM: DurableObjectNamespace<SandboxMedium>;

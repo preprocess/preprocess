@@ -7,7 +7,12 @@ import { audit } from "@preprocess/db/audit";
 import { withOrg } from "@preprocess/db/client";
 import type { Tx } from "@preprocess/db/client";
 import { newId } from "@preprocess/db/ids";
-import { agents, groups } from "@preprocess/db/schema/access";
+import {
+  agentGrants,
+  agents,
+  groupMembers,
+  groups,
+} from "@preprocess/db/schema/access";
 import { sandboxIntervals } from "@preprocess/db/schema/billing";
 import {
   caseAssignees,
@@ -29,6 +34,7 @@ import {
   isNull,
   lt,
   or,
+  sql,
 } from "drizzle-orm";
 import type { Context } from "hono";
 
@@ -37,6 +43,7 @@ import {
   canSeeCase,
   canWorkCase,
   mayApprove,
+  roleOf,
   visibleAgents,
 } from "../access.ts";
 import { assertCaseModelAllowed } from "../allowed-models.ts";
@@ -221,20 +228,47 @@ const Edit = z.object({
 
 // The case, if the caller may see it, and whether they may work it.
 const loadCase = async (c: Ctx, id: string, work: boolean) => {
+  const { caller } = c.var;
+  // One round trip: the case, and the caller's groups with their grants on
+  // its agent, as agentRole reads them.
   const found = await withOrg(c.env, c.var.org, async (tx) => {
-    const [row] = await tx
+    const rows = await tx
       .select({
         agentId: cases.agentId,
         status: cases.status,
         createdAt: cases.createdAt,
         waitingSince: cases.waitingSince,
         environment: deployments.environment,
+        isDevelopers: groups.isDevelopers,
+        access: agentGrants.access,
       })
       .from(cases)
       .innerJoin(deployments, eq(deployments.id, cases.deploymentId))
+      .leftJoin(
+        groupMembers,
+        caller.type === "person"
+          ? eq(groupMembers.userId, caller.userId)
+          : sql`false`,
+      )
+      .leftJoin(groups, eq(groups.id, groupMembers.groupId))
+      .leftJoin(
+        agentGrants,
+        and(
+          eq(agentGrants.groupId, groups.id),
+          eq(agentGrants.agentId, cases.agentId),
+        ),
+      )
       .where(eq(cases.id, id));
+    const [row] = rows;
     if (!row) return null;
-    return { ...row, role: await agentRole(tx, c.var.caller, row.agentId) };
+    return {
+      agentId: row.agentId,
+      status: row.status,
+      createdAt: row.createdAt,
+      waitingSince: row.waitingSince,
+      environment: row.environment,
+      role: caller.type === "api_key" ? ("operator" as const) : roleOf(rows),
+    };
   });
   if (!found || !canSeeCase(c.var.caller, found.role))
     throw new ApiError(404, "not_found", "No such case.");

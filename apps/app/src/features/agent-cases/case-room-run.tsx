@@ -14,7 +14,8 @@ import { useSettingsRole } from "../settings/use-role";
 
 import type { RoomMessage } from "./case-room-state";
 import { groupName } from "./case-room-review";
-import { useCaseWork } from "./case-work-context";
+import { CaseWorkSkeleton } from "./case-room-skeleton";
+import { useCaseWork, useCaseWorkPending } from "./case-work-context";
 
 // UTC, so the server render and the browser agree.
 const time = new Intl.DateTimeFormat("en", {
@@ -128,8 +129,10 @@ function OpenTraces({ caseId }: Readonly<{ caseId: string }>) {
  * case's run logs when the room reads the API. */
 export function CaseRoomRun() {
   const work = useCaseWork();
+  const pending = useCaseWorkPending();
   const { caseId } = useParams({ strict: false });
   const live = currentScenario()["case-work"] === "live";
+  if (pending) return <CaseWorkSkeleton shape="thread" />;
   if (!work || (work.room.thread.length === 0 && !live)) return null;
   const { room } = work;
   return (
