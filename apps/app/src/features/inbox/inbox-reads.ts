@@ -7,7 +7,12 @@ import type { ServerMessage, SyncInboxItem } from "@preprocess/sync/protocol";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useSyncedRows } from "../../lib/sync/collection";
-import { seedHolds, seedRows, useSyncStatus } from "../../lib/sync/connection";
+import {
+  seedHolds,
+  seedRows,
+  seedUnread,
+  useSyncStatus,
+} from "../../lib/sync/connection";
 import { useIdleSyncConnection } from "../../lib/sync/notice";
 import { markApiInboxKeysRead } from "./inbox-api";
 
@@ -76,8 +81,9 @@ const unread = (rows: readonly SyncInboxItem[], pending: ReadonlySet<string>) =>
 
 /**
  * The sidebar's unread count, from live sync only: the tab's synced rows once
- * they are in, else the snapshot the page was rendered with (`seed`) when it
- * carried the inbox (only /inbox's does), else null (no count yet).
+ * they are in, else the snapshot the page was rendered with (`seed`): its
+ * inbox rows when it carried them (only /inbox's does), else the count its
+ * `ready` names, else null (no count yet).
  */
 export function useInboxUnread(
   organizationId: string | null,
@@ -89,5 +95,6 @@ export function useInboxUnread(
   const pending = useMarking(organizationId ?? "");
   const { ready } = useSyncStatus(connection, "inbox");
   if (connection && ready) return unread(rows, pending);
-  return seedHolds(seed, "inbox") ? unread(seeded, pending) : null;
+  if (seedHolds(seed, "inbox")) return unread(seeded, pending);
+  return seedUnread(seed);
 }

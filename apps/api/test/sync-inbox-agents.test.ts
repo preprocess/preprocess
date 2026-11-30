@@ -450,3 +450,67 @@ describe("seeds scoped to the page", () => {
     expect(await derived()).toBe(before + 1);
   });
 });
+
+describe("the unread count on every seed", () => {
+  let fx: Fixture;
+
+  beforeAll(async () => {
+    fx = await createFixture("Unreadco");
+    await mention(await newCase(fx, "alpha", "One"), "@ops one");
+    await mention(await newCase(fx, "alpha", "Two"), "@ops two");
+    // On beta, which the Member may not see.
+    await mention(await newCase(fx, "beta", "Hidden"), "@ops hidden");
+  });
+
+  const unreadOf = (frames: ServerMessage[] | null) => {
+    const ready = frames?.at(-1);
+    return ready?.t === "ready" ? ready.unread : null;
+  };
+  const derived = async () =>
+    (await orgSync(testEnv(), fx.org).inspect()).inboxDerivations;
+
+  it("names the person's own unread items, of agents they may see", async () => {
+    // Working out the Member's inbox (the /inbox seed) makes it current.
+    const items = seededRows(await seed(fx.member, fx.org, "inbox"), "inbox");
+    const expected = items.filter(
+      (i) => i.entity === "inbox" && !i.data.read,
+    ).length;
+    expect(expected).toBe(2);
+    const before = await derived();
+    const cases = await seed(fx.member, fx.org, "case");
+    expect(seededRows(cases, "inbox")).toEqual([]);
+    expect(unreadOf(cases)).toBe(expected);
+    expect(unreadOf(await seed(fx.member, fx.org, "agent"))).toBe(expected);
+    // Current: no seed asked Postgres for the inbox.
+    expect(await derived()).toBe(before);
+    // The Owner isn't in ops: their count is theirs (none), never the
+    // Member's; another organization's Member gets only their own.
+    await seed(fx.owner, fx.org, "inbox");
+    expect(unreadOf(await seed(fx.owner, fx.org, "case"))).toBe(0);
+    await seed(other.member, other.org, "inbox");
+    const elsewhere = seededRows(
+      await seed(other.member, other.org, "inbox"),
+      "inbox",
+    ).filter((i) => i.entity === "inbox" && !i.data.read).length;
+    expect(unreadOf(await seed(other.member, other.org, "case"))).toBe(
+      elsewhere,
+    );
+  });
+
+  it("leaves the count out while the inbox is stale, without working it out", async () => {
+    const items = seededRows(await seed(fx.member, fx.org, "inbox"), "inbox");
+    const unread = items.find((i) => i.entity === "inbox" && !i.data.read);
+    const response = await fx.member.call(`/v1/orgs/${fx.org}/inbox/read`, {
+      body: { keys: [unread!.id] },
+    });
+    expect(response.status).toBe(204);
+    const before = await derived();
+    const cases = await seed(fx.member, fx.org, "case");
+    expect(cases?.at(-1)).toMatchObject({ t: "ready" });
+    expect(cases?.at(-1)).not.toHaveProperty("unread");
+    expect(await derived()).toBe(before);
+    // Worked out again (by a hello or the /inbox seed), the count is back.
+    await seed(fx.member, fx.org, "inbox");
+    expect(unreadOf(await seed(fx.member, fx.org, "case"))).toBe(1);
+  });
+});

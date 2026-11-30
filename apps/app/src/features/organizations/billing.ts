@@ -37,16 +37,12 @@ export const loadRequiredCheckout = createServerFn({ method: "GET" })
   .validator((next: string) => safeRedirect(next))
   .handler(async ({ data: next }): Promise<string | null> => {
     const { activeOrgRequest } = await import("../../server/api.server");
-    const billing = await activeOrgRequest("/billing");
-    if (!billing.ok) {
-      await billing.body?.cancel();
+    const gate = await activeOrgRequest("/billing/required");
+    if (!gate.ok) {
+      await gate.body?.cancel();
       return null;
     }
-    const { started, required } = await billing.json<{
-      started: boolean;
-      required: boolean;
-    }>();
-    if (started || !required) return null;
+    if (!(await gate.json<{ required: boolean }>()).required) return null;
     const { getRequest } = await import("@tanstack/react-start/server");
     const checkout = await activeOrgRequest("/billing/checkout", {
       method: "POST",
