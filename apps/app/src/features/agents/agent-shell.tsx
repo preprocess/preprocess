@@ -45,6 +45,7 @@ import { Fragment } from "react";
 
 import { shortDeploymentId } from "./agent-store";
 import type { OrgAgentDetail } from "./list-org-agents";
+import { useLiveAgent } from "./live-agents";
 
 type SectionTo =
   | "/agents/$agentId"
@@ -161,6 +162,7 @@ export function AgentSectionNav({
   anchors?: readonly SectionAnchor[];
 }) {
   const hash = useRouterState({ select: (state) => state.location.hash });
+  const live = useLiveAgent(agent);
   const params = { agentId: agent.id };
   return (
     <ShapeProvider defaultShape="rounded">
@@ -177,11 +179,11 @@ export function AgentSectionNav({
               className="truncate text-body text-foreground"
               style={{ fontVariationSettings: fontWeights.semibold }}
             >
-              {agent.name}
+              {live.name}
             </span>
             <span className="truncate text-caption text-muted-foreground">
-              {agent.productionDeploymentId
-                ? `Production · ${shortDeploymentId(agent.productionDeploymentId)}`
+              {live.productionDeploymentId
+                ? `Production · ${shortDeploymentId(live.productionDeploymentId)}`
                 : "Not deployed"}
             </span>
           </div>

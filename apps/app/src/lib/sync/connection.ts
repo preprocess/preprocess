@@ -1,16 +1,23 @@
 // The browser's live sync connection (docs/design/11-live-sync.md): one
 // WebSocket per tab to the active organization's sync object, through the
 // app's /v1 forward. It reconnects with backoff and resumes from its cursor;
-// rows go to synced collections (collection.ts). There is no other data path
-// for synced surfaces: while it reconnects, they show their last rows and
-// say so.
+// rows go to synced collections (collection.ts), one per entity: cases,
+// agents and the person's inbox. There is no other data path for synced
+// surfaces: while it reconnects, they show their last rows and say so.
 
 import { reconnectDelay, SyncClient } from "@preprocess/sync/client";
 import {
   CLOSE,
+  SYNC_ENTITIES,
   type ChangeKind,
   type ServerMessage,
+  type SyncAgent,
   type SyncCase,
+  type SyncDelete,
+  type SyncEntities,
+  type SyncEntity,
+  type SyncInboxItem,
+  type SyncRow,
 } from "@preprocess/sync/protocol";
 import { useSyncExternalStore } from "react";
 
@@ -27,6 +34,8 @@ export type SyncStatus =
 
 export class SyncConnection {
   readonly cases: SyncedCollection<SyncCase>;
+  readonly agents: SyncedCollection<SyncAgent>;
+  readonly inbox: SyncedCollection<SyncInboxItem>;
   #status: SyncStatus = "connecting";
   #ready = false;
   #listeners = new Set<() => void>();
@@ -43,14 +52,29 @@ export class SyncConnection {
     seed: readonly ServerMessage[] | null,
   ) {
     this.cases = createSyncedCollection<SyncCase>(`cases:${organizationId}`);
+    this.agents = createSyncedCollection<SyncAgent>(`agents:${organizationId}`);
+    this.inbox = createSyncedCollection<SyncInboxItem>(
+      `inbox:${organizationId}`,
+    );
     this.#client = new SyncClient(
       {
-        apply: (upserts, deletes, reset) =>
+        apply: (upserts, deletes, reset) => {
           this.cases.apply(
-            upserts.map((row) => row.data),
-            deletes.map((row) => row.id),
+            rowsOf(upserts, "case"),
+            idsOf(deletes, "case"),
             reset,
-          ),
+          );
+          this.agents.apply(
+            rowsOf(upserts, "agent"),
+            idsOf(deletes, "agent"),
+            reset,
+          );
+          this.inbox.apply(
+            rowsOf(upserts, "inbox"),
+            idsOf(deletes, "inbox"),
+            reset,
+          );
+        },
         ready: () => {
           this.#attempt = 0;
           // Notices sent while the tab was away are lost: after a reconnect,
@@ -58,12 +82,15 @@ export class SyncConnection {
           if (this.#status === "reconnecting") this.#notify(null);
           this.#ready = true;
           this.cases.markReady();
+          this.agents.markReady();
+          this.inbox.markReady();
           // Seeded rows are current, but the pipe isn't open yet.
           if (!this.#seeding) this.#set("live");
         },
         changed: (kinds) => this.#notify(kinds),
       },
       (message) => this.#ws?.send(JSON.stringify(message)),
+      SYNC_ENTITIES,
     );
     if (seed) this.seed(seed);
     this.#connect();
@@ -154,6 +181,26 @@ export class SyncConnection {
   }
 }
 
+const rowsOf = <E extends SyncEntity>(rows: readonly SyncRow[], entity: E) =>
+  rows.flatMap((row) =>
+    row.entity === entity ? [row.data as SyncEntities[E]] : [],
+  );
+
+const idsOf = (deletes: readonly SyncDelete[], entity: SyncEntity) =>
+  deletes.flatMap((row) => (row.entity === entity ? [row.id] : []));
+
+/** A seed's rows of one entity, which the server renders and hydration reads. */
+export function seedRows<E extends SyncEntity>(
+  seed: readonly ServerMessage[] | null,
+  entity: E,
+): SyncEntities[E][] {
+  return (
+    seed?.flatMap((frame) =>
+      frame.t === "rows" ? rowsOf(frame.rows, entity) : [],
+    ) ?? []
+  );
+}
+
 let current: SyncConnection | null = null;
 
 /**
@@ -172,6 +219,12 @@ export function syncConnection(
   } else if (seed) current.seed(seed);
   return current;
 }
+
+/** The tab's connection for this organization if one is open; never opens one. */
+export const openSyncConnection = (
+  organizationId: string,
+): SyncConnection | null =>
+  current?.organizationId === organizationId ? current : null;
 
 /** Whether this tab already holds current rows, so a page needs no seed. */
 export const syncReady = () => current?.ready === true;

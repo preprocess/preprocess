@@ -13,6 +13,12 @@
 // access version moves, and every connection's visibility is worked out
 // again: rows it lost are deleted, rows it gained are sent. If visibility
 // can't be worked out, the connection is closed (fail closed).
+//
+// Cases and agents are the organization's rows. Inbox items are per person
+// and derived (apps/api/src/inbox.ts): when a change may touch someone's
+// inbox, this object works out the inboxes of the people connected again,
+// stores what changed at the current version, and sends each person only
+// their own items, of agents they may see.
 
 import { DurableObject } from "cloudflare:workers";
 import { orgId, withOrg, withoutOrgRead } from "@preprocess/db/client";
@@ -21,11 +27,13 @@ import { member, session } from "@preprocess/db/schema/auth";
 import {
   CLOSE,
   SNAPSHOT_CHUNK,
+  SYNC_ENTITIES,
   type ChangeKind,
   type ClientMessage,
   type ServerMessage,
-  type SyncCase,
   type SyncDelete,
+  type SyncEntity,
+  type SyncInboxItem,
   type SyncRow,
 } from "@preprocess/sync/protocol";
 import { and, gt, inArray } from "drizzle-orm";
@@ -33,7 +41,8 @@ import { and, gt, inArray } from "drizzle-orm";
 import { visibleAgents } from "../access.ts";
 import type { OrgRole } from "../caller.ts";
 import type { Env } from "../env.ts";
-import { casesAfter, changedCases, syncHead } from "./projection.ts";
+import { inboxItems, type InboxItem } from "../inbox.ts";
+import { allAgents, casesAfter, changedRows, syncHead } from "./projection.ts";
 import { reportSync } from "./health.ts";
 import { mayHear } from "./notices.ts";
 
@@ -47,6 +56,16 @@ const SEED_MAX_ROWS = 1000;
 export const ALARM_MS = 30_000;
 /** Deletes kept for catch-up; older ones move the horizon. */
 const TOMBSTONE_KEEP = 10_000;
+// What the projection holds; another value rebuilds it (a new epoch).
+// 2: cases and agents.
+const SHAPE = "2";
+
+type Entities = readonly SyncEntity[];
+
+// The entities a hello asks for, in protocol order. Clients from before
+// agents and the inbox were synced name none and keep cases only.
+const entitiesOf = (asked: readonly string[] | undefined): Entities =>
+  SYNC_ENTITIES.filter((e) => (asked ?? ["case"]).includes(e));
 
 type Conn = {
   id: string;
@@ -55,6 +74,7 @@ type Conn = {
   expiresAt: number;
   // null: every agent (Owner, Admin, Developers).
   agents: string[] | null;
+  entities: Entities;
   cursor: number;
   ready: boolean;
 };
@@ -68,6 +88,11 @@ type StoredRow = {
   v: number;
   data: string | null;
 };
+
+// Whether a row of `agentId` is visible to `agents` (null: every agent).
+// An org-wide guardrail request has no agent: only null sees it.
+const sees = (agents: ReadonlySet<string> | null, agentId: string) =>
+  agents === null || agents.has(agentId);
 
 export class OrgSync extends DurableObject<Env> {
   #sql = this.ctx.storage.sql;
@@ -86,7 +111,20 @@ export class OrgSync extends DurableObject<Env> {
         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL,
         expires_at INTEGER NOT NULL, agents TEXT, cursor INTEGER NOT NULL,
         ready INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS inbox (
+        user_id TEXT NOT NULL, id TEXT NOT NULL, agent_id TEXT NOT NULL,
+        case_id TEXT, v INTEGER NOT NULL, data TEXT,
+        PRIMARY KEY (user_id, id));
+      CREATE INDEX IF NOT EXISTS inbox_v ON inbox (user_id, v);
+      CREATE INDEX IF NOT EXISTS inbox_case ON inbox (case_id);
     `);
+    // Objects from before C2 have no entities column: their connections
+    // keep cases only.
+    try {
+      this.#sql.exec("ALTER TABLE conns ADD COLUMN entities TEXT");
+    } catch {
+      // Already there.
+    }
   }
 
   // Work that reads or moves the projection or a connection's cursor runs
@@ -203,6 +241,7 @@ export class OrgSync extends DurableObject<Env> {
         session_id: string;
         expires_at: number;
         agents: string | null;
+        entities: string | null;
         cursor: number;
         ready: number;
       }>("SELECT * FROM conns WHERE id = ?", id)
@@ -214,6 +253,11 @@ export class OrgSync extends DurableObject<Env> {
       sessionId: row.session_id,
       expiresAt: row.expires_at,
       agents: row.agents === null ? null : (JSON.parse(row.agents) as string[]),
+      entities: entitiesOf(
+        row.entities === null
+          ? undefined
+          : (JSON.parse(row.entities) as string[]),
+      ),
       cursor: row.cursor,
       ready: row.ready === 1,
     };
@@ -350,14 +394,27 @@ export class OrgSync extends DurableObject<Env> {
   }
 
   // Read what changed in Postgres after the cursor into the projection;
-  // backfill it first when it is new. Returns whether access may have
-  // changed.
+  // backfill it first when it is new or of an older shape. Works out again
+  // the inboxes the changes may touch, of the people connected. Returns
+  // whether access may have changed.
   async #pull(): Promise<boolean> {
     let epoch = this.#meta("epoch");
+    if (epoch !== null && this.#meta("shape") !== SHAPE) {
+      reportSync(this.env, "rebuild");
+      await this.#rebuild();
+      return true;
+    }
     if (epoch === null) {
       await this.#backfill();
       epoch = this.#meta("epoch");
     }
+    // Whose inbox may have changed: these people, or anyone.
+    const touched = new Set<string>();
+    let everyone = false;
+    const touch = (who: string | null) => {
+      if (who === null) everyone = true;
+      else touched.add(who);
+    };
     for (;;) {
       const cursor = this.#num("cursor");
       const { head, changes } = await withOrg(
@@ -365,7 +422,7 @@ export class OrgSync extends DurableObject<Env> {
         this.#org,
         async (tx) => ({
           head: await syncHead(tx),
-          changes: await changedCases(tx, cursor, PULL_BATCH),
+          changes: await changedRows(tx, cursor, PULL_BATCH),
         }),
       );
       if (head.version < cursor) {
@@ -375,56 +432,209 @@ export class OrgSync extends DurableObject<Env> {
         return true;
       }
       this.ctx.storage.transactionSync(() => {
-        for (const change of changes)
-          this.#store(change.id, change.version, change.data);
-        if (changes.length) this.#setMeta("cursor", changes.at(-1)!.version);
+        for (const change of changes.changes) {
+          if (change.entity === "inbox") {
+            touch(change.id.startsWith("read:") ? change.id.slice(5) : null);
+            continue;
+          }
+          // Inbox items show the agent's slug and the case's title.
+          const before = change.data && this.#stored(change.entity, change.id);
+          if (
+            change.entity === "agent" &&
+            before?.slug !== undefined &&
+            before.slug !== change.data?.slug
+          )
+            touch(null);
+          if (
+            change.entity === "case" &&
+            before &&
+            before.title !== change.data?.title &&
+            this.#sql
+              .exec(
+                "SELECT 1 FROM inbox WHERE case_id = ? AND data IS NOT NULL LIMIT 1",
+                change.id,
+              )
+              .toArray().length
+          )
+            touch(null);
+          this.#store(
+            change.entity,
+            change.id,
+            change.version,
+            change.entity === "case"
+              ? change.data && {
+                  agentId: change.data.agentId,
+                  data: change.data,
+                }
+              : change.data && { agentId: change.data.id, data: change.data },
+          );
+        }
+        if (changes.last !== null) this.#setMeta("cursor", changes.last);
         this.#pruneTombstones();
       });
-      if (changes.length < PULL_BATCH) {
+      if (!changes.more) {
         const accessChanged = head.access !== this.#num("access");
         this.#setMeta("access", head.access);
+        if (accessChanged) touch(null);
+        const people = [
+          ...new Set(
+            this.#sockets()
+              .filter(
+                ({ conn }) =>
+                  conn.ready &&
+                  conn.entities.includes("inbox") &&
+                  (everyone || touched.has(conn.userId)),
+              )
+              .map(({ conn }) => conn.userId),
+          ),
+        ];
+        await this.#inboxes(people);
         return accessChanged;
       }
     }
   }
 
-  #store(id: string, version: number, data: SyncCase | null) {
-    if (data)
+  #stored(
+    entity: string,
+    id: string,
+  ): { slug?: string; title?: string | null } | null {
+    const row = this.#sql
+      .exec<{
+        data: string | null;
+      }>("SELECT data FROM rows WHERE entity = ? AND id = ?", entity, id)
+      .toArray()[0];
+    return row?.data
+      ? (JSON.parse(row.data) as { slug?: string; title?: string | null })
+      : null;
+  }
+
+  #store(
+    entity: "case" | "agent",
+    id: string,
+    version: number,
+    row: { agentId: string; data: unknown } | null,
+  ) {
+    if (row)
       this.#sql.exec(
-        "INSERT INTO rows (entity, id, agent_id, v, data) VALUES ('case', ?, ?, ?, ?) ON CONFLICT (entity, id) DO UPDATE SET agent_id = excluded.agent_id, v = excluded.v, data = excluded.data",
+        "INSERT INTO rows (entity, id, agent_id, v, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT (entity, id) DO UPDATE SET agent_id = excluded.agent_id, v = excluded.v, data = excluded.data",
+        entity,
         id,
-        data.agentId,
+        row.agentId,
         version,
-        JSON.stringify(data),
+        JSON.stringify(row.data),
       );
     else
       this.#sql.exec(
-        "UPDATE rows SET v = ?, data = NULL WHERE entity = 'case' AND id = ?",
+        "UPDATE rows SET v = ?, data = NULL WHERE entity = ? AND id = ?",
         version,
+        entity,
         id,
       );
+  }
+
+  // Work these people's inboxes out again from Postgres, with the inbox
+  // route's own rules, and store what changed at the current version.
+  // Returns each person's changes. Throws when Postgres can't answer.
+  async #inboxes(
+    userIds: readonly string[],
+  ): Promise<Map<string, { upserts: StoredRow[]; deletes: StoredRow[] }>> {
+    const changed = new Map<
+      string,
+      { upserts: StoredRow[]; deletes: StoredRow[] }
+    >();
+    if (!userIds.length) return changed;
+    const items = await withOrg(this.env, this.#org, async (tx) => {
+      const roles = await tx
+        .select({ userId: member.userId, role: member.role })
+        .from(member)
+        .where(inArray(member.userId, [...userIds]));
+      const byUser = new Map<string, InboxItem[]>();
+      for (const { userId, role } of roles)
+        byUser.set(
+          userId,
+          await inboxItems(tx, {
+            type: "person",
+            userId,
+            role: role as OrgRole,
+          }),
+        );
+      return byUser;
+    });
+    const v = this.#num("cursor");
+    this.ctx.storage.transactionSync(() => {
+      for (const userId of userIds) {
+        const held = new Map(
+          this.#inboxRows(userId).map((r) => [r.id, r] as const),
+        );
+        const upserts: StoredRow[] = [];
+        const deletes: StoredRow[] = [];
+        // A person who isn't a member has no inbox; their tabs close.
+        for (const item of items.get(userId) ?? []) {
+          const { agentId, data } = syncInboxItem(item);
+          const json = JSON.stringify(data);
+          const before = held.get(item.key);
+          held.delete(item.key);
+          if (before?.data === json) continue;
+          this.#sql.exec(
+            "INSERT INTO inbox (user_id, id, agent_id, case_id, v, data) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, id) DO UPDATE SET agent_id = excluded.agent_id, case_id = excluded.case_id, v = excluded.v, data = excluded.data",
+            userId,
+            item.key,
+            agentId,
+            item.case?.id ?? null,
+            v,
+            json,
+          );
+          upserts.push({
+            entity: "inbox",
+            id: item.key,
+            agent_id: agentId,
+            v,
+            data: json,
+          });
+        }
+        for (const row of held.values()) {
+          this.#sql.exec(
+            "UPDATE inbox SET v = ?, data = NULL WHERE user_id = ? AND id = ?",
+            v,
+            userId,
+            row.id,
+          );
+          deletes.push({ ...row, v, data: null });
+        }
+        if (upserts.length || deletes.length)
+          changed.set(userId, { upserts, deletes });
+      }
+    });
+    return changed;
   }
 
   // Keep the newest deletes; a client whose cursor is older than the ones
   // dropped gets a full snapshot instead of a catch-up.
   #pruneTombstones() {
-    const count = this.#sql
-      .exec<{ n: number }>("SELECT count(*) AS n FROM rows WHERE data IS NULL")
-      .one().n;
-    if (count <= TOMBSTONE_KEEP) return;
-    const edge = this.#sql
-      .exec<{ v: number }>(
-        "SELECT v FROM rows WHERE data IS NULL ORDER BY v DESC LIMIT 1 OFFSET ?",
-        TOMBSTONE_KEEP,
-      )
-      .one().v;
-    this.#sql.exec("DELETE FROM rows WHERE data IS NULL AND v <= ?", edge);
-    this.#setMeta("horizon", Math.max(this.#num("horizon"), edge));
+    for (const table of ["rows", "inbox"] as const) {
+      const count = this.#sql
+        .exec<{
+          n: number;
+        }>(`SELECT count(*) AS n FROM ${table} WHERE data IS NULL`)
+        .one().n;
+      if (count <= TOMBSTONE_KEEP) continue;
+      const edge = this.#sql
+        .exec<{ v: number }>(
+          `SELECT v FROM ${table} WHERE data IS NULL ORDER BY v DESC LIMIT 1 OFFSET ?`,
+          TOMBSTONE_KEEP,
+        )
+        .one().v;
+      this.#sql.exec(
+        `DELETE FROM ${table} WHERE data IS NULL AND v <= ?`,
+        edge,
+      );
+      this.#setMeta("horizon", Math.max(this.#num("horizon"), edge));
+    }
   }
 
   // Fill an empty projection from Postgres. The head is read first, so any
   // change after it is pulled again afterwards; storing a row twice is
-  // harmless.
+  // harmless. Inboxes fill as people connect.
   async #backfill() {
     const head = await withOrg(this.env, this.#org, syncHead);
     let after = "";
@@ -433,15 +643,26 @@ export class OrgSync extends DurableObject<Env> {
         casesAfter(tx, after, BACKFILL_BATCH),
       );
       this.ctx.storage.transactionSync(() => {
-        for (const row of page) this.#store(row.data.id, row.version, row.data);
+        for (const row of page)
+          this.#store("case", row.data.id, row.version, {
+            agentId: row.data.agentId,
+            data: row.data,
+          });
       });
       if (page.length < BACKFILL_BATCH) break;
       after = page.at(-1)!.data.id;
     }
+    const agentRows = await withOrg(this.env, this.#org, allAgents);
     this.ctx.storage.transactionSync(() => {
+      for (const row of agentRows)
+        this.#store("agent", row.data.id, row.version, {
+          agentId: row.data.id,
+          data: row.data,
+        });
       this.#setMeta("cursor", head.version);
       this.#setMeta("access", head.access);
       this.#setMeta("horizon", head.version);
+      this.#setMeta("shape", SHAPE);
       this.#setMeta("epoch", crypto.randomUUID());
     });
     reportSync(this.env, "backfill");
@@ -452,7 +673,8 @@ export class OrgSync extends DurableObject<Env> {
   async #rebuild() {
     this.ctx.storage.transactionSync(() => {
       this.#sql.exec("DELETE FROM rows");
-      for (const key of ["epoch", "cursor", "horizon", "access"])
+      this.#sql.exec("DELETE FROM inbox");
+      for (const key of ["epoch", "cursor", "horizon", "access", "shape"])
         this.#sql.exec("DELETE FROM meta WHERE key = ?", key);
     });
     for (const { ws } of this.#sockets())
@@ -479,11 +701,7 @@ export class OrgSync extends DurableObject<Env> {
           });
         continue;
       }
-      const { upserts, deletes } = this.#between(
-        conn.cursor,
-        cursor,
-        conn.agents,
-      );
+      const { upserts, deletes } = this.#between(conn.cursor, cursor, conn);
       this.#send(ws, {
         t: "changes",
         from: conn.cursor,
@@ -499,21 +717,43 @@ export class OrgSync extends DurableObject<Env> {
     }
   }
 
-  // Rows changed in (from, to] that these agents' rows include.
-  #between(from: number, to: number, agents: string[] | null) {
-    const stored = this.#sql
-      .exec<StoredRow>(
-        "SELECT * FROM rows WHERE v > ? AND v <= ? ORDER BY v",
-        from,
-        to,
-      )
-      .toArray();
-    const seen = agents === null ? null : new Set(agents);
+  // Rows changed in (from, to] that this connection's rows include: its
+  // entities, of the agents it may see, and only its person's inbox.
+  #between(
+    from: number,
+    to: number,
+    conn: Pick<Conn, "agents" | "entities" | "userId">,
+  ) {
+    const shared = conn.entities.filter((e) => e !== "inbox");
+    const stored = [
+      ...(shared.length
+        ? this.#sql
+            .exec<StoredRow>(
+              `SELECT * FROM rows WHERE v > ? AND v <= ? AND entity IN (${shared.map(() => "?").join(",")}) ORDER BY v`,
+              from,
+              to,
+              ...shared,
+            )
+            .toArray()
+        : []),
+      ...(conn.entities.includes("inbox")
+        ? this.#sql
+            .exec<StoredRow>(
+              "SELECT 'inbox' AS entity, id, agent_id, v, data FROM inbox WHERE user_id = ? AND v > ? AND v <= ? ORDER BY v",
+              conn.userId,
+              from,
+              to,
+            )
+            .toArray()
+        : []),
+    ];
+    const seen = conn.agents === null ? null : new Set(conn.agents);
     const upserts: SyncRow[] = [];
     const deletes: SyncDelete[] = [];
     for (const row of stored) {
-      if (seen && !seen.has(row.agent_id)) continue;
-      if (row.data === null) deletes.push({ entity: "case", id: row.id });
+      if (!sees(seen, row.agent_id)) continue;
+      if (row.data === null)
+        deletes.push({ entity: row.entity as SyncEntity, id: row.id });
       else upserts.push(this.#row(row));
     }
     return { upserts, deletes };
@@ -521,35 +761,61 @@ export class OrgSync extends DurableObject<Env> {
 
   #row(row: StoredRow): SyncRow {
     return {
-      entity: "case",
+      entity: row.entity,
       id: row.id,
       v: row.v,
-      data: JSON.parse(row.data!) as SyncCase,
-    };
+      data: JSON.parse(row.data!) as unknown,
+    } as SyncRow;
   }
 
-  // Live rows these agents' rows include, by id, in chunks.
-  *#visibleRows(agents: string[] | null, only?: string[]) {
-    const seen = agents === null ? null : new Set(agents);
-    const want = only ? new Set(only) : null;
+  // Live rows of these entities (cases and agents), by id, in pages.
+  *#live(entities: Entities) {
+    const shared = entities.filter((e) => e !== "inbox");
+    if (!shared.length) return;
     let after = "";
     for (;;) {
       const page = this.#sql
         .exec<StoredRow>(
-          "SELECT * FROM rows WHERE data IS NOT NULL AND id > ? ORDER BY id LIMIT ?",
+          `SELECT * FROM rows WHERE data IS NOT NULL AND id > ? AND entity IN (${shared.map(() => "?").join(",")}) ORDER BY id LIMIT ?`,
           after,
+          ...shared,
           SNAPSHOT_CHUNK * 4,
         )
         .toArray();
-      const rows = page.filter(
-        (r) =>
-          (!seen || seen.has(r.agent_id)) && (!want || want.has(r.agent_id)),
-      );
-      for (let i = 0; i < rows.length; i += SNAPSHOT_CHUNK)
-        yield rows.slice(i, i + SNAPSHOT_CHUNK).map((r) => this.#row(r));
+      yield page;
       if (page.length < SNAPSHOT_CHUNK * 4) return;
       after = page.at(-1)!.id;
     }
+  }
+
+  // A person's live inbox rows.
+  #inboxRows(userId: string) {
+    return this.#sql
+      .exec<StoredRow>(
+        "SELECT 'inbox' AS entity, id, agent_id, v, data FROM inbox WHERE user_id = ? AND data IS NOT NULL ORDER BY id",
+        userId,
+      )
+      .toArray();
+  }
+
+  *#storedRows(entities: Entities, userId: string) {
+    for (const page of this.#live(entities)) yield* page;
+    if (entities.includes("inbox")) yield* this.#inboxRows(userId);
+  }
+
+  // Everything a connection may see, in snapshot chunks.
+  *#visibleRows(conn: Pick<Conn, "agents" | "entities" | "userId">) {
+    const seen = conn.agents === null ? null : new Set(conn.agents);
+    let chunk: SyncRow[] = [];
+    for (const row of this.#storedRows(conn.entities, conn.userId)) {
+      if (!sees(seen, row.agent_id)) continue;
+      chunk.push(this.#row(row));
+      if (chunk.length === SNAPSHOT_CHUNK) {
+        yield chunk;
+        chunk = [];
+      }
+    }
+    if (chunk.length) yield chunk;
   }
 
   // Bring the projection up to date and work out what one person may see:
@@ -560,32 +826,65 @@ export class OrgSync extends DurableObject<Env> {
     return (await this.#access([userId])).get(userId) ?? null;
   }
 
+  // Names what a connection may see, so a reconnecting client can say which
+  // visibility its rows were sent under. Clients that keep inbox items
+  // resync after any change of roles, groups or grants, which inboxes
+  // depend on beyond the agents seen.
+  #accessToken(agents: string[] | null, entities: Entities) {
+    return accessToken(
+      agents,
+      entities.length === 1 && entities[0] === "case"
+        ? null
+        : `${entities.join(",")}${entities.includes("inbox") ? `@${this.#num("access")}` : ""}`,
+    );
+  }
+
   /**
    * The frames a hello with no epoch gets, for the page to render with
    * before its socket opens (design doc 11, Seeding). Null when the person
-   * isn't a member or the snapshot is larger than a page should carry; the
-   * socket sends it then.
+   * isn't a member, or the page needs cases and they are more than a page
+   * should carry; the socket sends them then. When only cases are too many
+   * and the page doesn't need them, the seed leaves them out, and the
+   * socket's hello then gets a full snapshot.
    */
-  async seed(org: string, userId: string): Promise<ServerMessage[] | null> {
+  async seed(
+    org: string,
+    userId: string,
+    asked?: readonly string[],
+    need?: readonly string[],
+  ): Promise<ServerMessage[] | null> {
     if (!this.#claim(org)) return null;
     return this.#serial(async () => {
       const visible = await this.#visibility(userId);
       if (visible === false) return null;
+      let entities = entitiesOf(asked);
+      const conn = { agents: visible, entities, userId };
+      if (entities.includes("inbox")) await this.#inboxes([userId]);
       const epoch = this.#meta("epoch")!;
-      const frames: ServerMessage[] = [{ t: "reset", epoch }];
-      let count = 0;
-      for (const rows of this.#visibleRows(visible)) {
-        count += rows.length;
-        if (count > SEED_MAX_ROWS) return null;
+      let frames: ServerMessage[] = [];
+      let cases = 0;
+      for (const rows of this.#visibleRows(conn)) {
+        cases += rows.filter((r) => r.entity === "case").length;
+        if (cases > SEED_MAX_ROWS) {
+          if ((need ?? ["case"]).includes("case")) return null;
+          entities = entities.filter((e) => e !== "case");
+          frames = [];
+          for (const rest of this.#visibleRows({ ...conn, entities }))
+            frames.push({ t: "rows", rows: rest });
+          break;
+        }
         frames.push({ t: "rows", rows });
       }
-      frames.push({
-        t: "ready",
-        epoch,
-        cursor: this.#num("cursor"),
-        access: await accessToken(visible),
-      });
-      return frames;
+      return [
+        { t: "reset", epoch },
+        ...frames,
+        {
+          t: "ready",
+          epoch,
+          cursor: this.#num("cursor"),
+          access: await this.#accessToken(visible, entities),
+        },
+      ];
     });
   }
 
@@ -593,12 +892,18 @@ export class OrgSync extends DurableObject<Env> {
     const id = this.#connId(ws);
     const conn = id ? this.#conn(id) : null;
     if (!conn) return this.#close(ws, CLOSE.unauthorized, "unknown connection");
+    const entities = entitiesOf(hello.entities);
     let agents: string[] | null;
+    let caught: { upserts: StoredRow[]; deletes: StoredRow[] } | undefined;
     try {
       const visible = await this.#visibility(conn.userId);
       if (visible === false)
         return this.#close(ws, CLOSE.unauthorized, "not a member");
       agents = visible;
+      // A person nobody was connected as may have stale items: work them
+      // out now, so the catch-up carries what changed while away.
+      if (entities.includes("inbox"))
+        caught = (await this.#inboxes([conn.userId])).get(conn.userId);
     } catch (error) {
       console.error(
         JSON.stringify({ event: "sync.hello_failed", error: String(error) }),
@@ -610,7 +915,8 @@ export class OrgSync extends DurableObject<Env> {
     const epoch = this.#meta("epoch")!;
     const cursor = this.#num("cursor");
     const horizon = this.#num("horizon");
-    const access = await accessToken(agents);
+    const access = await this.#accessToken(agents, entities);
+    const next = { agents, entities, userId: conn.userId };
     // Resuming needs the same epoch, a cursor whose deletes are still kept,
     // and the visibility the client's rows were sent under.
     const resume =
@@ -621,14 +927,19 @@ export class OrgSync extends DurableObject<Env> {
     if (!resume) {
       if (hello.epoch !== null) reportSync(this.env, "resync");
       this.#send(ws, { t: "reset", epoch });
-      for (const rows of this.#visibleRows(agents))
+      for (const rows of this.#visibleRows(next))
         this.#send(ws, { t: "rows", rows });
     } else {
       if (hello.epoch !== null && hello.cursor < conn.cursor)
         reportSync(this.env, "gap");
       // A known connection whose visibility changed while it was away gets
       // what it lost and gained as part of its catch-up.
-      const { upserts, deletes } = this.#between(hello.cursor, cursor, agents);
+      const { upserts, deletes } = this.#between(hello.cursor, cursor, next);
+      const seen = agents === null ? null : new Set(agents);
+      for (const row of caught?.upserts ?? [])
+        if (sees(seen, row.agent_id)) upserts.push(this.#row(row));
+      for (const row of caught?.deletes ?? [])
+        deletes.push({ entity: "inbox", id: row.id });
       for (let i = 0; i < Math.max(upserts.length, 1); i += SNAPSHOT_CHUNK)
         this.#send(ws, {
           t: "rows",
@@ -638,16 +949,18 @@ export class OrgSync extends DurableObject<Env> {
     }
     this.#send(ws, { t: "ready", epoch, cursor, access });
     this.#sql.exec(
-      "UPDATE conns SET agents = ?, cursor = ?, ready = 1 WHERE id = ?",
+      "UPDATE conns SET agents = ?, entities = ?, cursor = ?, ready = 1 WHERE id = ?",
       agents === null ? null : JSON.stringify(agents),
+      JSON.stringify(entities),
       cursor,
       conn.id,
     );
   }
 
   // Roles, groups or grants changed: work out every connection's visibility
-  // again and send each the rows it lost and gained. A connection whose
-  // visibility can't be worked out is closed.
+  // again and send each the rows it lost and gained. Its person's inbox was
+  // worked out again by the pull; it gets all of it, and every item deleted
+  // so far. A connection whose visibility can't be worked out is closed.
   async #recheckAccess() {
     const sockets = this.#sockets().filter((s) => s.conn.ready);
     if (!sockets.length) return;
@@ -674,30 +987,42 @@ export class OrgSync extends DurableObject<Env> {
       const before = conn.agents === null ? null : new Set(conn.agents);
       const after = next === null ? null : new Set(next);
       const deletes: SyncDelete[] = [];
-      if (after !== null) {
-        for (const rows of this.#visibleRows(conn.agents))
-          for (const row of rows)
-            if (!after.has(row.data.agentId))
-              deletes.push({ entity: "case", id: row.id });
-      }
-      const gained =
-        before === null
-          ? []
-          : after === null
-            ? null
-            : [...after].filter((a) => !before.has(a));
       const upserts: SyncRow[] = [];
-      if (gained === null || gained.length)
-        for (const rows of this.#visibleRows(next ?? null, gained ?? undefined))
-          for (const row of rows)
-            if (!before || !before.has(row.data.agentId)) upserts.push(row);
+      if (
+        before !== null &&
+        (after === null || [...after].some((a) => !before.has(a)))
+      ) {
+        for (const page of this.#live(conn.entities))
+          for (const row of page)
+            if (!sees(before, row.agent_id) && sees(after, row.agent_id))
+              upserts.push(this.#row(row));
+      }
+      if (after !== null)
+        for (const page of this.#live(conn.entities))
+          for (const row of page)
+            if (sees(before, row.agent_id) && !sees(after, row.agent_id))
+              deletes.push({ entity: row.entity as SyncEntity, id: row.id });
+      if (conn.entities.includes("inbox")) {
+        for (const row of this.#inboxRows(conn.userId))
+          if (sees(after, row.agent_id)) upserts.push(this.#row(row));
+          else deletes.push({ entity: "inbox", id: row.id });
+        for (const { id } of this.#sql
+          .exec<{
+            id: string;
+          }>(
+            "SELECT id FROM inbox WHERE user_id = ? AND data IS NULL",
+            conn.userId,
+          )
+          .toArray())
+          deletes.push({ entity: "inbox", id });
+      }
       this.#send(ws, {
         t: "changes",
         from: conn.cursor,
         to: conn.cursor,
         upserts,
         deletes,
-        access: await accessToken(next ?? null),
+        access: await this.#accessToken(next ?? null, conn.entities),
       });
       this.#send(ws, { t: "changed", kinds: ["directory"] });
       this.#sql.exec(
@@ -747,15 +1072,18 @@ export class OrgSync extends DurableObject<Env> {
 
   /** Tests: the projection's state. */
   inspect() {
+    const count = (sql: string) => this.#sql.exec<{ n: number }>(sql).one().n;
     return {
       epoch: this.#meta("epoch"),
       cursor: this.#num("cursor"),
       horizon: this.#num("horizon"),
-      rows: this.#sql
-        .exec<{ n: number }>(
-          "SELECT count(*) AS n FROM rows WHERE data IS NOT NULL",
-        )
-        .one().n,
+      rows: count(
+        "SELECT count(*) AS n FROM rows WHERE entity = 'case' AND data IS NOT NULL",
+      ),
+      agents: count(
+        "SELECT count(*) AS n FROM rows WHERE entity = 'agent' AND data IS NOT NULL",
+      ),
+      inbox: count("SELECT count(*) AS n FROM inbox WHERE data IS NOT NULL"),
       connections: this.ctx.getWebSockets().length,
     };
   }
@@ -768,13 +1096,49 @@ export class OrgSync extends DurableObject<Env> {
   }
 }
 
+// An inbox item as a row: groups by id, agents by id and slug, never names
+// of people or emails. The agent decides who may see it; an org-wide
+// guardrail request has none.
+const syncInboxItem = (
+  item: InboxItem,
+): { agentId: string; data: SyncInboxItem } => ({
+  agentId: item.case?.agent.id ?? item.guardrail?.agent?.id ?? "",
+  data: {
+    id: item.key,
+    kind: item.kind,
+    at: item.at,
+    read: item.read,
+    case: item.case && {
+      id: item.case.id,
+      agentId: item.case.agent.id,
+      agentSlug: item.case.agent.slug,
+      title: item.case.title,
+      status: item.case.status,
+    },
+    groupId: item.group?.id ?? null,
+    message: item.message,
+    approval: item.approval,
+    guardrail: item.guardrail && {
+      id: item.guardrail.id,
+      agentId: item.guardrail.agent?.id ?? null,
+      agentSlug: item.guardrail.agent?.slug ?? null,
+      change: item.guardrail.change,
+      reason: item.guardrail.reason,
+      requestedBy: item.guardrail.requestedBy,
+    },
+    review: item.review,
+  },
+});
+
 // Names what a connection may see, so a reconnecting client can say which
-// visibility its rows were sent under. Opaque to the client.
-const accessToken = async (agents: string[] | null) => {
-  if (agents === null) return "all";
+// visibility its rows were sent under. Opaque to the client. Without
+// `more` (a client keeping cases only) it is what it was before C2.
+const accessToken = async (agents: string[] | null, more: string | null) => {
+  if (agents === null && more === null) return "all";
+  const seen = agents === null ? "*" : [...agents].sort().join(",");
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode([...agents].sort().join(",")),
+    new TextEncoder().encode(more === null ? seen : `${seen}|${more}`),
   );
   return [...new Uint8Array(digest).slice(0, 12)]
     .map((b) => b.toString(16).padStart(2, "0"))

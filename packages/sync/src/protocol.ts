@@ -35,9 +35,104 @@ export type SyncCase = {
   readonly completedAt: string | null;
 };
 
+/** An agent's production deployment, as its page header shows it. */
+export type SyncDeployment = {
+  readonly id: string;
+  readonly status: "ready" | "waiting" | "failed" | "building";
+  readonly model: string;
+  readonly reasoning: string;
+  readonly branch: string | null;
+  readonly commit: string | null;
+  readonly source: "cli" | "github";
+  readonly createdAt: string;
+};
+
+/**
+ * An agent as the agents list and its page header show it. Sent to
+ * connections that may see the agent's cases (access.ts), like its cases.
+ */
+export type SyncAgent = {
+  readonly id: string;
+  readonly slug: string;
+  readonly productionBranch: string;
+  readonly archived: boolean;
+  /** The production deployment promoted most recently; null: never deployed. */
+  readonly production: SyncDeployment | null;
+};
+
+/**
+ * One item of a person's inbox (design doc 06), keyed by the item key read
+ * marks take. Sent only to that person's connections, and only when they may
+ * see the case's agent. Groups by id, like cases.
+ */
+export type SyncInboxItem = {
+  /** "waiting:<caseId>:<since>", "mention:<id>", "assigned:<caseId>:<at>", "approval:<id>", "guardrail:<id>", "memory:<id>" or "review:<caseId>:<since>". */
+  readonly id: string;
+  readonly kind:
+    | "waiting"
+    | "mention"
+    | "assigned"
+    | "approval"
+    | "guardrail"
+    | "memory"
+    | "review";
+  readonly at: string;
+  readonly read: boolean;
+  /** Null for guardrail requests. */
+  readonly case: {
+    readonly id: string;
+    readonly agentId: string;
+    readonly agentSlug: string;
+    readonly title: string | null;
+    readonly status: SyncCase["status"];
+  } | null;
+  /** The group waited on or mentioned, or named to approve. */
+  readonly groupId: string | null;
+  /** A mention's message, or a proposed memory rule's text. */
+  readonly message: string | null;
+  readonly approval: {
+    readonly id: string;
+    readonly level: "tool" | "field" | "completion";
+    /** The tool name or field path; empty for completion. */
+    readonly target: string;
+    readonly payload: unknown;
+    readonly reason: string | null;
+  } | null;
+  readonly guardrail: {
+    readonly id: string;
+    /** Null when the request covers every agent. */
+    readonly agentId: string | null;
+    readonly agentSlug: string | null;
+    readonly change:
+      | { readonly kind: "network"; readonly hosts: readonly string[] }
+      | { readonly kind: "secret"; readonly secret: string }
+      | { readonly kind: "mcp"; readonly server: string }
+      | { readonly kind: "spending_limit"; readonly limitUsd: number | null }
+      | {
+          readonly kind: "sandbox_size";
+          readonly size: "small" | "medium" | "large";
+        };
+    readonly reason: string | null;
+    readonly requestedBy: { readonly type: string; readonly id: string };
+  } | null;
+  /** Paths of visible fields waiting for a person's review. */
+  readonly review: { readonly fields: readonly string[] } | null;
+};
+
 /** The synced tables and their row shapes. */
-export type SyncEntities = { readonly case: SyncCase };
+export type SyncEntities = {
+  readonly case: SyncCase;
+  readonly agent: SyncAgent;
+  readonly inbox: SyncInboxItem;
+};
 export type SyncEntity = keyof SyncEntities;
+
+/** Every entity, in the order a snapshot sends them. */
+export const SYNC_ENTITIES = [
+  "case",
+  "agent",
+  "inbox",
+] as const satisfies readonly SyncEntity[];
 
 export type SyncRow = {
   [E in SyncEntity]: {
@@ -112,6 +207,11 @@ export type ClientMessage =
     readonly cursor: number;
     /** The access token of the visibility the client's rows were sent under. */
     readonly access: string | null;
+    /**
+     * The entities the client keeps. Omitted: `case` only, as clients
+     * before agents and the inbox were synced.
+     */
+    readonly entities?: readonly SyncEntity[];
   };
 
 export type ServerMessage =

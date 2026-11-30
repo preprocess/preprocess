@@ -27,7 +27,6 @@ import {
   loadSession,
   needsName,
 } from "../features/auth/session";
-import { loadInbox } from "../features/inbox/load-inbox";
 import { surfaceOf } from "../features/monitoring/feature-surfaces";
 import {
   captureProductEvent,
@@ -116,7 +115,6 @@ export const Route = createRootRoute({
 
     const signedOut = {
       session: null,
-      inboxUnread: 0,
       organizations: [],
       sidebarOpen,
       monitoring,
@@ -149,14 +147,13 @@ export const Route = createRootRoute({
     // the API, and in a row they held the document back for about a second.
     const onOnboarding = isOnboardingPath(location.pathname);
     const organizationId = session.organizationId;
-    const [organizations, checkout, inbox] = await Promise.all([
+    const [organizations, checkout] = await Promise.all([
       loadOrganizations(),
       // Once cards are required, an Owner whose organization has no plan yet
       // goes to checkout to start Free (spec 16a), and comes back here.
       organizationId && !onName && !onOnboarding
         ? loadRequiredCheckout({ data: redirectTo })
         : null,
-      organizationId ? loadInbox() : { unreadCount: 0 },
     ]);
 
     if (!onName && !session.organizationId && !onOnboarding) {
@@ -178,16 +175,14 @@ export const Route = createRootRoute({
 
     return {
       session,
-      inboxUnread: inbox.unreadCount,
       organizations,
       sidebarOpen,
       monitoring,
       helpLinks,
     };
   },
-  // Auth, organizations, and the unread count load with the document. Client
-  // navigation keeps them; marking inbox items read invalidates the router,
-  // and organization switches reload the page.
+  // Auth and organizations load with the document. Client navigation keeps
+  // them, and organization switches reload the page.
   shouldReload: false,
   shellComponent: RootDocument,
   component: RootComponent,
@@ -197,7 +192,7 @@ export const Route = createRootRoute({
 let navigationStarted: number | null = null;
 
 function RootComponent() {
-  const { inboxUnread, session, organizations, sidebarOpen, monitoring } =
+  const { session, organizations, sidebarOpen, monitoring } =
     Route.useLoaderData();
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -247,7 +242,7 @@ function RootComponent() {
     !session || isOnboardingPath(pathname) || pathname === DEVICE_PATH ? (
       <Outlet />
     ) : (
-      <ProductShell inboxUnread={inboxUnread}>
+      <ProductShell>
         <SettingsEmptyArtScope>
           <Outlet />
         </SettingsEmptyArtScope>

@@ -2,7 +2,8 @@
 
 Synced surfaces read their rows from one live connection per browser tab and
 organization, and compute every view, filter, group and count in the tab. Cases
-is the first such surface. There is no second read path: when the pipe is down
+was the first such surface; agents (the agents list, an agent page's header) and
+each person's Inbox with the sidebar's unread count followed (Entities). There is no second read path: when the pipe is down
 the surface shows its last rows and says it is reconnecting.
 
 ## Shape
@@ -23,8 +24,9 @@ sequenceDiagram
 
 - **Postgres is the source of truth** and the API Worker the only writer.
   Deferred constraint triggers (`sync_record_case` on `cases` and
-  `case_assignees`) stamp a gap-free per-organization version into
-  `sync_changes` at commit, using the `sync_heads` row of the organization.
+  `case_assignees`; `sync_record_agent` and `sync_record_inbox`, migration
+  0060) stamp a gap-free per-organization version into `sync_changes` at
+  commit, using the `sync_heads` row of the organization.
   `sync_record_access` on `member`, `groups`, `group_members` and
   `agent_grants` bumps `sync_heads.access_version`.
 - **The poke is a hint.** After commit the API calls `pokeSync`
@@ -50,7 +52,7 @@ sequenceDiagram
 
 | Frame | Direction | Meaning |
 | --- | --- | --- |
-| `hello {epoch, cursor, access}` | client → server | Start or restart after a gap. |
+| `hello {epoch, cursor, access, entities?}` | client → server | Start or restart after a gap. `entities`: what the client keeps; omitted, `case` only. |
 | `reset {epoch}` | server → client | Drop every row; a snapshot follows. |
 | `rows {rows, deletes?}` | server → client | Snapshot or catch-up chunk (500 rows). |
 | `ready {epoch, cursor, access}` | server → client | Snapshot or catch-up complete. |
@@ -76,8 +78,61 @@ catch-up. There is no second read path: the seed is a sync snapshot, not a
 Postgres query.
 
 The seed is skipped when the tab already holds current rows, and is null for
-non-members or above 1,000 visible rows; then the socket's own snapshot
-fills the page as before. Members get a seed only of what they may see.
+non-members or above 1,000 visible cases when the page needs cases; then the
+socket's own snapshot fills the page as before. Members get a seed only of what
+they may see. `?entities=case,agent,inbox` names what the tab keeps (default
+`case`) and `?need=` what the page shows (default `case`). When cases are too
+many and the page doesn't need them (`/inbox`, `/agents`), the seed leaves them
+out; its access token then names fewer entities, so the socket's hello gets a
+full snapshot rather than a catch-up. The app always keeps all three.
+
+## Entities
+
+`SyncEntities` in `packages/sync/src/protocol.ts`; rows are keyed by `id`
+within their entity.
+
+| Entity | Row | Who gets it | Versioned by |
+| --- | --- | --- | --- |
+| `case` | `SyncCase`: a case as the case list shows it | Connections that see the agent (access.ts) | `sync_record_case` on `cases`, `case_assignees` |
+| `agent` | `SyncAgent`: slug, production branch, archived, the production deployment (status, model, reasoning, branch, commit, source) | Connections that see the agent, the same rule as its cases | `sync_record_agent` on `agents` and production `deployments` |
+| `inbox` | `SyncInboxItem`: one item of a person's inbox, keyed by its item key | Only the person it belongs to, and only when they see the item's agent | `sync_record_inbox` (below) |
+
+**Inbox items are derived.** `apps/api/src/inbox.ts` works out a person's inbox
+(the same function `GET /inbox` answers with): cases waiting on their groups,
+mentions of their groups, cases assigned to them, approvals and memory rules
+they may decide, fields to review, and, for Owners and Admins, guardrail
+requests. Every kind is synced as rows; none is left to a change notice.
+`sync_record_inbox` stamps a version, with no row, whenever something an item
+depends on changes: `case_mentions`, `case_approvals`, `agent_memories`,
+`guardrail_requests`, `case_assignees`, a case's status, waited-on group or
+review fields, and `inbox_reads` (`read:<userId>`, that person only). The
+sync object then works out again, from Postgres, the inboxes of the people
+connected, stores what changed at the current version, and sends each person
+only their own items. A case title or agent slug change it notices itself. A
+person nobody was connected as gets theirs worked out at their hello or seed,
+and the catch-up carries what changed while they were away. A change of roles,
+groups or grants works out every connected inbox again and sends each
+connection all of its items; clients that keep inbox items also carry the
+organization's access version in their access token, so one that was away
+then resyncs instead of resuming.
+
+**Visibility fails closed.** Inbox rows are stored per person and only ever
+read for the connection's own user id; an item is sent only if its agent is
+one the connection may see (an organization-wide guardrail request only to
+Owners and Admins, who see every agent). This is narrower than `GET /inbox`,
+which also lists waiting cases and mentions of agents the person can't open.
+Agent rows follow access.ts like cases, so a Member's agents list shows only
+the agents their groups have grants on. Rows carry ids for groups and people,
+the item's case title and agent slug, a mention's or memory's text, and an
+approval's payload: never emails, names of people, secrets or tokens.
+
+**Marking read is optimistic** (`apps/app/src/features/inbox/inbox-reads.ts`):
+the items show read at once, `POST /inbox/read` records it, and the synced
+rows confirm it; a refused write shows them unread again.
+
+**The sidebar's unread count** reads the same rows: the tab's synced inbox once
+it is in, before that the inbox rows of the snapshot the page was rendered with
+(every seed carries them), and otherwise no count. No loader reads it.
 
 The app Worker passes `/v1/*` and `/api/auth/*` to the API Worker before
 TanStack Start, so the socket upgrade and API calls pay for no router work.
@@ -94,9 +149,9 @@ TanStack Start, so the socket upgrade and API calls pay for no router work.
 
 ## Change notices
 
-Surfaces whose data isn't synced row by row (agents, deployments, evals,
-memories, training, settings) still read the API, and refetch the moment it
-changes. After a successful write the API pokes the org's DO with the kinds
+Surfaces whose data isn't synced row by row (an agent's settings and other
+sections, deployments, evals, memories, training, settings) still read the API,
+and refetch the moment it changes. After a successful write the API pokes the org's DO with the kinds
 the write changed; the DO pulls as usual, then sends each ready connection a
 `changed {kinds}` frame holding only the kinds it may hear. A notice is a
 hint: Postgres stays the source of truth, the page refetches through the API
@@ -165,6 +220,9 @@ on the customer's own Postgres, and there is no logical replication.
 ## Tests
 
 `apps/api/test/sync.test.ts` (protocol, isolation, revocation),
+`sync-inbox-agents.test.ts` (agent rows by access, inbox items only to their
+person and only of visible agents, across organizations, read marks, pokes
+from API and platform writes),
 `sync-notices.test.ts` (who hears which change notice, across roles,
 agents and organizations),
 `sync-simulation.test.ts` (seeded faults: lost pokes, dropped frames,

@@ -9,6 +9,7 @@ import type { ServerMessage, SyncCase } from "@preprocess/sync/protocol";
 import { useMemo } from "react";
 
 import {
+  seedRows,
   syncConnection,
   useSyncStatus,
   type SyncStatus,
@@ -30,7 +31,7 @@ export type OrgCases = {
   readonly options: CaseListOptions;
 };
 
-function toCase(
+export function toCase(
   organizationId: string,
   row: SyncCase,
   directory: CaseDirectory,
@@ -78,14 +79,8 @@ export function useOrgCases(
     [seeded, organizationId, seed],
   );
   // The seed's rows, which the server renders and hydration reads.
-  const seedRows = useMemo(
-    () =>
-      seed?.flatMap((frame) =>
-        frame.t === "rows" ? frame.rows.map((row) => row.data) : [],
-      ) ?? [],
-    [seed],
-  );
-  const rows = useSyncedRows(connection?.cases ?? null, seedRows);
+  const caseSeed = useMemo(() => seedRows(seed, "case"), [seed]);
+  const rows = useSyncedRows(connection?.cases ?? null, caseSeed);
   const { status, ready } = useSyncStatus(connection);
   const key = ["case-directory", organizationId];
   const people = useQuery({

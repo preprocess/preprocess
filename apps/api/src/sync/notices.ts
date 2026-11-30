@@ -79,7 +79,7 @@ type Owner = "agent" | "suite" | "run" | "case" | "guardrail-request";
 // What a write to each route template (after /v1/orgs/:org) changes:
 // settings pages, and agent areas with the path parameter that names the
 // agent. Writes not listed (cases, inbox, previews) announce nothing here;
-// cases reach tabs as synced rows.
+// cases, agents and inbox items reach tabs as synced rows.
 const WRITES: Record<
   string,
   { settings?: SettingsArea[]; agent?: [Owner, ...AgentArea[]] }
