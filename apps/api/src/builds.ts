@@ -8,6 +8,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { orgId, withOrg } from "@preprocess/db/client";
+import { agents } from "@preprocess/db/schema/access";
 import {
   githubBuilds,
   githubInstallations,
@@ -21,6 +22,7 @@ import { trackEvent } from "./analytics.ts";
 import { deploy } from "./deploy.ts";
 import type { BuildResult, Env } from "./env.ts";
 import { commitArchive, withRepositoryToken } from "./github.ts";
+import { pokeSync } from "./sync/publish.ts";
 
 export type BuildRef = { organizationId: string; buildId: string };
 
@@ -33,17 +35,36 @@ export const queueName = (
   branch: string,
 ) => `${organizationId}:${agent}:${branch}`;
 
-const finish = (
+const finish = async (
   env: Env,
   ref: BuildRef,
   fields: Partial<typeof githubBuilds.$inferInsert>,
-) =>
-  withOrg(env, orgId(ref.organizationId), (tx) =>
+) => {
+  await withOrg(env, orgId(ref.organizationId), (tx) =>
     tx
       .update(githubBuilds)
       .set({ ...fields, finishedAt: new Date() })
       .where(eq(githubBuilds.id, ref.buildId)),
   );
+  await announce(env, ref);
+};
+
+// The build's agent's deployments page shows its status (change notices,
+// design doc 11). An agent's first build has no agent until it deploys.
+const announce = async (env: Env, ref: BuildRef) => {
+  const [agent] = await withOrg(env, orgId(ref.organizationId), (tx) =>
+    tx
+      .select({ id: agents.id })
+      .from(githubBuilds)
+      .innerJoin(agents, eq(agents.slug, githubBuilds.agentSlug))
+      .where(eq(githubBuilds.id, ref.buildId)),
+  );
+  if (agent)
+    await pokeSync(env, ref.organizationId, [
+      `deployments:${agent.id}`,
+      `agents:${agent.id}`,
+    ]);
+};
 
 // A push build that ended without a deployment, after its row says so.
 const buildFailed = (
@@ -89,6 +110,7 @@ const runBuild = async (env: Env, ref: BuildRef, signal: AbortSignal) => {
     return row;
   });
   if (!job) return;
+  await announce(env, ref);
   const builder = env.BUILDER;
   const timeoutSeconds = Number(
     env.GITHUB_BUILD_TIMEOUT_SECONDS ?? DEFAULT_TIMEOUT_SECONDS,

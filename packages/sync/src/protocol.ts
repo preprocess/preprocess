@@ -51,6 +51,54 @@ export type SyncRow = {
 
 export type SyncDelete = { readonly entity: SyncEntity; readonly id: string };
 
+/**
+ * Areas whose change notices name one agent, as `<area>:<agentId>`. Only
+ * connections that may see the agent's cases get them.
+ */
+export const AGENT_AREAS = [
+  "agents",
+  "deployments",
+  "evaluations",
+  "memories",
+  "training",
+] as const;
+export type AgentArea = (typeof AGENT_AREAS)[number];
+
+/**
+ * Settings pages, as `settings:<area>`. Only roles that may open the page
+ * get their notices.
+ */
+export const SETTINGS_AREAS = [
+  "organization",
+  "members",
+  "groups",
+  "defaults",
+  "guardrails",
+  "network",
+  "sandboxes",
+  "models",
+  "secrets",
+  "api-keys",
+  "webhooks",
+  "integrations",
+  "github",
+  "opentelemetry",
+  "audit-logs",
+  "sso",
+  "directory-sync",
+  "retention",
+  "license",
+  "billing",
+] as const;
+export type SettingsArea = (typeof SETTINGS_AREAS)[number];
+
+/**
+ * What changed, coarsely: never row data, names, emails, secrets or tokens.
+ * `directory`: people, groups or who may see what.
+ */
+export type ChangeKind =
+  "directory" | `${AgentArea}:${string}` | `settings:${SettingsArea}`;
+
 export type ClientMessage =
   /**
    * Start, or start again after a gap. With the epoch and cursor the client
@@ -98,7 +146,15 @@ export type ServerMessage =
       /** With from === to: the connection's new access token. */
       readonly access?: string;
     }
-  /** Who may see what changed: refresh the people and groups directory. */
+  /**
+   * Data that isn't synced row by row changed: refetch what shows it.
+   * Postgres stays the source of truth; a lost notice only delays a refresh.
+   */
+  | { readonly t: "changed"; readonly kinds: readonly ChangeKind[] }
+  /**
+   * Servers before change notices sent this for `changed {kinds:
+   * ["directory"]}`. Clients accept it until every server sends `changed`.
+   */
   | { readonly t: "directory" };
 
 /** Close codes. 4401 and 4403 mean: reconnect only after reauthenticating. */

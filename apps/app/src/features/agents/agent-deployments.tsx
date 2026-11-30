@@ -110,6 +110,7 @@ export function AgentDeployments({ agent }: { agent: OrgAgentDetail }) {
   const path = `/agents/${encodeURIComponent(agent.id)}/deployments`;
   const deployments = useQuery({
     queryKey: ["deployments", organizationId, agent.id],
+    meta: { notices: [`deployments:${agent.agentId}`] },
     queryFn: () => orgApi<Deployment[]>(organizationId, path),
   });
   const requests = useGuardrailRequests();

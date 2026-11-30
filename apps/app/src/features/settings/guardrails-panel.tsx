@@ -151,6 +151,7 @@ export function GuardrailsPanel({ request }: { request?: string }) {
 function useMemberNames(organizationId: string) {
   const members = useQuery({
     queryKey: ["members", organizationId, "names"],
+    meta: { notices: ["directory", "settings:members"] },
     queryFn: () =>
       orgApi<{ userId: string; name: string }[]>(organizationId, "/members"),
   });
@@ -162,6 +163,7 @@ export function useGuardrailRequests() {
   const organizationId = useOrganizationId();
   return useQuery({
     queryKey: ["guardrail-requests", organizationId],
+    meta: { notices: ["settings:guardrails"] },
     queryFn: () =>
       orgApi<GuardrailRequest[]>(organizationId, "/guardrail-requests"),
   });
@@ -382,6 +384,7 @@ function Network() {
   const canEdit = useCanAdminister();
   const guardrails = useQuery({
     queryKey: ["guardrails", organizationId],
+    meta: { notices: ["settings:guardrails"] },
     queryFn: () => orgApi<{ network: Rules }>(organizationId, "/guardrails"),
   });
   const [draft, setDraft] = useState<Rules | null>(null);
@@ -538,6 +541,7 @@ function SpendingLimit() {
   const canEdit = useCanAdminister();
   const spending = useQuery({
     queryKey: ["spending", organizationId],
+    meta: { notices: ["settings:guardrails", "settings:billing"] },
     queryFn: () => orgApi<Spending>(organizationId, "/spending"),
   });
   const [text, setText] = useState("");
@@ -636,6 +640,7 @@ function Models() {
   const canEdit = useCanAdminister();
   const guardrails = useQuery({
     queryKey: ["guardrails", organizationId],
+    meta: { notices: ["settings:guardrails"] },
     queryFn: () =>
       orgApi<{
         allowedModels: string[] | null;
@@ -765,6 +770,7 @@ function SandboxSizeLimit() {
   const canEdit = useCanAdminister();
   const guardrails = useQuery({
     queryKey: ["guardrails", organizationId],
+    meta: { notices: ["settings:guardrails"] },
     queryFn: () =>
       orgApi<{ sandboxMaxSize: SandboxSize | null }>(
         organizationId,

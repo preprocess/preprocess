@@ -54,6 +54,7 @@ import type { Env } from "./env.ts";
 import { purgeJob, snapshotPurge } from "./purge.ts";
 import { refuseWithoutPlan, SCIM_PATH, scimDirectory } from "./scim.ts";
 import { pokeSync } from "./sync/publish.ts";
+import type { ChangeKind } from "@preprocess/sync/protocol";
 import {
   isDisposable,
   signupBlocked,
@@ -306,13 +307,33 @@ export const requestContext = (request: Request): RequestContext => ({
 // rolled-back request sends none.
 const pending = new WeakMap<
   RequestContext,
-  { events: ProductEvent[]; organizations: Set<string>; purges: string[] }
+  {
+    events: ProductEvent[];
+    organizations: Set<string>;
+    purges: string[];
+    // Change notices per organization (design doc 11).
+    notices: Map<string, Set<ChangeKind>>;
+  }
 >();
+
+// The settings pages an audited Better Auth action changes, by the
+// action's first segment.
+const AUTH_NOTICES: Partial<Record<string, ChangeKind[]>> = {
+  member: ["settings:members"],
+  invitation: ["settings:members"],
+  organization: ["settings:organization"],
+  api_key: ["settings:api-keys"],
+};
 
 const pendingFor = (request: RequestContext) => {
   let found = pending.get(request);
   if (!found) {
-    found = { events: [], organizations: new Set(), purges: [] };
+    found = {
+      events: [],
+      organizations: new Set(),
+      purges: [],
+      notices: new Map(),
+    };
     pending.set(request, found);
   }
   return found;
@@ -328,8 +349,20 @@ const signUpMethod = (path: string) =>
         : ("email" as const);
 
 export const createAuth = (env: Env, tx: SystemTx, request: RequestContext) => {
-  const record = (event: Omit<AuditInput, "ip" | "requestId">) =>
-    audit(tx, { ...event, ip: request.ip, requestId: request.requestId });
+  const record = (event: Omit<AuditInput, "ip" | "requestId">) => {
+    const kinds = AUTH_NOTICES[event.action.split(".")[0]!];
+    if (kinds && !request.ssoTest) {
+      const notices = pendingFor(request).notices;
+      const held = notices.get(event.organizationId) ?? new Set();
+      for (const kind of kinds) held.add(kind);
+      notices.set(event.organizationId, held);
+    }
+    return audit(tx, {
+      ...event,
+      ip: request.ip,
+      requestId: request.requestId,
+    });
+  };
   // An event to send after commit, and the organization whose group
   // properties (seats) it changed.
   const later = (event: ProductEvent | null, organization?: string) => {
@@ -1315,7 +1348,11 @@ export const withAuth = async <T>(
       await track(env, decided.events);
       await identifyOrganizations(env, [...decided.organizations]);
       // Members joined, left or changed role: who may see what changed.
-      for (const org of decided.organizations) await pokeSync(env, org);
+      for (const org of new Set([
+        ...decided.organizations,
+        ...decided.notices.keys(),
+      ]))
+        await pokeSync(env, org, [...(decided.notices.get(org) ?? [])]);
       // A failed send is sent again by the minute cron (resumePurges).
       for (const org of decided.purges)
         await env.JOBS.send(purgeJob(org)).catch((error: unknown) =>

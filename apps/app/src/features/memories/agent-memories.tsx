@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { MemoriesArt, NotDeployedArt } from "../../components/empty-art";
 
 import { parseAgentId, parseCaseId } from "../agent-cases/agent-case-ref";
+import { useAgentNotices } from "../agents/agent-notices";
 import { orgApi } from "../auth/client";
 import { useOrgJson } from "../evals/eval-api";
 import {
@@ -42,8 +43,13 @@ const countFormat = new Intl.NumberFormat();
 
 export function AgentMemories({ agentSlug }: Readonly<{ agentSlug: string }>) {
   const base = `/agents/${encodeURIComponent(agentSlug)}/memories`;
-  const accepted = useOrgJson<MemoryList>(base);
-  const proposed = useOrgJson<MemoryList>(`${base}?status=proposed`);
+  const notices = useAgentNotices("memories");
+  const accepted = useOrgJson<MemoryList>(base, undefined, notices);
+  const proposed = useOrgJson<MemoryList>(
+    `${base}?status=proposed`,
+    undefined,
+    notices,
+  );
 
   return (
     <>

@@ -24,6 +24,7 @@ import { GoneArt } from "../../../../components/empty-art";
 
 export const Route = createFileRoute("/settings/organization_/groups/$groupId")(
   {
+    staticData: { notices: () => ["settings:groups", "directory"] },
     loader: async ({ params }) => {
       const group = await groupDetail({ data: params.groupId });
       if (!group) throw notFound();

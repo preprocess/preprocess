@@ -35,6 +35,7 @@ import {
   startMonitoring,
 } from "../features/monitoring/posthog";
 import { onDataChanged } from "../lib/data-changed";
+import { useSyncNotices } from "../lib/sync/notice";
 import { loadRequiredCheckout } from "../features/organizations/billing";
 import { OrganizationsProvider } from "../features/organizations/organizations-context";
 import { SettingsEmptyArtScope } from "../features/settings/kit";
@@ -57,6 +58,8 @@ const NAME_PATH = "/onboarding/name";
 const DEVICE_PATH = "/device";
 
 export const Route = createRootRoute({
+  // The organization's name and logo in the shell and on General.
+  staticData: { notices: () => ["settings:organization"] },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -210,6 +213,7 @@ function RootComponent() {
     const surface = routeId && surfaceOf(routeId);
     if (surface) captureProductEvent("feature_viewed", { surface });
   }, [routeId, pathname]);
+  useSyncNotices(organizationId, queryClient);
   useEffect(
     () =>
       onDataChanged(() => {

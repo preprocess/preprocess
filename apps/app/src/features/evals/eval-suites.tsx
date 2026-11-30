@@ -11,6 +11,7 @@ import { useRef, useState, type FormEvent } from "react";
 
 import { EvalSuitesArt, NotDeployedArt } from "../../components/empty-art";
 
+import { useAgentNotices } from "../agents/agent-notices";
 import { orgApi } from "../auth/client";
 import {
   SettingsDialog,
@@ -50,6 +51,8 @@ export function AgentEvalSuites({
 }: Readonly<{ agentSlug: string }>) {
   const { state, organizationId } = useOrgJson<{ suites: EvalSuite[] }>(
     `/agents/${encodeURIComponent(agentSlug)}/eval-suites`,
+    undefined,
+    useAgentNotices("evaluations"),
   );
   const navigate = useNavigate();
 

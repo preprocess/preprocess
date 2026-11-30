@@ -11,6 +11,7 @@ export function useAdministers() {
   const organizationId = useOrganizationId();
   const member = useQuery({
     queryKey: ["active-member", organizationId],
+    meta: { notices: ["directory"] },
     queryFn: () =>
       apiFetch<{ role: string }>(
         `/api/auth/organization/get-active-member-role?organizationId=${encodeURIComponent(organizationId)}`,
@@ -26,6 +27,7 @@ export function useOwns() {
   const organizationId = useOrganizationId();
   const member = useQuery({
     queryKey: ["active-member", organizationId],
+    meta: { notices: ["directory"] },
     queryFn: () =>
       apiFetch<{ role: string }>(
         `/api/auth/organization/get-active-member-role?organizationId=${encodeURIComponent(organizationId)}`,
@@ -49,6 +51,7 @@ export function useCanDeploy() {
   const canAdminister = useCanAdminister();
   const developer = useQuery({
     queryKey: ["developer", organizationId, user?.id],
+    meta: { notices: ["directory"] },
     enabled: !canAdminister && Boolean(user),
     queryFn: async () => {
       const [members, groups] = await Promise.all([

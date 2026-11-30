@@ -466,6 +466,7 @@ export function SandboxesOverview({ docsUrl }: { docsUrl: string | null }) {
   const organizationId = useOrganizationId();
   const sandboxes = useQuery({
     queryKey: ["sandboxes", organizationId],
+    meta: { notices: ["settings:sandboxes"] },
     queryFn: () => orgApi<Sandboxes>(organizationId, "/sandboxes"),
   });
   if (sandboxes.error) {
