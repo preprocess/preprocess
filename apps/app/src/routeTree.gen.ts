@@ -55,6 +55,7 @@ import { Route as SettingsAccountSplatRouteImport } from "./routes/settings/acco
 import { Route as SettingsOrganizationIndexRouteImport } from "./routes/settings/organization/index";
 import { Route as SettingsOrganizationSplatRouteImport } from "./routes/settings/organization/$";
 import { Route as SettingsOrganizationApiKeysRouteImport } from "./routes/settings/organization/api-keys";
+import { Route as SettingsOrganizationAuditRouteImport } from "./routes/settings/organization/audit";
 import { Route as SettingsOrganizationAuditLogsRouteImport } from "./routes/settings/organization/audit-logs";
 import { Route as SettingsOrganizationBillingRouteImport } from "./routes/settings/organization/billing";
 import { Route as SettingsOrganizationDefaultsRouteImport } from "./routes/settings/organization/defaults";
@@ -62,6 +63,7 @@ import { Route as SettingsOrganizationDevelopersRouteImport } from "./routes/set
 import { Route as SettingsOrganizationDirectorySyncRouteImport } from "./routes/settings/organization/directory-sync";
 import { Route as SettingsOrganizationGithubRouteImport } from "./routes/settings/organization/github";
 import { Route as SettingsOrganizationGuardrailsRouteImport } from "./routes/settings/organization/guardrails";
+import { Route as SettingsOrganizationIdentityRouteImport } from "./routes/settings/organization/identity";
 import { Route as SettingsOrganizationIntegrationsRouteImport } from "./routes/settings/organization/integrations";
 import { Route as SettingsOrganizationLicenseRouteImport } from "./routes/settings/organization/license";
 import { Route as SettingsOrganizationMembersRouteImport } from "./routes/settings/organization/members";
@@ -321,6 +323,12 @@ const SettingsOrganizationApiKeysRoute =
     path: "/api-keys",
     getParentRoute: () => SettingsOrganizationRoute,
   } as any);
+const SettingsOrganizationAuditRoute =
+  SettingsOrganizationAuditRouteImport.update({
+    id: "/audit",
+    path: "/audit",
+    getParentRoute: () => SettingsOrganizationRoute,
+  } as any);
 const SettingsOrganizationAuditLogsRoute =
   SettingsOrganizationAuditLogsRouteImport.update({
     id: "/audit-logs",
@@ -361,6 +369,12 @@ const SettingsOrganizationGuardrailsRoute =
   SettingsOrganizationGuardrailsRouteImport.update({
     id: "/guardrails",
     path: "/guardrails",
+    getParentRoute: () => SettingsOrganizationRoute,
+  } as any);
+const SettingsOrganizationIdentityRoute =
+  SettingsOrganizationIdentityRouteImport.update({
+    id: "/identity",
+    path: "/identity",
     getParentRoute: () => SettingsOrganizationRoute,
   } as any);
 const SettingsOrganizationIntegrationsRoute =
@@ -538,6 +552,7 @@ export interface FileRoutesByFullPath {
   "/settings/account/$": typeof SettingsAccountSplatRoute;
   "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
+  "/settings/organization/audit": typeof SettingsOrganizationAuditRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
   "/settings/organization/defaults": typeof SettingsOrganizationDefaultsRoute;
@@ -545,6 +560,7 @@ export interface FileRoutesByFullPath {
   "/settings/organization/directory-sync": typeof SettingsOrganizationDirectorySyncRoute;
   "/settings/organization/github": typeof SettingsOrganizationGithubRoute;
   "/settings/organization/guardrails": typeof SettingsOrganizationGuardrailsRoute;
+  "/settings/organization/identity": typeof SettingsOrganizationIdentityRoute;
   "/settings/organization/integrations": typeof SettingsOrganizationIntegrationsRoute;
   "/settings/organization/license": typeof SettingsOrganizationLicenseRoute;
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
@@ -612,6 +628,7 @@ export interface FileRoutesByTo {
   "/settings/account/$": typeof SettingsAccountSplatRoute;
   "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
+  "/settings/organization/audit": typeof SettingsOrganizationAuditRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
   "/settings/organization/defaults": typeof SettingsOrganizationDefaultsRoute;
@@ -619,6 +636,7 @@ export interface FileRoutesByTo {
   "/settings/organization/directory-sync": typeof SettingsOrganizationDirectorySyncRoute;
   "/settings/organization/github": typeof SettingsOrganizationGithubRoute;
   "/settings/organization/guardrails": typeof SettingsOrganizationGuardrailsRoute;
+  "/settings/organization/identity": typeof SettingsOrganizationIdentityRoute;
   "/settings/organization/integrations": typeof SettingsOrganizationIntegrationsRoute;
   "/settings/organization/license": typeof SettingsOrganizationLicenseRoute;
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
@@ -690,6 +708,7 @@ export interface FileRoutesById {
   "/settings/account/$": typeof SettingsAccountSplatRoute;
   "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
+  "/settings/organization/audit": typeof SettingsOrganizationAuditRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
   "/settings/organization/defaults": typeof SettingsOrganizationDefaultsRoute;
@@ -697,6 +716,7 @@ export interface FileRoutesById {
   "/settings/organization/directory-sync": typeof SettingsOrganizationDirectorySyncRoute;
   "/settings/organization/github": typeof SettingsOrganizationGithubRoute;
   "/settings/organization/guardrails": typeof SettingsOrganizationGuardrailsRoute;
+  "/settings/organization/identity": typeof SettingsOrganizationIdentityRoute;
   "/settings/organization/integrations": typeof SettingsOrganizationIntegrationsRoute;
   "/settings/organization/license": typeof SettingsOrganizationLicenseRoute;
   "/settings/organization/members": typeof SettingsOrganizationMembersRoute;
@@ -769,6 +789,7 @@ export interface FileRouteTypes {
     | "/settings/account/$"
     | "/settings/organization/$"
     | "/settings/organization/api-keys"
+    | "/settings/organization/audit"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
     | "/settings/organization/defaults"
@@ -776,6 +797,7 @@ export interface FileRouteTypes {
     | "/settings/organization/directory-sync"
     | "/settings/organization/github"
     | "/settings/organization/guardrails"
+    | "/settings/organization/identity"
     | "/settings/organization/integrations"
     | "/settings/organization/license"
     | "/settings/organization/members"
@@ -843,6 +865,7 @@ export interface FileRouteTypes {
     | "/settings/account/$"
     | "/settings/organization/$"
     | "/settings/organization/api-keys"
+    | "/settings/organization/audit"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
     | "/settings/organization/defaults"
@@ -850,6 +873,7 @@ export interface FileRouteTypes {
     | "/settings/organization/directory-sync"
     | "/settings/organization/github"
     | "/settings/organization/guardrails"
+    | "/settings/organization/identity"
     | "/settings/organization/integrations"
     | "/settings/organization/license"
     | "/settings/organization/members"
@@ -920,6 +944,7 @@ export interface FileRouteTypes {
     | "/settings/account/$"
     | "/settings/organization/$"
     | "/settings/organization/api-keys"
+    | "/settings/organization/audit"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
     | "/settings/organization/defaults"
@@ -927,6 +952,7 @@ export interface FileRouteTypes {
     | "/settings/organization/directory-sync"
     | "/settings/organization/github"
     | "/settings/organization/guardrails"
+    | "/settings/organization/identity"
     | "/settings/organization/integrations"
     | "/settings/organization/license"
     | "/settings/organization/members"
@@ -1308,6 +1334,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsOrganizationApiKeysRouteImport;
       parentRoute: typeof SettingsOrganizationRoute;
     };
+    "/settings/organization/audit": {
+      id: "/settings/organization/audit";
+      path: "/audit";
+      fullPath: "/settings/organization/audit";
+      preLoaderRoute: typeof SettingsOrganizationAuditRouteImport;
+      parentRoute: typeof SettingsOrganizationRoute;
+    };
     "/settings/organization/audit-logs": {
       id: "/settings/organization/audit-logs";
       path: "/audit-logs";
@@ -1355,6 +1388,13 @@ declare module "@tanstack/react-router" {
       path: "/guardrails";
       fullPath: "/settings/organization/guardrails";
       preLoaderRoute: typeof SettingsOrganizationGuardrailsRouteImport;
+      parentRoute: typeof SettingsOrganizationRoute;
+    };
+    "/settings/organization/identity": {
+      id: "/settings/organization/identity";
+      path: "/identity";
+      fullPath: "/settings/organization/identity";
+      preLoaderRoute: typeof SettingsOrganizationIdentityRouteImport;
       parentRoute: typeof SettingsOrganizationRoute;
     };
     "/settings/organization/integrations": {
@@ -1531,6 +1571,7 @@ const SettingsAccountRouteWithChildren = SettingsAccountRoute._addFileChildren(
 interface SettingsOrganizationRouteChildren {
   SettingsOrganizationSplatRoute: typeof SettingsOrganizationSplatRoute;
   SettingsOrganizationApiKeysRoute: typeof SettingsOrganizationApiKeysRoute;
+  SettingsOrganizationAuditRoute: typeof SettingsOrganizationAuditRoute;
   SettingsOrganizationAuditLogsRoute: typeof SettingsOrganizationAuditLogsRoute;
   SettingsOrganizationBillingRoute: typeof SettingsOrganizationBillingRoute;
   SettingsOrganizationDefaultsRoute: typeof SettingsOrganizationDefaultsRoute;
@@ -1538,6 +1579,7 @@ interface SettingsOrganizationRouteChildren {
   SettingsOrganizationDirectorySyncRoute: typeof SettingsOrganizationDirectorySyncRoute;
   SettingsOrganizationGithubRoute: typeof SettingsOrganizationGithubRoute;
   SettingsOrganizationGuardrailsRoute: typeof SettingsOrganizationGuardrailsRoute;
+  SettingsOrganizationIdentityRoute: typeof SettingsOrganizationIdentityRoute;
   SettingsOrganizationIntegrationsRoute: typeof SettingsOrganizationIntegrationsRoute;
   SettingsOrganizationLicenseRoute: typeof SettingsOrganizationLicenseRoute;
   SettingsOrganizationMembersRoute: typeof SettingsOrganizationMembersRoute;
@@ -1557,6 +1599,7 @@ interface SettingsOrganizationRouteChildren {
 const SettingsOrganizationRouteChildren: SettingsOrganizationRouteChildren = {
   SettingsOrganizationSplatRoute: SettingsOrganizationSplatRoute,
   SettingsOrganizationApiKeysRoute: SettingsOrganizationApiKeysRoute,
+  SettingsOrganizationAuditRoute: SettingsOrganizationAuditRoute,
   SettingsOrganizationAuditLogsRoute: SettingsOrganizationAuditLogsRoute,
   SettingsOrganizationBillingRoute: SettingsOrganizationBillingRoute,
   SettingsOrganizationDefaultsRoute: SettingsOrganizationDefaultsRoute,
@@ -1565,6 +1608,7 @@ const SettingsOrganizationRouteChildren: SettingsOrganizationRouteChildren = {
     SettingsOrganizationDirectorySyncRoute,
   SettingsOrganizationGithubRoute: SettingsOrganizationGithubRoute,
   SettingsOrganizationGuardrailsRoute: SettingsOrganizationGuardrailsRoute,
+  SettingsOrganizationIdentityRoute: SettingsOrganizationIdentityRoute,
   SettingsOrganizationIntegrationsRoute: SettingsOrganizationIntegrationsRoute,
   SettingsOrganizationLicenseRoute: SettingsOrganizationLicenseRoute,
   SettingsOrganizationMembersRoute: SettingsOrganizationMembersRoute,

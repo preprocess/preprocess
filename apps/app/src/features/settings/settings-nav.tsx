@@ -28,7 +28,6 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { useBilling, useIsOwner } from "../billing/billing-api";
 import { billingShown } from "../billing/billing-types";
-import { currentScenario } from "../../scenarios/current-scenario";
 import { useLicense } from "./license-api";
 import { type SettingsRole, useAdministers, useSettingsRole } from "./use-role";
 
@@ -39,10 +38,8 @@ type Page = {
     | "/settings/organization/members"
     | "/settings/organization/groups"
     | "/settings/organization/policies"
-    | "/settings/organization/sso"
-    | "/settings/organization/directory-sync"
-    | "/settings/organization/audit-logs"
-    | "/settings/organization/retention"
+    | "/settings/organization/identity"
+    | "/settings/organization/audit"
     | "/settings/organization/observability"
     | "/settings/organization/billing"
     | "/settings/organization/api-keys"
@@ -137,17 +134,16 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
   {
     label: "Security",
     pages: [
-      { to: "/settings/organization/sso", label: "Single sign-on" },
       {
-        to: "/settings/organization/directory-sync",
-        label: "Directory sync",
-      },
-      {
-        to: "/settings/organization/audit-logs",
-        label: "Audit log",
+        to: "/settings/organization/identity",
+        label: "Identity",
         roles: ADMIN_ROLES,
       },
-      { to: "/settings/organization/retention", label: "Retention" },
+      {
+        to: "/settings/organization/audit",
+        label: "Audit & data",
+        roles: ADMIN_ROLES,
+      },
     ],
   },
 ];
@@ -181,10 +177,8 @@ export function deniedTo(
 // Billing shows only to the Owner, on our cloud with billing on, once the plan
 // has started or billing holds for the organization; License takes its slot on
 // a self-hosted install, for Owners and Admins, and in seeded license states.
-// Retention shows to Owners and Admins, and in seeded retention states. Single
-// sign-on and Directory sync show to Owners and Admins, and in seeded states
-// but "member". Pages with roles show only to those roles, once the role has
-// loaded, so no one lands on a page they can't use.
+// Pages with roles show only to those roles, once the role has loaded, so no
+// one lands on a page they can't use.
 
 function useVisible() {
   const owner = useIsOwner();
@@ -193,14 +187,6 @@ function useVisible() {
   const role = useSettingsRole();
   const showBilling =
     owner === true && Boolean(billing.data && billingShown(billing.data));
-  const showRetention =
-    administers === true || currentScenario().retention !== "live";
-  const ssoState = currentScenario().sso;
-  const showSso =
-    ssoState === "live" ? administers === true : ssoState !== "member";
-  const syncState = currentScenario()["directory-sync"];
-  const showDirectorySync =
-    syncState === "live" ? administers === true : syncState !== "member";
   const license = useLicense(administers === true);
   const showLicense = Boolean(license.data);
   return (page: Page) => {
@@ -210,12 +196,6 @@ function useVisible() {
         return showBilling && !showLicense;
       case "/settings/organization/license":
         return showLicense;
-      case "/settings/organization/retention":
-        return showRetention;
-      case "/settings/organization/sso":
-        return showSso;
-      case "/settings/organization/directory-sync":
-        return showDirectorySync;
       default:
         return true;
     }

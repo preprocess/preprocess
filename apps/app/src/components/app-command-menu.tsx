@@ -57,7 +57,8 @@ type AppPath =
   | "/settings/organization"
   | "/settings/organization/members"
   | "/settings/organization/groups"
-  | "/settings/organization/audit-logs"
+  | "/settings/organization/audit"
+  | "/settings/organization/identity"
   | "/settings/organization/api-keys"
   | "/settings/organization/integrations"
   | "/settings/organization/observability"
@@ -104,11 +105,28 @@ const PAGES: readonly {
     keywords: ["developers", "access"],
   },
   {
-    to: "/settings/organization/audit-logs",
-    label: "Audit log",
+    to: "/settings/organization/audit",
+    label: "Audit & data",
     group: "Security",
     icon: Shield,
-    keywords: ["audit", "events", "verify"],
+    keywords: ["audit", "events", "verify", "retention", "data"],
+    roles: ADMIN_ROLES,
+  },
+  {
+    to: "/settings/organization/identity",
+    label: "Identity",
+    group: "Security",
+    icon: Shield,
+    keywords: [
+      "single sign-on",
+      "sso",
+      "saml",
+      "oidc",
+      "directory sync",
+      "scim",
+      "okta",
+      "entra",
+    ],
     roles: ADMIN_ROLES,
   },
   {

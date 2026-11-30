@@ -229,6 +229,14 @@ const client = (key: string) => {
         plan_id: planId,
         cancel_action: "cancel_end_of_cycle",
       }),
+    // Ends a plan now, for a deleted organization's plan that bills nothing
+    // (Internal), which has no billing period to wait for.
+    endNow: (organizationId: string, planId: string) =>
+      call<AutumnAttached>("billing.update", {
+        customer_id: organizationId,
+        plan_id: planId,
+        cancel_action: "cancel_immediately",
+      }),
     // A one-time grant, idempotent by its id for the customer.
     grant: (
       organizationId: string,

@@ -166,6 +166,7 @@ const WRITES: Record<
   "/scim/tokens": { settings: ["directory-sync"] },
   "/scim/tokens/regenerate": { settings: ["directory-sync"] },
   "/scim/tokens/:prefix": { settings: ["directory-sync"] },
+  "/audit-events/verify": { settings: ["audit-logs"] },
   "/retention": { settings: ["retention"] },
   "/license": { settings: ["license"] },
   "/spending/limit": { settings: ["billing", "guardrails"] },

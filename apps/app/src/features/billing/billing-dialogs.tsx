@@ -733,7 +733,12 @@ function CancelFlow({
                 </Body>
                 <div className="mt-1">
                   <Button
-                    render={<Link to="/settings/organization/retention" />}
+                    render={
+                      <Link
+                        search={{ tab: "retention" }}
+                        to="/settings/organization/audit"
+                      />
+                    }
                     size="compact"
                     variant="secondary"
                   >

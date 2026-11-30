@@ -4,7 +4,7 @@
 // gap-free seq serialised by the organization's audit_heads row. Call audit()
 // inside the transaction of the action it records.
 
-import { and, asc, eq, gt, gte, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
 
 import type { Tx } from "./client.ts";
 import { newId } from "./ids.ts";
@@ -136,7 +136,13 @@ export type AuditRow = AuditBody & { prevHash: Uint8Array; hash: Uint8Array };
 export const readAuditEvents = async (
   tx: Tx,
   organizationId: string,
-  range: { afterSeq?: number; from?: Date; to?: Date; limit?: number } = {},
+  range: {
+    afterSeq?: number;
+    from?: Date;
+    to?: Date;
+    seqs?: number[];
+    limit?: number;
+  } = {},
 ): Promise<AuditRow[]> => {
   const rows = await tx
     .select({
@@ -166,10 +172,11 @@ export const readAuditEvents = async (
           : gt(auditEvents.seq, range.afterSeq),
         range.from ? gte(auditEvents.occurredAt, range.from) : undefined,
         range.to ? lt(auditEvents.occurredAt, range.to) : undefined,
+        range.seqs ? inArray(auditEvents.seq, range.seqs) : undefined,
       ),
     )
     .orderBy(asc(auditEvents.seq))
-    .limit(range.limit ?? 1000);
+    .limit(range.limit ?? range.seqs?.length ?? 1000);
   return rows as AuditRow[];
 };
 

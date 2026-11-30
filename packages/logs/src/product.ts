@@ -433,6 +433,7 @@ export const PRODUCT_EVENTS = {
       "settings_audit_logs",
       "settings_sso",
       "settings_directory_sync",
+      "settings_identity",
       "settings_license",
       "developers_api_keys",
       "developers_github",
