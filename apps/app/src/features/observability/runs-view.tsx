@@ -264,7 +264,7 @@ export function RunsView({ agent }: { agent?: string }) {
           <div className="flex flex-wrap gap-2">
             {agent ? (
               <FilterSelect
-                className="w-40"
+                className="max-sm:min-w-0 sm:w-40"
                 label="Deployment"
                 onChange={setPicked}
                 options={[
@@ -275,7 +275,7 @@ export function RunsView({ agent }: { agent?: string }) {
               />
             ) : (
               <FilterSelect
-                className="w-40"
+                className="max-sm:min-w-0 sm:w-40"
                 label="Agent"
                 onChange={setPicked}
                 options={[
@@ -289,14 +289,14 @@ export function RunsView({ agent }: { agent?: string }) {
               />
             )}
             <FilterSelect
-              className="w-40"
+              className="max-sm:min-w-0 sm:w-40"
               label="Status"
               onChange={setStatus}
               options={STATUS_OPTIONS}
               value={status}
             />
             <FilterSelect
-              className="w-36"
+              className="max-sm:min-w-0 sm:w-36"
               label="When"
               onChange={setWhen}
               options={WHEN_OPTIONS}
@@ -345,8 +345,42 @@ export function RunsView({ agent }: { agent?: string }) {
           />
         ) : (
           <>
-            <SettingsCard table>
-              {/* Narrow screens scroll the table sideways. */}
+            <SettingsCard className="sm:hidden">
+              <ul className="divide-y divide-border">
+                {items.map((run) => (
+                  <li
+                    className="flex cursor-pointer flex-col gap-0.5 px-5 py-3"
+                    key={run.id}
+                    onClick={() => open(run)}
+                    onFocus={() =>
+                      prefetchTrace(queryClient, organizationId, run.id)
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") open(run);
+                    }}
+                    tabIndex={0}
+                  >
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="min-w-0 truncate">
+                        {run.caseTitle ?? run.caseId}
+                      </span>
+                      <span className="shrink-0">
+                        <RunStatusBadge status={run.status} />
+                      </span>
+                    </span>
+                    <span className="truncate text-caption text-muted-foreground tabular-nums">
+                      {[
+                        agent ? shortId(run.deploymentId) : run.agentSlug,
+                        formatDuration(run.durationMs),
+                        formatCost(run.costMicroUsd),
+                        formatStarted(run.startedAt),
+                      ].join(" · ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </SettingsCard>
+            <SettingsCard className="max-sm:hidden" table>
               <ScrollArea
                 orientation="horizontal"
                 viewportClassName="scroll-fade-x"
