@@ -140,9 +140,20 @@ export const Route = createRootRoute({
     }
     if (onName && !needsName(session.user)) throw redirect({ to: "/" });
 
-    const organizations = await loadOrganizations();
-
+    // Every read past the session runs at once: each one is a round trip to
+    // the API, and in a row they held the document back for about a second.
     const onOnboarding = isOnboardingPath(location.pathname);
+    const organizationId = session.organizationId;
+    const [organizations, checkout, inbox] = await Promise.all([
+      loadOrganizations(),
+      // Once cards are required, an Owner whose organization has no plan yet
+      // goes to checkout to start Free (spec 16a), and comes back here.
+      organizationId && !onName && !onOnboarding
+        ? loadRequiredCheckout({ data: redirectTo })
+        : null,
+      organizationId ? loadInbox() : { unreadCount: 0 },
+    ]);
+
     if (!onName && !session.organizationId && !onOnboarding) {
       throw redirect({
         href:
@@ -158,17 +169,8 @@ export const Route = createRootRoute({
         ),
       });
     }
+    if (checkout) throw redirect({ href: checkout });
 
-    // Once cards are required, an Owner whose organization has no plan yet
-    // goes to checkout to start Free (spec 16a), and comes back here.
-    if (!onName && session.organizationId) {
-      const checkout = await loadRequiredCheckout({ data: redirectTo });
-      if (checkout) throw redirect({ href: checkout });
-    }
-
-    const inbox = session.organizationId
-      ? await loadInbox()
-      : { unreadCount: 0 };
     return {
       session,
       inboxUnread: inbox.unreadCount,
