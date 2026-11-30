@@ -23,8 +23,7 @@ import { AuthProvider } from "../features/auth/auth-context";
 import { safeRedirect } from "../features/auth/safe-redirect";
 import {
   activateOrganization,
-  loadOrganizations,
-  loadSession,
+  loadDocument,
   needsName,
 } from "../features/auth/session";
 import { surfaceOf } from "../features/monitoring/feature-surfaces";
@@ -37,7 +36,6 @@ import { setActiveOrganization } from "../lib/active-organization";
 import { onDataChanged } from "../lib/data-changed";
 import { queryClient } from "../lib/query-client";
 import { useSyncNotices } from "../lib/sync/notice";
-import { loadRequiredCheckout } from "../features/organizations/billing";
 import { OrganizationsProvider } from "../features/organizations/organizations-context";
 import { SettingsEmptyArtScope } from "../features/settings/kit";
 import { isOnboardingPath } from "../server/onboarding-path";
@@ -58,6 +56,18 @@ const loadHelpLinks = createServerFn({ method: "GET" }).handler(async () => {
 const NAME_PATH = "/onboarding/name";
 // Approving `preprocess login` needs a session but renders without the shell.
 const DEVICE_PATH = "/device";
+
+// The root's one API read for a document. Checkout is looked up for the page
+// being opened, except on the name and onboarding steps, which come first.
+// beforeLoad and the loader ask with the same argument, so the API answers
+// once per document unless activating an organization changes the session.
+const loadRootDocument = (pathname: string, searchStr: string) =>
+  loadDocument({
+    data:
+      pathname === NAME_PATH || isOnboardingPath(pathname)
+        ? null
+        : `${pathname}${searchStr}`,
+  });
 
 export const Route = createRootRoute({
   // The organization's name and logo in the shell and on General.
@@ -99,11 +109,17 @@ export const Route = createRootRoute({
     const unknownPath = isUnknownPath(matches);
     if (typeof document !== "undefined") return { unknownPath };
     if (isPublicAuthPath(location.pathname)) return { unknownPath };
-    const session = await loadSession();
+    const { session, organizations } = await loadRootDocument(
+      location.pathname,
+      location.searchStr,
+    );
     if (!session || session.organizationId) return { unknownPath };
-    const [first] = await loadOrganizations();
-    if (first)
-      await activateOrganization({ data: { organizationId: first.id } });
+    const [first] = organizations;
+    if (!first) return { unknownPath };
+    await activateOrganization({ data: { organizationId: first.id } });
+    // Read again now, before the loaders start, so they all share the
+    // activated session instead of each asking for it.
+    await loadRootDocument(location.pathname, location.searchStr);
     return { unknownPath };
   },
   loader: async ({ context, location }) => {
@@ -124,7 +140,10 @@ export const Route = createRootRoute({
 
     // Every gate passes the page the person was going to along as `redirect`.
     const redirectTo = `${location.pathname}${location.searchStr}`;
-    const session = await loadSession();
+    const { session, organizations, checkout } = await loadRootDocument(
+      location.pathname,
+      location.searchStr,
+    );
     if (!session) {
       // A path no route matches is a 404 page for everyone, not sign-in.
       if (context.unknownPath) return signedOut;
@@ -143,18 +162,7 @@ export const Route = createRootRoute({
     }
     if (onName && !needsName(session.user)) throw redirect({ to: "/" });
 
-    // Every read past the session runs at once: each one is a round trip to
-    // the API, and in a row they held the document back for about a second.
     const onOnboarding = isOnboardingPath(location.pathname);
-    const organizationId = session.organizationId;
-    const [organizations, checkout] = await Promise.all([
-      loadOrganizations(),
-      // Once cards are required, an Owner whose organization has no plan yet
-      // goes to checkout to start Free (spec 16a), and comes back here.
-      organizationId && !onName && !onOnboarding
-        ? loadRequiredCheckout({ data: redirectTo })
-        : null,
-    ]);
 
     if (!onName && !session.organizationId && !onOnboarding) {
       throw redirect({
@@ -171,6 +179,8 @@ export const Route = createRootRoute({
         ),
       });
     }
+    // Once cards are required, an Owner whose organization has no plan yet
+    // goes to checkout to start Free (spec 16a), and comes back here.
     if (checkout) throw redirect({ href: checkout });
 
     return {

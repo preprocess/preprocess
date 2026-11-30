@@ -78,6 +78,7 @@ import { captureRoutes } from "./routes/capture.ts";
 import { datasetRoutes } from "./routes/datasets.ts";
 import { feedbackRoutes } from "./routes/feedback.ts";
 import { homeRoutes } from "./routes/home.ts";
+import { meDocumentRoutes } from "./routes/me-document.ts";
 import { meRoutes } from "./routes/me.ts";
 import { buildTools, handleMcp, type Tool } from "./mcp-server.ts";
 import { syncHealth } from "./sync/health.ts";
@@ -328,6 +329,11 @@ v1.get("/sync/health", async (c) => {
   return c.json(health, health.ok ? 200 : 503, { "cache-control": "no-store" });
 });
 v1.route("/orgs/:org", orgApi);
+// Signed out too, so before meRoutes and its sign-in check.
+v1.route(
+  "/me",
+  meDocumentRoutes((request, env, ctx) => app.fetch(request, env, ctx)),
+);
 v1.route("/me", meRoutes);
 v1.route("/", mcpCallback);
 v1.route("/", githubCallbacks);
