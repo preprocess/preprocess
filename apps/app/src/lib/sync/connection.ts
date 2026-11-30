@@ -35,8 +35,12 @@ export class SyncConnection {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #client: SyncClient;
   #closed = false;
+  #seeding = false;
 
-  constructor(readonly organizationId: string) {
+  constructor(
+    readonly organizationId: string,
+    seed: readonly ServerMessage[] | null,
+  ) {
     this.cases = createSyncedCollection<SyncCase>(`cases:${organizationId}`);
     this.#client = new SyncClient(
       {
@@ -50,7 +54,8 @@ export class SyncConnection {
           this.#attempt = 0;
           this.#ready = true;
           this.cases.markReady();
-          this.#set("live");
+          // Seeded rows are current, but the pipe isn't open yet.
+          if (!this.#seeding) this.#set("live");
         },
         directoryChanged: () => {
           for (const listener of this.#directory) listener();
@@ -58,6 +63,11 @@ export class SyncConnection {
       },
       (message) => this.#ws?.send(JSON.stringify(message)),
     );
+    if (seed) {
+      this.#seeding = true;
+      this.#client.seed(seed);
+      this.#seeding = false;
+    }
     this.#connect();
   }
 
@@ -130,15 +140,25 @@ export class SyncConnection {
 
 let current: SyncConnection | null = null;
 
-/** The tab's connection for this organization, opened on first use. */
-export function syncConnection(organizationId: string): SyncConnection | null {
+/**
+ * The tab's connection for this organization, opened on first use. `seed`
+ * is the snapshot the page was rendered with (design doc 11, Seeding): a new
+ * connection starts from it and its socket resumes after it.
+ */
+export function syncConnection(
+  organizationId: string,
+  seed: readonly ServerMessage[] | null = null,
+): SyncConnection | null {
   if (typeof window === "undefined") return null;
   if (current?.organizationId !== organizationId) {
     current?.close();
-    current = new SyncConnection(organizationId);
+    current = new SyncConnection(organizationId, seed);
   }
   return current;
 }
+
+/** Whether this tab already holds current rows, so a page needs no seed. */
+export const syncReady = () => current?.ready === true;
 
 /** The connection's status, re-rendering when it changes. */
 export function useSyncStatus(connection: SyncConnection | null): {

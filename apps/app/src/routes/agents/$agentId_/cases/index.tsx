@@ -17,18 +17,18 @@ export const Route = createFileRoute("/agents/$agentId_/cases/")({
   validateSearch: (search: Record<string, unknown>): CasesSearchParams =>
     casesSearchForUrl(parseCasesSearch(search)),
   loader: async ({ params }) => {
-    const { agent, access, directory, seeded } = await loadCasesPage(
+    const { agent, access, directory, seed, seeded } = await loadCasesPage(
       params.agentId,
     );
     if (!agent) throw notFound();
-    return { agent, access, directory, seeded };
+    return { agent, access, directory, seed, seeded };
   },
   component: AgentCasesPage,
   notFoundComponent: AgentNotFound,
 });
 
 function AgentCasesPage() {
-  const { agent, access, directory, seeded } = Route.useLoaderData();
+  const { agent, access, directory, seed, seeded } = Route.useLoaderData();
   const search = parseCasesSearch(Route.useSearch());
   const navigate = Route.useNavigate();
 
@@ -42,6 +42,7 @@ function AgentCasesPage() {
         });
       }}
       directory={directory}
+      seed={seed}
       seeded={seeded}
       search={{ ...search, agent: [agent.id] }}
       startAgents={access.startAgents}
