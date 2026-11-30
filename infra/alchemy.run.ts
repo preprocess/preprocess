@@ -308,7 +308,7 @@ export default Alchemy.Stack(
           Config.withDefault(undefined),
         )) as Cloudflare.R2.Bucket.Location | undefined);
     const placement = r2LocationHint ? { locationHint: r2LocationHint } : {};
-    const apiPlacement = region
+    const databasePlacement = region
       ? { placement: { region: regionConfig(region).databaseRegion } }
       : {};
     const runMode = region ? { PREPROCESS_REGION: region } : {};
@@ -367,6 +367,7 @@ export default Alchemy.Stack(
       ...worker,
       name: n.app,
       main: path.join(dist, "server/index.js"),
+      ...databasePlacement,
       bundle: false,
       rules: [{ globs: ["**/*.js", "**/*.mjs"] }],
       assets: { directory: path.join(dist, "client") },
@@ -753,7 +754,7 @@ export default Alchemy.Stack(
       ...worker,
       name: n.api,
       main: at("apps/api/src/index.ts"),
-      ...apiPlacement,
+      ...databasePlacement,
       workersDev: true,
       crons: apiCrons,
       env: {
