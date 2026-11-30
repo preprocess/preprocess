@@ -10,7 +10,7 @@ Add a Preprocess agent to this project with @preprocess/sdk and deploy it with t
 
 ## Set up
 
-1. Install the SDK and the CLI: \`npm install @preprocess/sdk zod\` and \`npm install --save-dev @preprocess/cli\`.
+1. Install the SDK and the CLI: \`npm install @preprocess/sdk zod\` and \`npm install --save-dev @preprocess/cli\`. Public npm publishing for @preprocess/sdk and @preprocess/cli is coming soon; until then, install them from packages/sdk and packages/cli in https://github.com/preprocess/preprocess.
 2. Ask me for my organization id and an organization API key. Read them from PREPROCESS_ORG and PREPROCESS_API_KEY in the environment, and never write the key to a file. Set PREPROCESS_API_URL to {origin}.
 
 ## Write the agent
@@ -30,7 +30,7 @@ Add a Preprocess agent to this project with @preprocess/sdk and deploy it with t
 
 Set up the Preprocess CLI in this project and deploy the agent.
 
-1. Install it: \`npm install --save-dev @preprocess/cli\`.
+1. Install it: \`npm install --save-dev @preprocess/cli\`. Public npm publishing for @preprocess/cli is coming soon; until then, install it from packages/cli in https://github.com/preprocess/preprocess.
 2. Run \`npx preprocess login --api {origin}\` and ask me to approve the code it prints in my browser. In CI, read the organization id and an organization API key from PREPROCESS_ORG and PREPROCESS_API_KEY instead, with PREPROCESS_API_URL set to {origin}, and never put the key in a file, a command line or CI logs.
 3. Run \`npx preprocess config pull\` and \`npx preprocess groups pull\` so preprocess.config.json keeps the settings people changed in the app.
 4. Run \`npx preprocess deploy\` and tell me the new deployment's status and any warnings.`,
