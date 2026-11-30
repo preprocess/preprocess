@@ -61,7 +61,10 @@ sequenceDiagram
 | `directory` | server → client | Older servers' `changed {kinds: ["directory"]}`; clients accept it for one release. |
 
 Close codes: 4401 unauthorized (session ended), 4403 access unknown, 4409
-rebuilding. A client that sees `from` differ from its cursor sends `hello`
+rebuilding. A refused upgrade (an ended session answers it 401) reaches the
+browser only as close 1006 before `open`; the app then asks
+`/api/auth/get-session` whenever its backoff delay goes up, and stops as on
+4401 when there is no session. A client that sees `from` differ from its cursor sends `hello`
 again. The alarm also sends an empty heartbeat `changes` so an idle client
 notices a gap.
 
