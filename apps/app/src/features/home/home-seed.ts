@@ -310,6 +310,11 @@ const SETUP: NonNullable<HomeData["setup"]> = {
   group: null,
   sso: null,
   cli: null,
+  steps: ["deploy", "invite", "group", "sso"],
+};
+const DEVELOPER_SETUP: NonNullable<HomeData["setup"]> = {
+  ...SETUP,
+  steps: ["cli", "deploy", "case"],
 };
 const INVOICES = { id: "a_invoices", slug: "invoices" };
 
@@ -374,7 +379,7 @@ export function seededHome(state: HomeScenario): {
             firstCase: { id: "c_first" },
             invited: partial || all ? 2 : 0,
             group: all ? "Finance" : null,
-            sso: all ? "okta" : null,
+            sso: all ? "Okta" : null,
           },
         },
         waiting: [],
@@ -484,7 +489,7 @@ export function seededHome(state: HomeScenario): {
           agents: { total: 0, items: [] },
           cases: { items: [] },
           activity: EMPTY_ACTIVITY,
-          setup: SETUP,
+          setup: DEVELOPER_SETUP,
         },
         waiting: [],
       };
@@ -497,7 +502,7 @@ export function seededHome(state: HomeScenario): {
           cases: { items: [] },
           activity: EMPTY_ACTIVITY,
           setup: {
-            ...SETUP,
+            ...DEVELOPER_SETUP,
             agent: INVOICES,
             cli: "dana@example.com",
           },

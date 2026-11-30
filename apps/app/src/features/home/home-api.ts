@@ -129,7 +129,12 @@ export type HomeSetup = {
   readonly sso: string | null;
   /** The person's email once they signed in with preprocess login. */
   readonly cli: string | null;
+  /** The person's setup steps in order, payment included when it applies. */
+  readonly steps: readonly SetupStepKey[];
 };
+
+export type SetupStepKey =
+  "deploy" | "invite" | "payment" | "group" | "sso" | "cli" | "case";
 
 export type HomeLoad = {
   readonly home: HomeData;

@@ -63,6 +63,7 @@ import {
   type HomeCardIcon,
   type HomeCardView,
 } from "./home-cards";
+import { CLI_PUBLISHED } from "./cli-published";
 import { CommandRow } from "./home-command";
 import { HomeHero, pulseFor } from "./home-hero";
 import { SetupHome } from "./home-setup";
@@ -125,7 +126,16 @@ export function HomePage({
     deploys: home.today?.deploys ?? 0,
   };
 
-  if (home.setup?.active && !finished)
+  // A Developer with the CLI unpublished and no agent has no step to take
+  // yet, so they get the usual developer Home.
+  const settingUp =
+    home.setup?.active &&
+    !finished &&
+    (CLI_PUBLISHED ||
+      home.roles.owner ||
+      home.roles.admin ||
+      !!home.setup.agent);
+  if (settingUp)
     return (
       <HomeFrame>
         <SetupHome

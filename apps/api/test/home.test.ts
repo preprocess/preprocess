@@ -2,9 +2,10 @@
 // cards stay dismissed for that person in that organization only, previews
 // respect agent access, and an API key has no home.
 
-import { orgId, withOrg } from "@preprocess/db/client";
+import { orgId, withOrg, withoutOrg } from "@preprocess/db/client";
 import { newId } from "@preprocess/db/ids";
 import { agentGrants, agents, groups } from "@preprocess/db/schema/access";
+import { ssoProvider } from "@preprocess/db/schema/auth";
 import { cases } from "@preprocess/db/schema/cases";
 import { deployments } from "@preprocess/db/schema/deployments";
 import { homeDismissals } from "@preprocess/db/schema/home";
@@ -284,6 +285,7 @@ type Setup = {
   group: string | null;
   sso: string | null;
   cli: string | null;
+  steps: string[];
 } | null;
 
 const setupOf = async (who: Client, organization: string) => {
@@ -306,6 +308,7 @@ describe("home setup (PRE-184)", () => {
       group: null,
       sso: null,
       cli: null,
+      steps: ["deploy", "invite", "group"],
     });
 
     const invited = await founder.client.call(
@@ -355,6 +358,15 @@ describe("home setup (PRE-184)", () => {
       });
       return id;
     });
+    await withoutOrg(env, "test", (tx) =>
+      tx.insert(ssoProvider).values({
+        id: crypto.randomUUID(),
+        organizationId: fresh,
+        providerId: fresh,
+        issuer: "https://setupco.okta.com",
+        domain: "setupco.example",
+      }),
+    );
 
     expect(await setupOf(founder.client, fresh)).toMatchObject({
       active: true,
@@ -362,7 +374,7 @@ describe("home setup (PRE-184)", () => {
       firstCase: { id: caseId },
       invited: 1,
       group: "Finance",
-      sso: null,
+      sso: "Okta",
     });
 
     const closed = await founder.client.call(
@@ -380,6 +392,7 @@ describe("home setup (PRE-184)", () => {
       invited: 0,
       group: null,
       sso: null,
+      steps: ["cli", "deploy", "case"],
     });
     expect((await setupOf(owner, org))?.group).toBe("Ops");
   });

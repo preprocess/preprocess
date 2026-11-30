@@ -24,12 +24,12 @@ import { useState, type ReactNode } from "react";
 import { useOrganizationId } from "../auth/auth-context";
 import { useBilling } from "../billing/billing-api";
 import { creditsUsd, usd } from "../billing/billing-format";
-import { billingShown, type Billing } from "../billing/billing-types";
+import type { Billing } from "../billing/billing-types";
 import { captureProductEvent } from "../monitoring/posthog";
 import { useOrganizations } from "../organizations/organizations-context";
 import { CLI_PUBLISHED } from "./cli-published";
 import { CommandRow } from "./home-command";
-import type { HomeData, SetupCard } from "./home-api";
+import type { HomeData, SetupCard, SetupStepKey } from "./home-api";
 import type { HomeCardName } from "./home-cards";
 import { AppLink } from "./home-link";
 import { SetupOrbit } from "./setup-orbit";
@@ -48,13 +48,10 @@ const PILL =
 const rootRoute = getRouteApi("__root__");
 const enc = encodeURIComponent;
 
-type StepKey =
-  "deploy" | "invite" | "payment" | "group" | "sso" | "cli" | "case";
-
 type Link = { readonly label: string; readonly href: string };
 
 export type SetupStep = {
-  readonly key: StepKey;
+  readonly key: SetupStepKey;
   readonly label: string;
   readonly done: boolean;
   /** What the done step produced, or the pending step's context. */
@@ -65,7 +62,7 @@ export type SetupStep = {
   readonly dismiss: SetupCard | null;
 };
 
-const EVENT: Record<StepKey, HomeCardName> = {
+const EVENT: Record<SetupStepKey, HomeCardName> = {
   deploy: "deploy_first_agent",
   invite: "invite_team",
   payment: "add_payment_method",
@@ -80,137 +77,134 @@ const seatsLine = (seats: { used: number; limit: number | null }) =>
     ? null
     : `${seats.used} of ${seats.limit} ${seats.limit === 1 ? "seat" : "seats"}`;
 
-/** The person's steps, in order, less the ones they dismissed. */
+/**
+ * The person's steps in the API's order, less the ones they dismissed. With
+ * the CLI unpublished nobody can deploy yet, so the deploy step shows only
+ * once it's done and the CLI step not at all.
+ */
 export function setupSteps(
   home: HomeData,
   billing: Billing | null | undefined,
   dismissed: readonly string[],
 ): SetupStep[] {
   const setup = home.setup!;
-  const manager = home.roles.owner || home.roles.admin;
   const agent = setup.agent;
-  const deploy: SetupStep = {
-    key: "deploy",
-    label: "Deploy your first agent",
-    done: !!agent,
-    line: agent ? `${agent.slug} · Live` : null,
-    action: null,
-    open: agent ? { label: "Open", href: `/agents/${enc(agent.slug)}` } : null,
-    dismiss: null,
-  };
-  if (!manager)
-    return [
-      ...(CLI_PUBLISHED
-        ? [
-            {
-              key: "cli",
+  const members = home.members;
+  const credits = billing?.credits
+    ? usd(creditsUsd(billing.credits.remaining - billing.credits.owed))
+    : null;
+  const invited = setup.invited > 0 || (members?.count ?? 1) > 1;
+  const step = (key: SetupStepKey): SetupStep | null => {
+    switch (key) {
+      case "cli":
+        return CLI_PUBLISHED
+          ? {
+              key,
               label: "Install and sign in",
               done: !!setup.cli,
               line: setup.cli,
               action: null,
               open: null,
               dismiss: null,
-            } satisfies SetupStep,
-          ]
-        : []),
-      deploy,
-      {
-        key: "case",
-        label: "See your first case",
-        done: !!setup.firstCase,
-        line: null,
-        action: agent
-          ? {
-              label: "Start a case",
-              href: `/agents/${enc(agent.slug)}/cases`,
             }
-          : null,
-        open:
-          agent && setup.firstCase
+          : null;
+      case "deploy":
+        return CLI_PUBLISHED || agent
+          ? {
+              key,
+              label: "Deploy your first agent",
+              done: !!agent,
+              line: agent ? `${agent.slug} · Live` : null,
+              action: null,
+              open: agent
+                ? { label: "Open", href: `/agents/${enc(agent.slug)}` }
+                : null,
+              dismiss: null,
+            }
+          : null;
+      case "case":
+        return {
+          key,
+          label: "See your first case",
+          done: !!setup.firstCase,
+          line: null,
+          action: agent
             ? {
-                label: "Open",
-                href: `/agents/${enc(agent.slug)}/cases/${enc(setup.firstCase.id)}`,
+                label: "Start a case",
+                href: `/agents/${enc(agent.slug)}/cases`,
               }
             : null,
-        dismiss: null,
-      },
-    ];
-
-  const members = home.members;
-  const paying =
-    home.roles.owner &&
-    billing &&
-    billingShown(billing) &&
-    billing.plan !== "enterprise" &&
-    billing.plan !== "internal";
-  const credits = billing?.credits
-    ? usd(creditsUsd(billing.credits.remaining - billing.credits.owed))
-    : null;
-  const invited = setup.invited > 0 || (members?.count ?? 1) > 1;
-  const steps: SetupStep[] = [
-    deploy,
-    {
-      key: "invite",
-      label: "Invite your team",
-      done: invited,
-      line: invited
-        ? setup.invited > 0
-          ? `${setup.invited} invited`
-          : null
-        : members
-          ? seatsLine(members.seats)
-          : null,
-      action: {
-        label: "Invite people",
-        href: "/settings/organization/members",
-      },
-      open: null,
-      dismiss: "invite-team",
-    },
-    ...(paying
-      ? [
-          {
-            key: "payment",
-            label: "Add a payment method",
-            done: !!billing.card,
-            line: billing.card
-              ? `Card ending in ${billing.card.last4}`
-              : credits && `${credits} in credits`,
-            action: {
-              label: "Add card",
-              href: "/settings/organization/billing",
-            },
-            open: null,
-            dismiss: "add-payment-method",
-          } satisfies SetupStep,
-        ]
-      : []),
-    {
-      key: "group",
-      label: "Create a group",
-      done: !!setup.group,
-      line: setup.group,
-      action: { label: "Create group", href: "/settings/organization/groups" },
-      open: null,
-      dismiss: "create-group",
-    },
-    ...(members?.sso
-      ? [
-          {
-            key: "sso",
-            label: "Set up SSO",
-            done: !!setup.sso,
-            line: setup.sso,
-            action: { label: "Set up", href: "/settings/organization/sso" },
-            open: null,
-            dismiss: "set-up-sso",
-          } satisfies SetupStep,
-        ]
-      : []),
-  ];
-  return steps.filter(
-    (step) => step.done || !step.dismiss || !dismissed.includes(step.dismiss),
-  );
+          open:
+            agent && setup.firstCase
+              ? {
+                  label: "Open",
+                  href: `/agents/${enc(agent.slug)}/cases/${enc(setup.firstCase.id)}`,
+                }
+              : null,
+          dismiss: null,
+        };
+      case "invite":
+        return {
+          key,
+          label: "Invite your team",
+          done: invited,
+          line: invited
+            ? setup.invited > 0
+              ? `${setup.invited} invited`
+              : null
+            : members
+              ? seatsLine(members.seats)
+              : null,
+          action: {
+            label: "Invite people",
+            href: "/settings/organization/members",
+          },
+          open: null,
+          dismiss: "invite-team",
+        };
+      case "payment":
+        return {
+          key,
+          label: "Add a payment method",
+          done: !!billing?.card,
+          line: billing?.card
+            ? `Card ending in ${billing.card.last4}`
+            : credits && `${credits} in credits`,
+          action: {
+            label: "Add card",
+            href: "/settings/organization/billing",
+          },
+          open: null,
+          dismiss: "add-payment-method",
+        };
+      case "group":
+        return {
+          key,
+          label: "Create a group",
+          done: !!setup.group,
+          line: setup.group,
+          action: {
+            label: "Create group",
+            href: "/settings/organization/groups",
+          },
+          open: null,
+          dismiss: "create-group",
+        };
+      case "sso":
+        return {
+          key,
+          label: "Set up SSO",
+          done: !!setup.sso,
+          line: setup.sso,
+          action: { label: "Set up", href: "/settings/organization/sso" },
+          open: null,
+          dismiss: "set-up-sso",
+        };
+    }
+  };
+  return setup.steps
+    .flatMap((key) => step(key) ?? [])
+    .filter((s) => s.done || !s.dismiss || !dismissed.includes(s.dismiss));
 }
 
 const LINKS = {
@@ -254,6 +248,14 @@ const LINKS = {
   string,
   readonly { icon: IconComponent; label: string; path: string }[]
 >;
+
+// Docs that start by installing the unpublished packages.
+const NEEDS_CLI: ReadonlySet<string> = new Set([
+  "quickstart",
+  "sdk",
+  "cli/deploy",
+  "deploy-and-operate/github-app",
+]);
 
 const promptFor = (origin: string, orgName: string, orgId: string) =>
   `# Deploy your first Preprocess agent
@@ -410,22 +412,8 @@ export function SetupHome({
     ];
   } else if (current.key === "deploy" || current.key === "cli") {
     pills = [
-      ...(CLI_PUBLISHED ? [<span key="copy">{copyPill}</span>] : []),
-      ...(manager ? [pill(invite, !CLI_PUBLISHED)] : []),
-      ...(!CLI_PUBLISHED && !manager && docsUrl
-        ? [
-            <a
-              className={cn(PILL, "home-hero-button")}
-              href={`${docsUrl}/quickstart`}
-              key="quickstart"
-              rel="noopener noreferrer"
-              style={medium}
-              target="_blank"
-            >
-              Quickstart
-            </a>,
-          ]
-        : []),
+      <span key="copy">{copyPill}</span>,
+      ...(manager ? [pill(invite, false)] : []),
     ];
   } else if (current.action) {
     const index = steps.indexOf(current);
@@ -543,35 +531,37 @@ export function SetupHome({
                 </a>
               </div>
               <ul className="mt-3 flex min-w-0 flex-col">
-                {LINKS[manager ? "owner" : "developer"].map((link) => (
-                  <li
-                    className="border-t border-border first:border-t-0"
-                    key={link.path}
-                  >
-                    <a
-                      className="flex h-12 min-w-0 items-center gap-3 rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      href={`${docsUrl}/${link.path}`}
-                      rel="noopener noreferrer"
-                      target="_blank"
+                {LINKS[manager ? "owner" : "developer"]
+                  .filter((link) => CLI_PUBLISHED || !NEEDS_CLI.has(link.path))
+                  .map((link) => (
+                    <li
+                      className="border-t border-border first:border-t-0"
+                      key={link.path}
                     >
-                      <span className="home-tint flex size-8 shrink-0 items-center justify-center rounded-[10px] text-foreground">
-                        <link.icon className="size-4" strokeWidth={1.15} />
-                      </span>
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-body text-foreground">
-                          {link.label}
+                      <a
+                        className="flex h-12 min-w-0 items-center gap-3 rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        href={`${docsUrl}/${link.path}`}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        <span className="home-tint flex size-8 shrink-0 items-center justify-center rounded-[10px] text-foreground">
+                          <link.icon className="size-4" strokeWidth={1.15} />
                         </span>
-                        <span className="truncate text-caption text-muted-foreground">
-                          {`docs/${link.path.split("/").pop()}`}
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-body text-foreground">
+                            {link.label}
+                          </span>
+                          <span className="truncate text-caption text-muted-foreground">
+                            {`docs/${link.path.split("/").pop()}`}
+                          </span>
                         </span>
-                      </span>
-                      <ArrowUpRight
-                        className="size-3.5 shrink-0 text-muted-foreground"
-                        strokeWidth={1.15}
-                      />
-                    </a>
-                  </li>
-                ))}
+                        <ArrowUpRight
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                          strokeWidth={1.15}
+                        />
+                      </a>
+                    </li>
+                  ))}
               </ul>
             </aside>
           ) : null}
@@ -669,7 +659,7 @@ function StepRow({
             {step.dismiss ? (
               <Button
                 aria-label={`Skip ${step.label}`}
-                className="-mr-1"
+                className="-mr-1 text-muted-foreground"
                 onClick={onDismiss}
                 size="icon-compact"
                 variant="ghost"
