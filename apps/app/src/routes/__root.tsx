@@ -34,7 +34,9 @@ import {
   loadMonitoring,
   startMonitoring,
 } from "../features/monitoring/posthog";
+import { setActiveOrganization } from "../lib/active-organization";
 import { onDataChanged } from "../lib/data-changed";
+import { useSyncNotices } from "../lib/sync/notice";
 import { loadRequiredCheckout } from "../features/organizations/billing";
 import { OrganizationsProvider } from "../features/organizations/organizations-context";
 import { SettingsEmptyArtScope } from "../features/settings/kit";
@@ -58,6 +60,8 @@ const NAME_PATH = "/onboarding/name";
 const DEVICE_PATH = "/device";
 
 export const Route = createRootRoute({
+  // The organization's name and logo in the shell and on General.
+  staticData: { notices: () => ["settings:organization"] },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -140,9 +144,20 @@ export const Route = createRootRoute({
     }
     if (onName && !needsName(session.user)) throw redirect({ to: "/" });
 
-    const organizations = await loadOrganizations();
-
+    // Every read past the session runs at once: each one is a round trip to
+    // the API, and in a row they held the document back for about a second.
     const onOnboarding = isOnboardingPath(location.pathname);
+    const organizationId = session.organizationId;
+    const [organizations, checkout, inbox] = await Promise.all([
+      loadOrganizations(),
+      // Once cards are required, an Owner whose organization has no plan yet
+      // goes to checkout to start Free (spec 16a), and comes back here.
+      organizationId && !onName && !onOnboarding
+        ? loadRequiredCheckout({ data: redirectTo })
+        : null,
+      organizationId ? loadInbox() : { unreadCount: 0 },
+    ]);
+
     if (!onName && !session.organizationId && !onOnboarding) {
       throw redirect({
         href:
@@ -158,17 +173,8 @@ export const Route = createRootRoute({
         ),
       });
     }
+    if (checkout) throw redirect({ href: checkout });
 
-    // Once cards are required, an Owner whose organization has no plan yet
-    // goes to checkout to start Free (spec 16a), and comes back here.
-    if (!onName && session.organizationId) {
-      const checkout = await loadRequiredCheckout({ data: redirectTo });
-      if (checkout) throw redirect({ href: checkout });
-    }
-
-    const inbox = session.organizationId
-      ? await loadInbox()
-      : { unreadCount: 0 };
     return {
       session,
       inboxUnread: inbox.unreadCount,
@@ -201,6 +207,7 @@ function RootComponent() {
   const router = useRouter();
   const userId = session?.user.id;
   const organizationId = session?.organizationId ?? null;
+  setActiveOrganization(organizationId);
   useEffect(
     () =>
       startMonitoring(monitoring, userId ? { userId, organizationId } : null),
@@ -215,6 +222,7 @@ function RootComponent() {
     const surface = routeId && surfaceOf(routeId);
     if (surface) captureProductEvent("feature_viewed", { surface });
   }, [routeId, pathname]);
+  useSyncNotices(organizationId, queryClient);
   useEffect(
     () =>
       onDataChanged(() => {

@@ -137,6 +137,7 @@ export function DefaultsSection() {
   const canEdit = role === "owner" || role === "admin";
   const defaults = useQuery({
     queryKey: ["defaults", organizationId],
+    meta: { notices: ["settings:defaults"] },
     queryFn: () => orgApi<Defaults>(organizationId, "/defaults"),
   });
   const [draft, setDraft] = useState<Draft | null>(null);

@@ -130,6 +130,7 @@ export function AuditLogPanel() {
   const organizationId = useOrganizationId();
   const people = useQuery({
     queryKey: ["members", organizationId, "names"],
+    meta: { notices: ["directory", "settings:members"] },
     queryFn: () =>
       orgApi<{ userId: string; name: string }[]>(organizationId, "/members"),
     select: (members) =>

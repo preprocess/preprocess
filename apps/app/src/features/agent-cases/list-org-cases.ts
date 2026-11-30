@@ -307,6 +307,7 @@ function caseAgent(
     return agent;
   return {
     id: slug,
+    agentId: slug,
     name: slug,
     productionBranch: "main",
     productionDeploymentId: null,

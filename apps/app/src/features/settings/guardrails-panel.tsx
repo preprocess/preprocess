@@ -71,6 +71,7 @@ export const describeChange = (change: Change) => {
 export function useMemberNames(organizationId: string) {
   const members = useQuery({
     queryKey: ["members", organizationId, "names"],
+    meta: { notices: ["directory", "settings:members"] },
     queryFn: () =>
       orgApi<{ userId: string; name: string }[]>(organizationId, "/members"),
   });
@@ -82,6 +83,7 @@ export function useGuardrailRequests() {
   const organizationId = useOrganizationId();
   return useQuery({
     queryKey: ["guardrail-requests", organizationId],
+    meta: { notices: ["settings:guardrails"] },
     queryFn: () =>
       orgApi<GuardrailRequest[]>(organizationId, "/guardrail-requests"),
   });

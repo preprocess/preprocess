@@ -37,10 +37,11 @@ import {
   Link,
   useMatches,
   useNavigate,
+  useRouter,
   useRouterState,
 } from "@tanstack/react-router";
 import { useAuth } from "../features/auth/auth-context";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import { SidebarNoticeStack } from "../features/notices/notice-stack";
 import { useOrganizations } from "../features/organizations/organizations-context";
@@ -63,6 +64,34 @@ type NavItem = {
   icon: IconComponent;
   unread?: number;
 };
+
+const PRIMARY_DESTINATIONS: readonly NavItem["to"][] = [
+  "/",
+  "/inbox",
+  "/cases",
+  "/agents",
+];
+
+/**
+ * Loads the main destinations' code and data once the page is idle, so the
+ * first click on each lands at once. The router keeps that data for the next
+ * visit and refreshes it in the background when it has gone stale.
+ */
+function usePreloadWhenIdle(destinations: readonly NavItem["to"][]) {
+  const router = useRouter();
+  useEffect(() => {
+    const preload = () => {
+      for (const to of destinations)
+        void router.preloadRoute({ to }).catch(() => undefined);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preload, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preload, 1000);
+    return () => window.clearTimeout(id);
+  }, [router, destinations]);
+}
 
 function isCurrent(pathname: string, to: string) {
   return pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
@@ -277,6 +306,7 @@ function ProductSidebar({
     select: (state) => state.location.pathname,
   });
   const switcher = useOrganizationSwitcher(organizations);
+  usePreloadWhenIdle(PRIMARY_DESTINATIONS);
   const [createOpen, setCreateOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const nav: readonly NavItem[] = [

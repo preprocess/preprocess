@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { AllCaughtUpArt, GoneArt } from "../../components/empty-art";
 
 import { useOrganizationId } from "../auth/auth-context";
+import { useAgentNotices } from "./agent-notices";
 import { orgApi } from "../auth/client";
 import { FIELDS, type Field } from "../settings/defaults-panel";
 import {
@@ -174,6 +175,7 @@ function EffectiveSettings({ agentSlug }: { agentSlug: string }) {
   const queryKey = ["agent-settings", organizationId, agentSlug];
   const settings = useQuery({
     queryKey,
+    meta: { notices: [...useAgentNotices("agents"), "settings:defaults"] },
     queryFn: () => orgApi<AgentSettingsBody>(organizationId, path),
   });
   const [error, setError] = useState<unknown>(null);
@@ -311,6 +313,7 @@ function AgentNetwork({ agentSlug }: { agentSlug: string }) {
   const queryKey = ["agent-network", organizationId, agentSlug];
   const network = useQuery({
     queryKey,
+    meta: { notices: [...useAgentNotices("agents"), "settings:network"] },
     queryFn: () => orgApi<AgentRules>(organizationId, path),
   });
   const [draft, setDraft] = useState<Rules | null>(null);

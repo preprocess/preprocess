@@ -225,6 +225,7 @@ export function SandboxesSection() {
   const canEdit = role === "owner" || role === "admin";
   const sandboxes = useQuery({
     queryKey: ["sandboxes", organizationId],
+    meta: { notices: ["settings:sandboxes"] },
     queryFn: () => orgApi<Sandboxes>(organizationId, "/sandboxes"),
   });
   const data = sandboxes.data;

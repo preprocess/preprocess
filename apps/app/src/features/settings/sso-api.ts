@@ -337,6 +337,7 @@ export function useSso() {
   const state = currentScenario().sso;
   return useQuery({
     queryKey: ["sso", organizationId, state],
+    meta: { notices: ["settings:sso"] },
     retry: false,
     queryFn: async () => {
       if (state === "live") return unwrap(await liveSso());
@@ -351,6 +352,7 @@ export function useSsoGroups(enabled: boolean) {
   const state = currentScenario().sso;
   return useQuery({
     queryKey: ["sso-groups", organizationId, state],
+    meta: { notices: ["settings:sso", "settings:groups"] },
     enabled,
     queryFn: () =>
       state === "live" ? liveGroups() : Promise.resolve(SEEDED_GROUPS),
