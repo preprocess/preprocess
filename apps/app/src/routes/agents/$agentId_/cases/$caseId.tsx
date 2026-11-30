@@ -1,4 +1,5 @@
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
+import { useMemo } from "react";
 
 import {
   AgentNotFound,
@@ -18,8 +19,10 @@ import {
 import { useAuth } from "../../../../features/auth/auth-context";
 import { FLUE_LAB_INPUT_SAMPLES } from "../../../../features/agent-cases/flue-lab-input-samples";
 import { currentScenario } from "../../../../scenarios/current-scenario";
+import { useOrgCases } from "../../../../features/agent-cases/live-cases";
 import {
   assigneeCandidates,
+  caseNeighbors,
   loadCaseRoomPage,
   orgCaseStatusSetter,
   setCaseAssignees,
@@ -39,12 +42,7 @@ export const Route = createFileRoute("/agents/$agentId_/cases/$caseId")({
   validateSearch: (search: Record<string, unknown>): CaseRoomSearch =>
     search.view === "review" ? { view: "review" } : {},
   loader: async ({ params }) => {
-    // Prev/next step through the list as it was last shown.
-    const page = await loadCaseRoomPage(
-      rememberedCasesSearch(),
-      params.agentId,
-      params.caseId,
-    );
+    const page = await loadCaseRoomPage(params.agentId, params.caseId);
     if (!page.agent) throw notFound();
     return { ...page, agent: page.agent };
   },
@@ -56,10 +54,18 @@ export const Route = createFileRoute("/agents/$agentId_/cases/$caseId")({
 function AgentCasePage() {
   const caseRef = Route.useParams();
   const { view } = Route.useSearch();
-  const { agent, item, neighbors, room, access, files } = Route.useLoaderData();
+  const { agent, room, access, files, directory, seeded } =
+    Route.useLoaderData();
+  const { cases } = useOrgCases(seeded, directory);
   const router = useRouter();
   const { organizationId } = useAuth();
   const { agentId, caseId } = caseRef;
+  const item = cases.find((candidate) => candidate.id === caseId) ?? null;
+  // Prev/next step through the list as it was last shown.
+  const neighbors = useMemo(
+    () => caseNeighbors(cases, rememberedCasesSearch(), caseId),
+    [cases, caseId],
+  );
   const refresh = async <T,>(result: Promise<T>) => {
     const value = await result;
     await router.invalidate();

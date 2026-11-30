@@ -53,6 +53,7 @@ import { sendInvitationEmail, sendMagicLinkEmail } from "./email.ts";
 import type { Env } from "./env.ts";
 import { purgeJob, snapshotPurge } from "./purge.ts";
 import { refuseWithoutPlan, SCIM_PATH, scimDirectory } from "./scim.ts";
+import { pokeSync } from "./sync/publish.ts";
 import {
   isDisposable,
   signupBlocked,
@@ -1313,6 +1314,8 @@ export const withAuth = async <T>(
     if (decided) {
       await track(env, decided.events);
       await identifyOrganizations(env, [...decided.organizations]);
+      // Members joined, left or changed role: who may see what changed.
+      for (const org of decided.organizations) await pokeSync(env, org);
       // A failed send is sent again by the minute cron (resumePurges).
       for (const org of decided.purges)
         await env.JOBS.send(purgeJob(org)).catch((error: unknown) =>

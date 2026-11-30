@@ -78,6 +78,9 @@ import { feedbackRoutes } from "./routes/feedback.ts";
 import { homeRoutes } from "./routes/home.ts";
 import { meRoutes } from "./routes/me.ts";
 import { buildTools, handleMcp, type Tool } from "./mcp-server.ts";
+import { syncHealth } from "./sync/health.ts";
+import { pokeSync } from "./sync/publish.ts";
+import { syncRoutes } from "./sync/route.ts";
 
 export { BuildQueue } from "./builds.ts";
 export { Counter } from "./counter.ts";
@@ -85,6 +88,8 @@ export { RateLimiter } from "./rate-limit.ts";
 export { Scheduler } from "./scheduler.ts";
 export { McpService } from "./mcp.ts";
 export { Platform } from "./platform.ts";
+export { OrgSync } from "./sync/org-sync.ts";
+export { SyncHealth } from "./sync/health.ts";
 
 const OPENAPI = {
   openapi: "3.1.0",
@@ -206,6 +211,14 @@ orgApi.use(async (c, next) => {
   );
 });
 orgApi.use(orgRateLimit);
+// Any write may have changed synced rows or who may see them: the
+// organization's sync object pulls once the request is done (design doc 11).
+orgApi.use(async (c, next) => {
+  await next();
+  if (c.req.method !== "GET" && c.req.method !== "HEAD")
+    c.executionCtx.waitUntil(pokeSync(c.env, c.var.org));
+});
+orgApi.route("/", syncRoutes);
 orgApi.route("/", organizationRoutes);
 orgApi.route("/", ssoRoutes);
 orgApi.route("/", groupRoutes);
@@ -281,6 +294,11 @@ orgApi.post("/mcp", async (c) => {
 orgApi.get("/mcp", (c) => c.body(null, 405, { allow: "POST" }));
 
 const v1 = new OpenAPIHono<{ Bindings: Env }>();
+// The live sync pipe's health, for the status page (sync/health.ts).
+v1.get("/sync/health", async (c) => {
+  const health = await syncHealth(c.env);
+  return c.json(health, health.ok ? 200 : 503, { "cache-control": "no-store" });
+});
 v1.route("/orgs/:org", orgApi);
 v1.route("/me", meRoutes);
 v1.route("/", mcpCallback);
@@ -413,6 +431,7 @@ const consume = async (
       else {
         await startQueuedCase(env, message.body);
         ctx.waitUntil(heartbeat(env, "case"));
+        ctx.waitUntil(pokeSync(env, message.body.organizationId));
       }
       message.ack();
     }

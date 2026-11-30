@@ -772,6 +772,8 @@ export default Alchemy.Stack(
         BUILDS: Cloudflare.DurableObject(durableObjects.BUILDS),
         SCHEDULER: Cloudflare.DurableObject(durableObjects.SCHEDULER),
         RATE_LIMITER: Cloudflare.DurableObject(durableObjects.RATE_LIMITER),
+        ORG_SYNC: Cloudflare.DurableObject(durableObjects.ORG_SYNC),
+        SYNC_HEALTH: Cloudflare.DurableObject(durableObjects.SYNC_HEALTH),
         RUNTIME: Cloudflare.WorkerEntrypoint(runtime),
         BUILDER: Cloudflare.WorkerEntrypoint(builder, "Builder"),
         PDF_RENDER: Cloudflare.WorkerEntrypoint(pdfRender),

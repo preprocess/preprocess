@@ -10,16 +10,14 @@ import {
   liveAssigneeCandidates,
   liveCase,
   liveCaseAccess,
-  liveCaseList,
   liveCaseRoomPage,
-  liveCasesPage,
   liveSetAssignees,
   liveStartCase,
   liveUploadFile,
   type AssigneeCandidate,
   type CaseAccess,
-  type LiveCaseListPage,
   type LiveCaseRoomPage,
+  liveCaseDirectory,
 } from "./case-api";
 import { getCaseFiles, getCaseRoom } from "./case-room-data";
 import {
@@ -49,19 +47,11 @@ export type CaseListGroup = {
   readonly total: number;
 };
 
-/** Rows the list fetches at a time as it scrolls. */
-export const CASE_BATCH_SIZE = 100;
-
-/**
- * One batch of the case list, already filtered, grouped, and sorted. The
- * list asks for the next batch with `nextCursor` as it nears the end, so
- * there are no pages; group totals cover every batch.
- */
+/** The case list as the search shows it, filtered, grouped and sorted. */
 export type CaseListPage = {
   readonly rows: readonly Case[];
   readonly groups: readonly CaseListGroup[];
   readonly total: number;
-  readonly nextCursor: string | null;
   /** Agents with at least one case, for the agent filter. */
   readonly agents: readonly string[];
   readonly counts: CaseFacetCounts;
@@ -71,7 +61,6 @@ export type CaseListPage = {
   readonly assignmentOptions: readonly string[];
   /** Whether the organization has any cases at all, before filters. */
   readonly hasCases: boolean;
-  readonly loadError: boolean;
 };
 
 export type CaseNeighbors = {
@@ -197,7 +186,10 @@ export type CaseFacetCounts = {
  * facets themselves don't narrow them, so a value's count stays put while
  * other values are picked.
  */
-function facetCounts(search: CasesInboxSearch): CaseFacetCounts {
+function facetCounts(
+  all: readonly Case[],
+  search: CasesInboxSearch,
+): CaseFacetCounts {
   const query = search.q.trim().toLowerCase();
   const status: Record<string, number> = {};
   const agent: Record<string, number> = {};
@@ -207,7 +199,7 @@ function facetCounts(search: CasesInboxSearch): CaseFacetCounts {
     counts[key] = (counts[key] ?? 0) + 1;
   };
   const anyStatus = { ...search, view: "all" as const, status: [] };
-  for (const item of seededCases()) {
+  for (const item of all) {
     if (matches(item, anyStatus, query)) bump(status, item.status);
     if (!matchesView(item, search, query)) continue;
     bump(agent, item.agentId);
@@ -226,9 +218,12 @@ function timeOf(item: Case, search: CasesInboxSearch) {
 }
 
 /** Every case the search selects, in display order: by group, then by time. */
-function orderedCases(search: CasesInboxSearch): Case[] {
+export function orderedCases(
+  all: readonly Case[],
+  search: CasesInboxSearch,
+): Case[] {
   const query = search.q.trim().toLowerCase();
-  return seededCases()
+  return all
     .filter((item) => matches(item, search, query))
     .sort((left, right) => {
       const leftKey = caseGroupKey(left, search.group);
@@ -243,61 +238,31 @@ function orderedCases(search: CasesInboxSearch): Case[] {
     });
 }
 
-function offsetOf(cursor: string | null | undefined) {
-  const offset = cursor ? Number.parseInt(cursor, 10) : 0;
-  return Number.isFinite(offset) && offset > 0 ? offset : 0;
-}
+/** What the Filter menu offers beside agents and statuses. */
+export type CaseListOptions = {
+  readonly awaiting: readonly string[];
+  readonly assignment: readonly string[];
+};
+
+/** The seeded filter options: every seeded team, and "none" and "any". */
+export const SEEDED_LIST_OPTIONS: CaseListOptions = {
+  awaiting: [AWAITING_NONE, ...CASE_GROUPS],
+  assignment: [UNASSIGNED_ANY, ...CASE_GROUPS],
+};
 
 /**
- * One batch of the list. Rows of `collapsed` groups are left out of the
- * batches (the cursor walks only the rows that show), but `groups` still
- * lists every group with its full total, so their headers draw at once.
+ * The list as the search shows it, from every case held locally: filtered,
+ * grouped, sorted and counted in memory, so a view or filter change never
+ * waits on the network. Rows of collapsed groups are left out, but `groups`
+ * still lists every group with its full total, so their headers draw.
  */
-export async function listOrgCases(
+export function caseListPage(
+  all: readonly Case[],
   search: CasesInboxSearch,
-  cursor?: string | null,
-  collapsed: ReadonlySet<string> = new Set(),
-): Promise<CaseListPage> {
-  if (!live()) return seededCaseList(search, cursor, collapsed);
-  return liveListPage(
-    await liveCaseList({
-      data: {
-        search,
-        cursor: cursor ?? null,
-        collapsed: [...collapsed],
-        limit: CASE_BATCH_SIZE,
-      },
-    }).catch(() => null),
-  );
-}
-
-/** A live batch as the list shows it; null is a batch that didn't load. */
-function liveListPage(page: LiveCaseListPage | null): CaseListPage {
-  if (page) return { ...page, assignmentOptions: [], loadError: false };
-  return {
-    rows: [],
-    groups: [],
-    total: 0,
-    nextCursor: null,
-    agents: [],
-    counts: { status: {}, agent: {}, awaiting: {}, unassigned: {} },
-    awaitingOptions: [],
-    assignmentOptions: [],
-    hasCases: false,
-    loadError: true,
-  };
-}
-
-function seededCaseList(
-  search: CasesInboxSearch,
-  cursor: string | null | undefined,
   collapsed: ReadonlySet<string>,
-): Promise<CaseListPage> {
-  const all = seededCases();
-  const ordered = orderedCases(search);
-  const shown = ordered.filter(
-    (item) => !collapsed.has(caseGroupKey(item, search.group)),
-  );
+  options: CaseListOptions,
+): CaseListPage {
+  const ordered = orderedCases(all, search);
   const groups: CaseListGroup[] = [];
   for (const item of ordered) {
     const key = caseGroupKey(item, search.group);
@@ -308,20 +273,18 @@ function seededCaseList(
       groups.push({ key, total: 1 });
     }
   }
-  const offset = offsetOf(cursor);
-  const end = offset + CASE_BATCH_SIZE;
-  return Promise.resolve({
-    rows: shown.slice(offset, end),
+  return {
+    rows: ordered.filter(
+      (item) => !collapsed.has(caseGroupKey(item, search.group)),
+    ),
     groups,
     total: ordered.length,
-    nextCursor: end < shown.length ? String(end) : null,
     agents: [...new Set(all.map((item) => item.agentId))].sort(),
-    counts: facetCounts(search),
-    awaitingOptions: [AWAITING_NONE, ...CASE_GROUPS],
-    assignmentOptions: [UNASSIGNED_ANY, ...CASE_GROUPS],
+    counts: facetCounts(all, search),
+    awaitingOptions: options.awaiting,
+    assignmentOptions: options.assignment,
     hasCases: all.length > 0,
-    loadError: currentScenario().cases === "load-error",
-  });
+  };
 }
 
 /**
@@ -391,39 +354,20 @@ function setOrgCaseStatus(
   return Promise.resolve(updated);
 }
 
-/**
- * The cases before and after this one in the list the search selects. Live,
- * that is the list's first batch; a case past it has no neighbors.
- */
-export async function getOrgCaseNeighbors(
+/** The cases before and after this one in the list the search selects. */
+export function caseNeighbors(
+  all: readonly Case[],
   search: CasesInboxSearch,
-  agentId: string,
-  caseId: string,
-): Promise<CaseNeighbors> {
-  return neighborsIn(
-    live() ? await listOrgCases(search) : null,
-    search,
-    agentId,
-    caseId,
-  );
-}
-
-function neighborsIn(
-  page: CaseListPage | null,
-  search: CasesInboxSearch,
-  agentId: string,
   caseId: string,
 ): CaseNeighbors {
-  // Live case links may name the agent by id or slug; the case id is unique.
-  const ordered = page ? page.rows : orderedCases(search);
-  const index = ordered.findIndex(
-    (item) => item.id === caseId && (page !== null || item.agentId === agentId),
-  );
+  const ordered = orderedCases(all, search);
+  // Case links may name the agent by id or slug; the case id is unique.
+  const index = ordered.findIndex((item) => item.id === caseId);
   return {
     prev: index > 0 ? (ordered[index - 1] ?? null) : null,
     next: index >= 0 ? (ordered[index + 1] ?? null) : null,
     index: index + 1,
-    total: page ? page.total : ordered.length,
+    total: ordered.length,
   };
 }
 
@@ -437,36 +381,30 @@ export function getCaseAccess(): Promise<CaseAccess> {
 }
 
 /*
- * Page loaders. Live, each page loads through one server function, so a
- * navigation reads the session and the organization's agents, groups and
- * members once; seeded scenarios compose the functions above.
+ * Page loaders. The case list itself is never loaded here: live, it comes
+ * from live sync (live-cases.ts); seeded, the loaders hand the seeded table
+ * over, so a seeded write shows after the router reloads.
  */
 
+/** Cases the seeded scenario holds; null when the list is live. */
+export const seededCaseTable = (): readonly Case[] | null =>
+  live() ? null : seededCases();
+
 /**
- * The case list's first batch and the person's case access; with
- * `agentSlug`, that agent's list and the agent itself.
+ * What the case list needs besides the cases: the person's case access, and
+ * with `agentSlug`, the agent itself. None of it depends on the search, so
+ * a view or filter change runs no loader.
  */
-export async function loadCasesPage(
-  search: CasesInboxSearch,
-  agentSlug: string | null = null,
-) {
-  const scoped = agentSlug ? { ...search, agent: [agentSlug] } : search;
-  if (live()) {
-    const { agent, page, access } = await liveCasesPage({
-      data: { search: scoped, agent: agentSlug, limit: CASE_BATCH_SIZE },
-    });
-    return {
-      agent: agentSlug ? caseAgent(agentSlug, agent) : null,
-      page: liveListPage(page),
-      access,
-    };
-  }
-  const [agent, page, access] = await Promise.all([
+/** Live cases' people and groups, loaded with the page so rows don't wait. */
+const caseDirectory = () => (live() ? liveCaseDirectory() : null);
+
+export async function loadCasesPage(agentSlug: string | null = null) {
+  const [agent, access, directory] = await Promise.all([
     agentSlug ? getCaseAgent(agentSlug) : null,
-    listOrgCases(scoped),
     getCaseAccess(),
+    caseDirectory(),
   ]);
-  return { agent, page, access };
+  return { agent, access, directory, seeded: seededCaseTable() };
 }
 
 /** The organization's agents and the person's case access. */
@@ -480,38 +418,33 @@ export async function loadAgentsPage() {
 }
 
 /**
- * The case room: its agent, the case, its neighbors in `search`'s list, the
- * room's work, the person's case access and the case's files.
+ * The case room: its agent, the room's work, the person's case access and the
+ * case's files. The case itself and its neighbors come from the case list.
  */
-export async function loadCaseRoomPage(
-  search: CasesInboxSearch,
-  agentId: string,
-  caseId: string,
-) {
-  if (live() && currentScenario()["case-work"] === "live") {
-    const page = JSON.parse(
-      await liveCaseRoomPage({
-        data: { agent: agentId, caseId, search, limit: CASE_BATCH_SIZE },
-      }),
-    ) as LiveCaseRoomPage;
+export async function loadCaseRoomPage(agentId: string, caseId: string) {
+  if (currentScenario()["case-work"] === "live") {
+    const [raw, directory] = await Promise.all([
+      liveCaseRoomPage({ data: { agent: agentId, caseId } }),
+      caseDirectory(),
+    ]);
+    const page = JSON.parse(raw) as LiveCaseRoomPage;
     return {
-      agent: page.agent,
-      item: page.item,
-      neighbors: neighborsIn(liveListPage(page.page), search, agentId, caseId),
+      agent: live() ? page.agent : await getCaseAgent(agentId),
       room: page.room,
       access: page.access,
       files: page.files,
+      directory,
+      seeded: seededCaseTable(),
     };
   }
-  const [agent, item, neighbors, room, access, files] = await Promise.all([
+  const [agent, room, access, files, directory] = await Promise.all([
     getCaseAgent(agentId),
-    getOrgCase(agentId, caseId),
-    getOrgCaseNeighbors(search, agentId, caseId),
     getCaseRoom(agentId, caseId),
     getCaseAccess(),
     getCaseFiles(agentId, caseId),
+    caseDirectory(),
   ]);
-  return { agent, item, neighbors, room, access, files };
+  return { agent, room, access, files, directory, seeded: seededCaseTable() };
 }
 
 /**

@@ -23,6 +23,7 @@
     "@preprocess/runmode": "catalog:",
     "@preprocess/sandbox": "workspace:*",
     "@preprocess/sdk": "workspace:*",
+    "@preprocess/sync": "workspace:*",
     "better-auth": "1.7.27",
     "croner": "^9.1.0",
     "drizzle-orm": "catalog:",

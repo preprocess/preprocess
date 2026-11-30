@@ -679,6 +679,8 @@ export const tenantTables = {
   organization_purge_objects: "organization_id",
   feedback: "organization_id",
   home_dismissals: "organization_id",
+  sync_heads: "organization_id",
+  sync_changes: "organization_id",
 } as const;
 
 export const ident = (name: string) =>

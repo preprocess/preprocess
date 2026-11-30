@@ -269,6 +269,10 @@ export const durableObjects = {
   SCHEDULER: "Scheduler",
   // Rate limits: one per organization, API key and client address.
   RATE_LIMITER: "RateLimiter",
+  // Live sync (design doc 11): one per organization, and one for the pipe's
+  // health.
+  ORG_SYNC: "OrgSync",
+  SYNC_HEALTH: "SyncHealth",
 } as const;
 
 // Durable Object classes the runtime Worker exports: one Pi Durable case

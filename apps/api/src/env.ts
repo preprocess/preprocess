@@ -8,6 +8,8 @@ import type { BuildQueue } from "./builds.ts";
 import type { Counter } from "./counter.ts";
 import type { RateLimiter } from "./rate-limit.ts";
 import type { Scheduler } from "./scheduler.ts";
+import type { SyncHealth } from "./sync/health.ts";
+import type { OrgSync } from "./sync/org-sync.ts";
 import type { OtelRetry } from "./otel.ts";
 import type { OutboxMessage } from "./outbox.ts";
 import type { EffectiveSettings } from "./settings.ts";
@@ -284,6 +286,10 @@ export type Env = PostHogEnv & {
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   // Schedules (scheduler.ts): one object per agent, and one per preview.
   SCHEDULER: DurableObjectNamespace<Scheduler>;
+  // Live sync (sync/org-sync.ts): one object per organization, and one for
+  // the pipe's health (sync/health.ts).
+  ORG_SYNC: DurableObjectNamespace<OrgSync>;
+  SYNC_HEALTH: DurableObjectNamespace<SyncHealth>;
   JOBS: Queue<Job>;
   // Case starts from the outbox (outbox.ts).
   CASES: Queue<OutboxMessage>;
