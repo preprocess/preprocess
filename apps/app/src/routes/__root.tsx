@@ -42,6 +42,7 @@ import { SettingsEmptyArtScope } from "../features/settings/kit";
 import { isOnboardingPath } from "../server/onboarding-path";
 import { ScenarioToolbar } from "../scenarios/scenario-toolbar";
 import { isPublicAuthPath } from "../server/public-auth-path";
+import { isUnknownPath } from "../server/unknown-path";
 
 import "@preprocess/ui/styles.css";
 import "../styles.css";
@@ -72,8 +73,9 @@ export const Route = createRootRoute({
       },
       {
         name: "description",
-        content: "Preprocess product application",
+        content: "Build, deploy and supervise agents that work cases.",
       },
+      { name: "robots", content: "noindex, nofollow" },
     ],
     links: [
       {
@@ -92,37 +94,40 @@ export const Route = createRootRoute({
   // Loaders run in parallel, so the active organization has to be set
   // before any of them asks the API for it. Only the document load needs it:
   // sign-in, invitations, and organization switches all reload the page.
-  beforeLoad: async ({ location }) => {
-    if (typeof document !== "undefined") return;
-    if (isPublicAuthPath(location.pathname)) return;
+  beforeLoad: async ({ location, matches }) => {
+    const unknownPath = isUnknownPath(matches);
+    if (typeof document !== "undefined") return { unknownPath };
+    if (isPublicAuthPath(location.pathname)) return { unknownPath };
     const session = await loadSession();
-    if (!session || session.organizationId) return;
+    if (!session || session.organizationId) return { unknownPath };
     const [first] = await loadOrganizations();
     if (first)
       await activateOrganization({ data: { organizationId: first.id } });
+    return { unknownPath };
   },
-  loader: async ({ location }) => {
+  loader: async ({ context, location }) => {
     const [sidebarOpen, monitoring, helpLinks] = await Promise.all([
       loadProductSidebarOpen(),
       loadMonitoring(),
       loadHelpLinks(),
     ]);
 
-    if (isPublicAuthPath(location.pathname)) {
-      return {
-        session: null,
-        inboxUnread: 0,
-        organizations: [],
-        sidebarOpen,
-        monitoring,
-        helpLinks,
-      };
-    }
+    const signedOut = {
+      session: null,
+      inboxUnread: 0,
+      organizations: [],
+      sidebarOpen,
+      monitoring,
+      helpLinks,
+    };
+    if (isPublicAuthPath(location.pathname)) return signedOut;
 
     // Every gate passes the page the person was going to along as `redirect`.
     const redirectTo = `${location.pathname}${location.searchStr}`;
     const session = await loadSession();
     if (!session) {
+      // A path no route matches is a 404 page for everyone, not sign-in.
+      if (context.unknownPath) return signedOut;
       // TanStack Router redirects are Response objects, not Error instances.
       throw redirect({
         href: `/sign-in?redirect=${encodeURIComponent(redirectTo)}`,
@@ -224,9 +229,7 @@ function RootComponent() {
   );
   // One shell for every product route, so navigating swaps only the page.
   const outlet =
-    isPublicAuthPath(pathname) ||
-    isOnboardingPath(pathname) ||
-    pathname === DEVICE_PATH ? (
+    !session || isOnboardingPath(pathname) || pathname === DEVICE_PATH ? (
       <Outlet />
     ) : (
       <ProductShell inboxUnread={inboxUnread}>

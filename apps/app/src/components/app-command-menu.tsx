@@ -34,7 +34,15 @@ import {
 } from "@preprocess/ui/lib/icons";
 import { useNavigate } from "@tanstack/react-router";
 import { useAuth } from "../features/auth/auth-context";
-import { useAdministers } from "../features/settings/use-role";
+import {
+  ADMIN_ROLES,
+  BUILDER_ROLES,
+  deniedTo,
+} from "../features/settings/settings-nav";
+import {
+  type SettingsRole,
+  useSettingsRole,
+} from "../features/settings/use-role";
 import { useEffect, useMemo, useState } from "react";
 
 import type { OrganizationSwitcher } from "./product-shell";
@@ -61,7 +69,7 @@ const PAGES: readonly {
   group: string;
   icon: CommandMenuItemData["icon"];
   keywords?: readonly string[];
-  adminOnly?: true;
+  roles?: readonly SettingsRole[];
 }[] = [
   {
     to: "/inbox",
@@ -99,14 +107,14 @@ const PAGES: readonly {
     group: "Security",
     icon: Shield,
     keywords: ["audit", "events", "verify"],
-    adminOnly: true,
+    roles: ADMIN_ROLES,
   },
   {
     to: "/settings/organization/api-keys",
     label: "API & webhooks",
     group: "Developers",
     icon: BadgeCheck,
-    adminOnly: true,
+    roles: ADMIN_ROLES,
     keywords: [
       "api keys",
       "byok",
@@ -134,14 +142,14 @@ const PAGES: readonly {
       "deploy",
       "app",
     ],
-    adminOnly: true,
+    roles: ADMIN_ROLES,
   },
   {
     to: "/settings/organization/secrets",
     label: "Secrets",
     group: "Runtime",
     icon: Shield,
-    adminOnly: true,
+    roles: ADMIN_ROLES,
     keywords: ["environment", "env", "variables"],
   },
   {
@@ -149,6 +157,7 @@ const PAGES: readonly {
     label: "Network",
     group: "Runtime",
     icon: Globe,
+    roles: BUILDER_ROLES,
     keywords: ["allowlist", "blocklist", "internet", "urls"],
   },
   {
@@ -156,6 +165,7 @@ const PAGES: readonly {
     label: "Sandboxes",
     group: "Runtime",
     icon: Monitor,
+    roles: BUILDER_ROLES,
     keywords: ["docker", "container", "image"],
   },
 ];
@@ -200,22 +210,22 @@ export function AppCommandMenu({
   const { signOut } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
   const dark = resolvedTheme === "dark";
-  const administers = useAdministers() === true;
+  const role = useSettingsRole();
 
   const items = useMemo((): CommandMenuItemData[] => {
-    const pages = PAGES.filter((page) => !page.adminOnly || administers).map(
-      (page): CommandMenuItemData => ({
-        value: page.to,
-        label: page.label,
-        action: `Open ${page.label}`,
-        group: page.group,
-        icon: page.icon,
-        keywords: page.keywords,
-        onSelect: () => {
-          void navigate({ to: page.to });
-        },
-      }),
-    );
+    const pages = PAGES.filter(
+      (page) => !page.roles || (role !== undefined && !deniedTo(page, role)),
+    ).map((page): CommandMenuItemData => ({
+      value: page.to,
+      label: page.label,
+      action: `Open ${page.label}`,
+      group: page.group,
+      icon: page.icon,
+      keywords: page.keywords,
+      onSelect: () => {
+        void navigate({ to: page.to });
+      },
+    }));
     const organizations = switcher.organizations
       .filter((candidate) => candidate.id !== switcher.current.id)
       .map((candidate): CommandMenuItemData => ({
@@ -256,15 +266,7 @@ export function AppCommandMenu({
         },
       },
     ];
-  }, [
-    administers,
-    dark,
-    navigate,
-    onCreateOrganization,
-    setTheme,
-    signOut,
-    switcher,
-  ]);
+  }, [role, dark, navigate, onCreateOrganization, setTheme, signOut, switcher]);
 
   return (
     <CommandMenuDialog
