@@ -463,7 +463,7 @@ function Steps({
     steps.find((s) => s.id === defaultSpan(trace, steps));
   const rows = flatten(steps, collapsed);
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <SettingsCard className="flex flex-col py-1">
         <div className="hidden grid-cols-[minmax(0,1fr)_120px_56px] gap-3 px-4 pt-2 pb-1 text-caption text-muted-foreground md:grid">
           <span>Step</span>
