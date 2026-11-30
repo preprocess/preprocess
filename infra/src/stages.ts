@@ -187,8 +187,6 @@ export const billingOrgs: Partial<
     internal: [
       "org_01m8ar0hemfahb99w1a60fp0a7",
       "org_01m8aqtaf5eh1b069gww7vp2cf",
-      // PRE-202 test, remove after check.
-      "org_01m8nqd0zsenbtqhsxcjqfrf3j",
     ],
     enforced: [],
   },
