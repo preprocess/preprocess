@@ -178,12 +178,24 @@ so it shows no spinner or skeleton; an update changes rows in place.
 | `members` | The API, `settings:members`, `settings:groups`, `settings:billing` |
 | Waiting items | Synced inbox, oldest first |
 | Billing tiles and cards | `/billing` queries, `settings:billing` (Owners) |
+| `setup` (first-run setup) | The API: `deployments`, `agents`, `settings:members` (invitations), `settings:groups` and `settings:sso` notices |
+| `setup.firstCase` | Synced cases: the first agent's first production case |
 
 The API's part is `GET /v1/orgs/{org}/home?omit=synced`: the public
 response, with `cases`, `today` and `activity` null, agents' `hours` empty,
 and the two cards left out, so the API runs none of the case queries the rows
-replace. `deploys` is today's deploy count on its own. Without `omit` the
+replace; `setup.firstCase` is null there too. `deploys` is today's deploy count on its own. Without `omit` the
 endpoint answers as before.
+
+`setup.cli` (the person signed in with `preprocess login`) has no notice:
+it shows on the next refresh of the API's part, at the latest the deploy
+that follows. Billing usage and the credit balance change as cases run, with
+no notice either, so Home refreshes them in the background once they are
+30 s old; the tiles keep their last values meanwhile.
+
+A document load of Home asks the API for six things at once, the Workers
+limit: the root loader's organization list and `/billing` (after the
+session), and Home's `home?omit=synced`, seed, `/groups` and `/members`.
 
 **Client API** (`apps/app/src/features/home`), for pages that build on
 Home. `HomePage` still takes `{ load: HomeLoad, firstName }`, and `HomeData`
