@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { FluidProvider } from "@preprocess/ui/lib/fluid-provider";
 import { createServerFn } from "@tanstack/react-start";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
@@ -36,6 +36,7 @@ import {
 } from "../features/monitoring/posthog";
 import { setActiveOrganization } from "../lib/active-organization";
 import { onDataChanged } from "../lib/data-changed";
+import { queryClient } from "../lib/query-client";
 import { useSyncNotices } from "../lib/sync/notice";
 import { loadRequiredCheckout } from "../features/organizations/billing";
 import { OrganizationsProvider } from "../features/organizations/organizations-context";
@@ -191,11 +192,6 @@ export const Route = createRootRoute({
   shellComponent: RootDocument,
   component: RootComponent,
   notFoundComponent: PageNotFound,
-});
-
-// Settings data from the API. One client per browser tab.
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, retry: false } },
 });
 
 function RootComponent() {
