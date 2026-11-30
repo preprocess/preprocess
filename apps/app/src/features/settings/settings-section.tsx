@@ -22,7 +22,7 @@ function SettingsPage({ group }: { group: string }) {
   const page = currentSettingsPage(pathname);
   const denied = deniedTo(page, useSettingsRole());
   return (
-    <SettingsChrome>
+    <SettingsChrome wide={page?.wide}>
       <div className="flex flex-col gap-12">
         <div className="flex flex-col gap-4">
           <SettingsSwitcher />

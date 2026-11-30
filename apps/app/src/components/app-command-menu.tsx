@@ -18,6 +18,7 @@ import {
   BadgeCheck,
   OrbitSparkle,
   Folder4,
+  Gauge,
   Globe,
   Inbox,
   Monitor,
@@ -60,6 +61,7 @@ type AppPath =
   | "/settings/organization/identity"
   | "/settings/organization/api-keys"
   | "/settings/organization/integrations"
+  | "/settings/organization/observability"
   | "/settings/organization/policies"
   | "/settings/organization/secrets";
 
@@ -161,6 +163,22 @@ const PAGES: readonly {
       "app",
     ],
     roles: ADMIN_ROLES,
+  },
+  {
+    to: "/settings/organization/observability",
+    label: "Observability",
+    group: "Developers",
+    icon: Gauge,
+    roles: BUILDER_ROLES,
+    keywords: [
+      "runs",
+      "traces",
+      "logs",
+      "health",
+      "opentelemetry",
+      "otel",
+      "export",
+    ],
   },
   {
     to: "/settings/organization/policies",

@@ -40,7 +40,7 @@ type Page = {
     | "/settings/organization/policies"
     | "/settings/organization/identity"
     | "/settings/organization/audit"
-    | "/settings/organization/opentelemetry"
+    | "/settings/organization/observability"
     | "/settings/organization/billing"
     | "/settings/organization/api-keys"
     | "/settings/organization/integrations"
@@ -51,6 +51,8 @@ type Page = {
   roles?: readonly SettingsRole[];
   also?: readonly string[];
   anchors?: readonly { id: string; label: string }[];
+  // The wide chrome (max-w-6xl) for pages whose tables need the width.
+  wide?: true;
 };
 
 export const POLICY_SECTIONS = [
@@ -122,9 +124,10 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
         roles: ADMIN_ROLES,
       },
       {
-        to: "/settings/organization/opentelemetry",
-        label: "OpenTelemetry export",
-        roles: ADMIN_ROLES,
+        to: "/settings/organization/observability",
+        label: "Observability",
+        roles: BUILDER_ROLES,
+        wide: true,
       },
     ],
   },
