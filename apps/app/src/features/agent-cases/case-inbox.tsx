@@ -89,9 +89,10 @@ import { AssigneeStack, NeedsAssignmentTag } from "./assignee-stack";
 import { CaseStatusIcon } from "./case-status-icon";
 import {
   caseGroupKey,
-  listOrgCases,
+  caseListPage,
   type CaseListPage,
 } from "./list-org-cases";
+import { useOrgCases } from "./live-cases";
 
 const VIEW_LABEL: Record<CasesView, string> = {
   all: "All",
@@ -602,8 +603,6 @@ const HEADER_HEIGHT = 36;
 /** Space under every row and header: the 4px every list in the app uses. */
 const ITEM_GAP = 4;
 const LIST_PADDING = 8;
-/** Fetch the next batch while this many entries remain below the view. */
-const LOAD_AHEAD = 20;
 
 type ListEntry =
   | {
@@ -617,10 +616,9 @@ type ListEntry =
 /**
  * Headers and the rows under them, in display order. Headers come from
  * `groups`, which lists every group with its total, so a collapsed group
- * shows its header without any of its rows loaded. An open group's rows
- * follow its header; the list stops at the first open group that hasn't
- * finished loading, since later groups come after the rest of it. `row`
- * counts only the rows shown, so the keyboard steps over collapsed groups.
+ * shows its header without its rows. An open group's rows follow its
+ * header. `row` counts only the rows shown, so the keyboard steps over
+ * collapsed groups.
  */
 function listEntries(
   rows: readonly Case[],
@@ -654,9 +652,7 @@ function listEntries(
       collapsed: isCollapsed,
     });
     if (isCollapsed) continue;
-    const loaded = byGroup.get(group.key) ?? [];
-    loaded.forEach(pushRow);
-    if (loaded.length < group.total) break;
+    (byGroup.get(group.key) ?? []).forEach(pushRow);
   }
   return { entries, shown };
 }
@@ -666,8 +662,8 @@ function entrySize(entry: ListEntry | undefined) {
 }
 
 /**
- * The list as Linear draws it: one scroll, no pages. Only rows near the
- * view mount, and the next batch loads as the end comes into view.
+ * The list as Linear draws it: one scroll, no pages. Every row is in the
+ * tab already; only rows near the view mount.
  */
 function CaseRows({
   rows,
@@ -676,8 +672,6 @@ function CaseRows({
   collapsed,
   onToggleGroup,
   scrollElement,
-  hasMore,
-  onLoadMore,
   showAgent,
 }: Readonly<{
   showAgent: boolean;
@@ -687,8 +681,6 @@ function CaseRows({
   collapsed: ReadonlySet<string>;
   onToggleGroup: (key: string) => void;
   scrollElement: HTMLElement | null;
-  hasMore: boolean;
-  onLoadMore: () => void;
 }>) {
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -718,13 +710,6 @@ function CaseRows({
     paddingEnd: LIST_PADDING,
   });
   const items = virtualizer.getVirtualItems();
-  const lastIndex = items.at(-1)?.index ?? 0;
-
-  // onLoadMore changes with each batch and when a fetch settles, so this
-  // checks again until the end of the list is out of reach.
-  useEffect(() => {
-    if (hasMore && lastIndex >= entries.length - LOAD_AHEAD) onLoadMore();
-  }, [entries.length, hasMore, lastIndex, onLoadMore]);
 
   // The keyboard moves the same highlight the pointer does; the hover hook
   // owns the index so the two never fight over it.
@@ -806,36 +791,8 @@ function CaseRows({
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
-/** The rows loaded so far for one first page and one set of collapsed
- *  groups. Changing either starts the list again from the top. */
-type LoadedList = {
-  readonly page: CaseListPage;
-  readonly collapsed: ReadonlySet<string>;
-  readonly rows: readonly Case[];
-  readonly nextCursor: string | null;
-  /** False until the first batch that skips the collapsed groups lands. */
-  readonly ready: boolean;
-};
-
-function freshList(
-  page: CaseListPage,
-  collapsed: ReadonlySet<string>,
-): LoadedList {
-  // The route's first page skips nothing, so it only serves when no group
-  // is collapsed; otherwise the list fetches its own first batch.
-  return collapsed.size === 0
-    ? {
-        page,
-        collapsed,
-        rows: page.rows,
-        nextCursor: page.nextCursor,
-        ready: true,
-      }
-    : { page, collapsed, rows: [], nextCursor: null, ready: false };
-}
-
 export function CaseInbox({
-  page,
+  seeded,
   search,
   onSearchChange,
   agent,
@@ -845,24 +802,31 @@ export function CaseInbox({
   agent?: OrgAgentDetail;
   /** The agents the person may start cases for; the Add button shows for them. */
   startAgents: readonly string[];
-  page: CaseListPage;
+  /** Seeded dev scenarios' cases; null reads the organization's live cases. */
+  seeded: readonly Case[] | null;
   search: CasesInboxSearch;
   onSearchChange: (
     next: Partial<CasesInboxSearch>,
     meta?: { replace?: boolean },
   ) => void;
 }>) {
-  const hasCases = page.total > 0;
+  const { cases, ready, status, options } = useOrgCases(seeded);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const [collapsed, toggleGroup] = useCollapsedGroups(search.group);
-  const [list, setList] = useState(() => freshList(page, collapsed));
-  const [loading, setLoading] = useState(false);
-  const current =
-    list.page === page && list.collapsed === collapsed
-      ? list
-      : freshList(page, collapsed);
-  if (current !== list) setList(current);
+  const agentId = agent?.id;
+  const scoped = useMemo(
+    () =>
+      agentId === undefined
+        ? cases
+        : cases.filter((item) => item.agentId === agentId),
+    [cases, agentId],
+  );
+  const page = useMemo(
+    () => caseListPage(scoped, search, collapsed, options),
+    [scoped, search, collapsed, options],
+  );
+  const hasCases = page.total > 0;
 
   useEffect(() => {
     rememberCasesSearch(search);
@@ -876,51 +840,8 @@ export function CaseInbox({
     );
   }, [hasCases]);
 
-  const sameList = (state: LoadedList) =>
-    state.page === page && state.collapsed === collapsed;
-
-  // With groups collapsed, fetch a first batch that skips them.
-  useEffect(() => {
-    if (current.ready) return;
-    let live = true;
-    void listOrgCases(search, null, collapsed).then((next) => {
-      if (!live) return;
-      setList((state) =>
-        sameList(state)
-          ? {
-              ...state,
-              rows: next.rows,
-              nextCursor: next.nextCursor,
-              ready: true,
-            }
-          : state,
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [current.ready, page, collapsed, search]);
-
-  const loadMore = useCallback(() => {
-    const cursor = current.nextCursor;
-    if (!cursor || !current.ready || loading) return;
-    setLoading(true);
-    void listOrgCases(search, cursor, collapsed)
-      .then((next) => {
-        setList((state) =>
-          sameList(state) && state.nextCursor === cursor
-            ? {
-                ...state,
-                rows: [...state.rows, ...next.rows],
-                nextCursor: next.nextCursor,
-              }
-            : state,
-        );
-      })
-      .finally(() => setLoading(false));
-  }, [current, loading, search, collapsed, page]);
-
-  const emptyKind = page.loadError
+  const unavailable = status === "signed-out";
+  const emptyKind = unavailable
     ? "unavailable"
     : page.hasCases
       ? "no-match"
@@ -950,6 +871,11 @@ export function CaseInbox({
   );
   const toolbar = (
     <div className="flex items-center gap-2">
+      {status === "reconnecting" ? (
+        <span className="text-caption text-muted-foreground" role="status">
+          Reconnecting…
+        </span>
+      ) : null}
       <div className="hidden md:block">{statusTabs}</div>
       {/* The buttons share one hover highlight, indexed left to right. */}
       <Toolbar label="Case options">
@@ -1011,7 +937,7 @@ export function CaseInbox({
       />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <EmptyPresence>
-          {hasCases && !page.loadError ? null : (
+          {!ready || (hasCases && !unavailable) ? null : (
             <CaseInboxEmpty
               agentScoped={agentScoped}
               kind={emptyKind}
@@ -1039,10 +965,8 @@ export function CaseInbox({
               <CaseRows
                 collapsed={collapsed}
                 groups={page.groups}
-                hasMore={current.nextCursor !== null}
-                onLoadMore={loadMore}
                 onToggleGroup={toggleGroup}
-                rows={current.rows}
+                rows={page.rows}
                 scrollElement={scrollElement}
                 search={search}
                 showAgent={!agentScoped}

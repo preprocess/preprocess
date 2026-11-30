@@ -7,7 +7,6 @@ import {
   type Case,
   type CaseStatus,
 } from "./case";
-import type { CasesInboxSearch } from "./case-inbox-search";
 import type {
   ApprovalDecision,
   CaseRoomState,
@@ -49,10 +48,10 @@ const API_STATUSES: Record<CaseStatus, readonly ApiStatus[]> = {
   Done: ["completed", "failed", "cancelled"],
 };
 
-const appStatus = (status: ApiStatus): CaseStatus =>
+export const appStatus = (status: ApiStatus): CaseStatus =>
   CASE_STATUSES.find((s) => API_STATUSES[s].includes(status)) ?? "Active";
 
-type ApiGroup = { id: string; slug: string; name: string };
+export type ApiGroup = { id: string; slug: string; name: string };
 
 type ApiCaseSummary = {
   id: string;
@@ -81,35 +80,11 @@ type ApiCaseList = {
   };
 };
 
-type ApiMember = {
+export type ApiMember = {
   userId: string;
   name: string;
   email: string;
   groups: ApiGroup[];
-};
-
-/** The API's filters for one list query. */
-type ListQuery = {
-  readonly status?: readonly ApiStatus[];
-  readonly agent?: readonly string[];
-  readonly waitingOn?: readonly string[];
-};
-
-/** What `list-org-cases.ts` renders, as the API serves it. */
-export type LiveCaseListPage = {
-  readonly rows: readonly Case[];
-  readonly groups: readonly { key: string; total: number }[];
-  readonly total: number;
-  readonly nextCursor: string | null;
-  readonly agents: readonly string[];
-  readonly counts: {
-    readonly status: Readonly<Record<string, number>>;
-    readonly agent: Readonly<Record<string, number>>;
-    readonly awaiting: Readonly<Record<string, number>>;
-    readonly unassigned: Readonly<Record<string, number>>;
-  };
-  readonly awaitingOptions: readonly string[];
-  readonly hasCases: boolean;
 };
 
 const server = createServerOnlyFn(() => import("../../server/api.server"));
@@ -138,11 +113,6 @@ async function apiError(response: Response) {
     message: body?.error?.message ?? `The request failed (${response.status}).`,
   };
 }
-
-const sum = (
-  counts: Record<ApiStatus, number>,
-  statuses: readonly ApiStatus[],
-) => statuses.reduce((total, status) => total + (counts[status] ?? 0), 0);
 
 const peopleById = (members: readonly ApiMember[]) =>
   new Map(members.map((member) => [member.userId, member]));
@@ -179,204 +149,6 @@ function toCase(
     updatedAt: item.updatedAt,
   };
 }
-
-/** The statuses the tab shows. */
-const viewStatuses = (search: CasesInboxSearch) =>
-  CASE_STATUSES.filter(
-    (status) => search.view === "all" || search.view === status.toLowerCase(),
-  );
-
-/** The statuses the tab and the Status filter leave in. */
-const shownStatuses = (search: CasesInboxSearch) =>
-  viewStatuses(search).filter(
-    (status) => search.status.length === 0 || search.status.includes(status),
-  );
-
-const apiStatuses = (statuses: readonly CaseStatus[]) =>
-  statuses.flatMap((status) => API_STATUSES[status]);
-
-type ListCursor = { readonly group: number; readonly cursor: string | null };
-
-function readCursor(raw: string | null): ListCursor {
-  if (!raw) return { group: 0, cursor: null };
-  try {
-    const parsed = JSON.parse(atob(raw)) as ListCursor;
-    return { group: Number(parsed.group) || 0, cursor: parsed.cursor ?? null };
-  } catch {
-    return { group: 0, cursor: null };
-  }
-}
-
-/**
- * One batch of the list. The API orders by time alone, so each group of the
- * list (a status, an agent, or everything) is its own query, walked in group
- * order; the cursor holds the group and the API's cursor within it. Totals
- * and facet counts come from the API's per-status counts. The API can't yet
- * filter for cases waiting on no one or needing assignment, so the live list
- * doesn't offer those filters.
- */
-type CaseListInput = {
-  search: CasesInboxSearch;
-  cursor: string | null;
-  collapsed: string[];
-  limit: number;
-};
-
-async function caseList(data: CaseListInput): Promise<LiveCaseListPage> {
-  const { search, collapsed, limit } = data;
-  const { activeOrganizationId } = await server();
-  const [organizationId, orgGroups, agents, members] = await Promise.all([
-    activeOrganizationId(),
-    getJson<ApiGroup[]>("/groups"),
-    getJson<{ slug: string }[]>("/agents"),
-    getJson<ApiMember[]>("/members"),
-  ]);
-  const people = peopleById(members);
-  const environment = search.env === "previews" ? "preview" : "production";
-
-  const list = (
-    query: ListQuery & { q?: string },
-    size: number,
-    cursor?: string | null,
-    facets: ("agent" | "waitingOn")[] = [],
-  ) => {
-    const params = new URLSearchParams({
-      environment,
-      sort: search.sort,
-      dir: search.dir,
-      limit: String(size),
-    });
-    if (query.q) params.set("q", query.q);
-    if (query.status?.length) params.set("status", query.status.join(","));
-    if (query.agent?.length) params.set("agent", query.agent.join(","));
-    if (query.waitingOn?.length)
-      params.set("waitingOn", query.waitingOn.join(","));
-    if (cursor) params.set("cursor", cursor);
-    if (facets.length) params.set("facets", facets.join(","));
-    return getJson<ApiCaseList>(`/cases?${params}`);
-  };
-  const q = search.q.trim() || undefined;
-
-  const view = apiStatuses(viewStatuses(search));
-  const shown = shownStatuses(search);
-  const statuses = apiStatuses(shown);
-  const filters = {
-    q,
-    agent: search.agent,
-    waitingOn: orgGroups
-      .filter((group) => search.awaiting.includes(group.name))
-      .map((group) => group.slug),
-  };
-  const slugs = agents.map((agent) => agent.slug);
-
-  // Counts come from at most three requests, each with per-agent and
-  // per-group facets: everything, the search alone, and every filter.
-  const anyFilter = Boolean(
-    q || filters.agent.length || filters.waitingOn.length,
-  );
-  const everything = list({}, 1, null, q ? [] : ["agent", "waitingOn"]);
-  const [unfilteredPage, searched, filteredPage] = await Promise.all([
-    everything,
-    q ? list({ q }, 1, null, ["agent", "waitingOn"]) : everything,
-    anyFilter
-      ? list(filters, 1, null, search.group === "agent" ? ["agent"] : [])
-      : everything,
-  ]);
-  const unfiltered = unfilteredPage.counts;
-  const filtered = filteredPage.counts;
-  const none = Object.fromEntries(
-    Object.keys(unfiltered).map((status) => [status, 0]),
-  ) as ApiCaseList["counts"];
-  const byAgent = slugs.map((slug) => searched.facets?.agent?.[slug] ?? none);
-  const byGroup = orgGroups.map(
-    (group) => searched.facets?.waitingOn?.[group.slug] ?? none,
-  );
-  const agentTotals =
-    search.group === "agent"
-      ? (search.agent.length ? search.agent : slugs).map((slug) => ({
-          slug,
-          total: sum(filteredPage.facets?.agent?.[slug] ?? none, statuses),
-        }))
-      : [];
-
-  const groups: { key: string; total: number; query: ListQuery }[] =
-    search.group === "status"
-      ? shown.map((status) => ({
-          key: status,
-          total: sum(filtered, API_STATUSES[status]),
-          query: { ...filters, status: API_STATUSES[status] },
-        }))
-      : search.group === "agent"
-        ? agentTotals.map(({ slug, total }) => ({
-            key: slug,
-            total,
-            query: { ...filters, agent: [slug], status: statuses },
-          }))
-        : [
-            {
-              key: "all",
-              total: sum(filtered, statuses),
-              query: { ...filters, status: statuses },
-            },
-          ];
-  const listed = groups.filter((group) => group.total > 0);
-
-  const rows: Case[] = [];
-  let at = readCursor(data.cursor);
-  let nextCursor: string | null = null;
-  while (at.group < listed.length) {
-    const group = listed[at.group];
-    if (collapsed.includes(group.key)) {
-      at = { group: at.group + 1, cursor: null };
-      continue;
-    }
-    if (rows.length >= limit) {
-      nextCursor = btoa(JSON.stringify(at));
-      break;
-    }
-    const page = await list(group.query, limit - rows.length, at.cursor);
-    rows.push(
-      ...page.items.map((item) => toCase(organizationId, item, people)),
-    );
-    at = page.nextCursor
-      ? { group: at.group, cursor: page.nextCursor }
-      : { group: at.group + 1, cursor: null };
-  }
-
-  return {
-    rows,
-    groups: listed.map(({ key, total }) => ({ key, total })),
-    total: listed.reduce((total, group) => total + group.total, 0),
-    nextCursor,
-    agents: slugs.filter((_, index) =>
-      Object.values(byAgent[index]).some((n) => n > 0),
-    ),
-    counts: {
-      status: Object.fromEntries(
-        CASE_STATUSES.map((status) => [
-          status,
-          sum(filtered, API_STATUSES[status]),
-        ]),
-      ),
-      agent: Object.fromEntries(
-        slugs.map((slug, index) => [slug, sum(byAgent[index], view)]),
-      ),
-      awaiting: Object.fromEntries(
-        orgGroups.map((group, index) => [
-          group.name,
-          sum(byGroup[index], view),
-        ]),
-      ),
-      unassigned: {},
-    },
-    awaitingOptions: orgGroups.map((group) => group.name),
-    hasCases: Object.values(unfiltered).some((n) => n > 0),
-  };
-}
-
-export const liveCaseList = createServerFn({ method: "GET" })
-  .validator((input: CaseListInput) => input)
-  .handler(({ data }) => caseList(data));
 
 /** One case as the list shows it, or null when the caller can't see it. */
 export async function caseById(caseId: string): Promise<Case | null> {
@@ -876,36 +648,6 @@ export const liveSearchOptions = createServerFn({ method: "POST" })
     };
   });
 
-/**
- * Pages whose loaders need several of the reads above get them from one
- * server function, so serving the page reads the session and the
- * organization's agents, groups and members once (`api.server.ts`).
- */
-
-const firstBatch = (search: CasesInboxSearch, limit: number) =>
-  caseList({ search, cursor: null, collapsed: [], limit }).catch(() => null);
-
-/**
- * The case list's first batch, with what the person may do to cases and, on
- * an agent's case list, the agent. A null page means the list didn't load.
- */
-export const liveCasesPage = createServerFn({ method: "GET" })
-  .validator(
-    (input: {
-      search: CasesInboxSearch;
-      agent: string | null;
-      limit: number;
-    }) => input,
-  )
-  .handler(async ({ data }) => {
-    const [agent, page, access] = await Promise.all([
-      data.agent ? orgAgent(data.agent) : null,
-      firstBatch(data.search, data.limit),
-      caseAccess(),
-    ]);
-    return { agent, page, access };
-  });
-
 /** The organization's agents, with what the person may do to cases. */
 export const liveAgentsPage = createServerFn({ method: "GET" }).handler(
   async () => {
@@ -914,11 +656,9 @@ export const liveAgentsPage = createServerFn({ method: "GET" }).handler(
   },
 );
 
-/** Everything the case room loads; `page` is the list its neighbors come from. */
+/** Everything the case room loads besides the case, which live sync holds. */
 export type LiveCaseRoomPage = {
   readonly agent: OrgAgentDetail | null;
-  readonly item: Case | null;
-  readonly page: LiveCaseListPage | null;
   readonly room: CaseRoomState;
   readonly access: CaseAccess;
   readonly files: CaseFile[];
@@ -926,23 +666,40 @@ export type LiveCaseRoomPage = {
 
 /** The case room as JSON text, since the room's answers are any JSON. */
 export const liveCaseRoomPage = createServerFn({ method: "GET" })
-  .validator(
-    (input: {
-      agent: string;
-      caseId: string;
-      search: CasesInboxSearch;
-      limit: number;
-    }) => input,
-  )
+  .validator((input: { agent: string; caseId: string }) => input)
   .handler(async ({ data }): Promise<string> => {
-    const [agent, item, page, room, access, files] = await Promise.all([
+    const [agent, room, access, files] = await Promise.all([
       orgAgent(data.agent),
-      caseById(data.caseId),
-      firstBatch(data.search, data.limit),
       caseRoom(data.caseId),
       caseAccess(),
       caseFiles(data.caseId),
     ]);
-    const result: LiveCaseRoomPage = { agent, item, page, room, access, files };
+    const result: LiveCaseRoomPage = { agent, room, access, files };
     return JSON.stringify(result);
   });
+
+/**
+ * Who synced cases name by id: the organization's groups, and its members
+ * with their groups, for assignee names and the Awaiting filter.
+ */
+export const liveCaseDirectory = createServerFn({ method: "GET" }).handler(
+  async () => {
+    const [groups, members] = await Promise.all([
+      getJson<ApiGroup[]>("/groups"),
+      getJson<ApiMember[]>("/members"),
+    ]);
+    return {
+      groups: groups.map(({ id, slug, name }) => ({ id, slug, name })),
+      members: members.map(({ userId, name, email, groups: g }) => ({
+        userId,
+        name,
+        email,
+        groups: g.map(({ id, slug, name: groupName }) => ({
+          id,
+          slug,
+          name: groupName,
+        })),
+      })),
+    };
+  },
+);
