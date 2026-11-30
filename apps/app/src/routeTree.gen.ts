@@ -55,6 +55,7 @@ import { Route as SettingsAccountSplatRouteImport } from "./routes/settings/acco
 import { Route as SettingsOrganizationIndexRouteImport } from "./routes/settings/organization/index";
 import { Route as SettingsOrganizationSplatRouteImport } from "./routes/settings/organization/$";
 import { Route as SettingsOrganizationApiKeysRouteImport } from "./routes/settings/organization/api-keys";
+import { Route as SettingsOrganizationAuditRouteImport } from "./routes/settings/organization/audit";
 import { Route as SettingsOrganizationAuditLogsRouteImport } from "./routes/settings/organization/audit-logs";
 import { Route as SettingsOrganizationBillingRouteImport } from "./routes/settings/organization/billing";
 import { Route as SettingsOrganizationDefaultsRouteImport } from "./routes/settings/organization/defaults";
@@ -320,6 +321,12 @@ const SettingsOrganizationApiKeysRoute =
     path: "/api-keys",
     getParentRoute: () => SettingsOrganizationRoute,
   } as any);
+const SettingsOrganizationAuditRoute =
+  SettingsOrganizationAuditRouteImport.update({
+    id: "/audit",
+    path: "/audit",
+    getParentRoute: () => SettingsOrganizationRoute,
+  } as any);
 const SettingsOrganizationAuditLogsRoute =
   SettingsOrganizationAuditLogsRouteImport.update({
     id: "/audit-logs",
@@ -531,6 +538,7 @@ export interface FileRoutesByFullPath {
   "/settings/account/$": typeof SettingsAccountSplatRoute;
   "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
+  "/settings/organization/audit": typeof SettingsOrganizationAuditRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
   "/settings/organization/defaults": typeof SettingsOrganizationDefaultsRoute;
@@ -604,6 +612,7 @@ export interface FileRoutesByTo {
   "/settings/account/$": typeof SettingsAccountSplatRoute;
   "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
+  "/settings/organization/audit": typeof SettingsOrganizationAuditRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
   "/settings/organization/defaults": typeof SettingsOrganizationDefaultsRoute;
@@ -681,6 +690,7 @@ export interface FileRoutesById {
   "/settings/account/$": typeof SettingsAccountSplatRoute;
   "/settings/organization/$": typeof SettingsOrganizationSplatRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
+  "/settings/organization/audit": typeof SettingsOrganizationAuditRoute;
   "/settings/organization/audit-logs": typeof SettingsOrganizationAuditLogsRoute;
   "/settings/organization/billing": typeof SettingsOrganizationBillingRoute;
   "/settings/organization/defaults": typeof SettingsOrganizationDefaultsRoute;
@@ -759,6 +769,7 @@ export interface FileRouteTypes {
     | "/settings/account/$"
     | "/settings/organization/$"
     | "/settings/organization/api-keys"
+    | "/settings/organization/audit"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
     | "/settings/organization/defaults"
@@ -832,6 +843,7 @@ export interface FileRouteTypes {
     | "/settings/account/$"
     | "/settings/organization/$"
     | "/settings/organization/api-keys"
+    | "/settings/organization/audit"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
     | "/settings/organization/defaults"
@@ -908,6 +920,7 @@ export interface FileRouteTypes {
     | "/settings/account/$"
     | "/settings/organization/$"
     | "/settings/organization/api-keys"
+    | "/settings/organization/audit"
     | "/settings/organization/audit-logs"
     | "/settings/organization/billing"
     | "/settings/organization/defaults"
@@ -1295,6 +1308,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsOrganizationApiKeysRouteImport;
       parentRoute: typeof SettingsOrganizationRoute;
     };
+    "/settings/organization/audit": {
+      id: "/settings/organization/audit";
+      path: "/audit";
+      fullPath: "/settings/organization/audit";
+      preLoaderRoute: typeof SettingsOrganizationAuditRouteImport;
+      parentRoute: typeof SettingsOrganizationRoute;
+    };
     "/settings/organization/audit-logs": {
       id: "/settings/organization/audit-logs";
       path: "/audit-logs";
@@ -1511,6 +1531,7 @@ const SettingsAccountRouteWithChildren = SettingsAccountRoute._addFileChildren(
 interface SettingsOrganizationRouteChildren {
   SettingsOrganizationSplatRoute: typeof SettingsOrganizationSplatRoute;
   SettingsOrganizationApiKeysRoute: typeof SettingsOrganizationApiKeysRoute;
+  SettingsOrganizationAuditRoute: typeof SettingsOrganizationAuditRoute;
   SettingsOrganizationAuditLogsRoute: typeof SettingsOrganizationAuditLogsRoute;
   SettingsOrganizationBillingRoute: typeof SettingsOrganizationBillingRoute;
   SettingsOrganizationDefaultsRoute: typeof SettingsOrganizationDefaultsRoute;
@@ -1537,6 +1558,7 @@ interface SettingsOrganizationRouteChildren {
 const SettingsOrganizationRouteChildren: SettingsOrganizationRouteChildren = {
   SettingsOrganizationSplatRoute: SettingsOrganizationSplatRoute,
   SettingsOrganizationApiKeysRoute: SettingsOrganizationApiKeysRoute,
+  SettingsOrganizationAuditRoute: SettingsOrganizationAuditRoute,
   SettingsOrganizationAuditLogsRoute: SettingsOrganizationAuditLogsRoute,
   SettingsOrganizationBillingRoute: SettingsOrganizationBillingRoute,
   SettingsOrganizationDefaultsRoute: SettingsOrganizationDefaultsRoute,

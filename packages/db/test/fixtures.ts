@@ -69,6 +69,7 @@ import {
 import { directorySync } from "../src/schema/directory-sync.ts";
 import { feedback } from "../src/schema/feedback.ts";
 import { homeDismissals } from "../src/schema/home.ts";
+import { auditVerifications } from "../src/schema/audit.ts";
 import { otelExports } from "../src/schema/otel.ts";
 import {
   organizationRetention,
@@ -443,6 +444,13 @@ export const seedOrganization = async (name: string) =>
       userId,
       card: "invite-team",
     });
+    await tx.insert(auditVerifications).values({
+      organizationId: org,
+      verifiedAt: new Date(),
+      ok: true,
+      checkedThroughSeq: 1,
+      anchorsChecked: 0,
+    });
     await tx.insert(organizationRetention).values({
       organizationId: org,
       runCaptureDays: 30,
@@ -679,6 +687,7 @@ export const tenantTables = {
   organization_purge_objects: "organization_id",
   feedback: "organization_id",
   home_dismissals: "organization_id",
+  audit_verifications: "organization_id",
   sync_heads: "organization_id",
   sync_changes: "organization_id",
 } as const;

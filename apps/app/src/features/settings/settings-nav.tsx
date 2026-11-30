@@ -28,7 +28,6 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { useBilling, useIsOwner } from "../billing/billing-api";
 import { billingShown } from "../billing/billing-types";
-import { currentScenario } from "../../scenarios/current-scenario";
 import { useLicense } from "./license-api";
 import { type SettingsRole, useAdministers, useSettingsRole } from "./use-role";
 
@@ -40,8 +39,7 @@ type Page = {
     | "/settings/organization/groups"
     | "/settings/organization/policies"
     | "/settings/organization/identity"
-    | "/settings/organization/audit-logs"
-    | "/settings/organization/retention"
+    | "/settings/organization/audit"
     | "/settings/organization/opentelemetry"
     | "/settings/organization/billing"
     | "/settings/organization/api-keys"
@@ -139,11 +137,10 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
         roles: ADMIN_ROLES,
       },
       {
-        to: "/settings/organization/audit-logs",
-        label: "Audit log",
+        to: "/settings/organization/audit",
+        label: "Audit & data",
         roles: ADMIN_ROLES,
       },
-      { to: "/settings/organization/retention", label: "Retention" },
     ],
   },
 ];
@@ -177,9 +174,8 @@ export function deniedTo(
 // Billing shows only to the Owner, on our cloud with billing on, once the plan
 // has started or billing holds for the organization; License takes its slot on
 // a self-hosted install, for Owners and Admins, and in seeded license states.
-// Retention shows to Owners and Admins, and in seeded retention states. Pages
-// with roles show only to those roles, once the role has loaded, so no one
-// lands on a page they can't use.
+// Pages with roles show only to those roles, once the role has loaded, so no
+// one lands on a page they can't use.
 
 function useVisible() {
   const owner = useIsOwner();
@@ -188,8 +184,6 @@ function useVisible() {
   const role = useSettingsRole();
   const showBilling =
     owner === true && Boolean(billing.data && billingShown(billing.data));
-  const showRetention =
-    administers === true || currentScenario().retention !== "live";
   const license = useLicense(administers === true);
   const showLicense = Boolean(license.data);
   return (page: Page) => {
@@ -199,8 +193,6 @@ function useVisible() {
         return showBilling && !showLicense;
       case "/settings/organization/license":
         return showLicense;
-      case "/settings/organization/retention":
-        return showRetention;
       default:
         return true;
     }
