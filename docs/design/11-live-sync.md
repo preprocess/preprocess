@@ -3,7 +3,8 @@
 Synced surfaces read their rows from one live connection per browser tab and
 organization, and compute every view, filter, group and count in the tab. Cases
 was the first such surface; agents (the agents list, an agent page's header) and
-each person's Inbox with the sidebar's unread count followed (Entities). There is no second read path: when the pipe is down
+each person's Inbox with the sidebar's unread count followed (Entities), then
+Home's counts and previews (Home). There is no second read path: when the pipe is down
 the surface shows its last rows and says it is reconnecting.
 
 ## Shape
@@ -149,6 +150,66 @@ reads it.
 The app Worker passes `/v1/*` and `/api/auth/*` to the API Worker before
 TanStack Start, so the socket upgrade and API calls pay for no router work.
 
+## Home
+
+Home (`/`) is a synced surface: its counts, previews and waiting items are
+worked out in the tab from the person's synced cases, agents and inbox, and
+only what isn't synced row by row comes from the API, in one query that
+change notices refresh. A visit with both already in the tab reads nothing,
+so it shows no spinner or skeleton; an update changes rows in place.
+
+| Field (`HomeData`) | Comes from |
+| --- | --- |
+| `today` running, waiting, done, failed | Synced cases (done and failed: updated in the last 24 hours) |
+| `today.deploys` | The API (`deploys`), `deployments` notices |
+| `cases` (newest five production cases) | Synced cases |
+| `activity` (started, done, failed per hour) | Synced cases; Owners, Admins and Developers |
+| `agents`: which four, each one's newest deployment status | The API, `deployments` and `agents` notices |
+| `agents`: `live`, `hours` | Synced agents (a production deployment) and cases |
+| `review-failed-cases`, `deploy-first-agent` cards | Synced cases and agents |
+| Every other card, `dismissed` | The API; the notices below, and the person's own writes |
+| `roles` | The API, `directory` notices |
+| `deployed` | The API (any agent of the organization, not only those the person sees) |
+| `members` | The API, `settings:members`, `settings:groups`, `settings:billing` |
+| Waiting items | Synced inbox, oldest first |
+| Billing tiles and cards | `/billing` queries, `settings:billing` (Owners) |
+
+The API's part is `GET /v1/orgs/{org}/home?omit=synced`: the public
+response, with `cases`, `today` and `activity` null, agents' `hours` empty,
+and the two cards left out, so the API runs none of the case queries the rows
+replace. `deploys` is today's deploy count on its own. Without `omit` the
+endpoint answers as before.
+
+**Client API** (`apps/app/src/features/home`), for pages that build on
+Home. `HomePage` still takes `{ load: HomeLoad, firstName }`, and `HomeData`
+and `HomeLoad` keep their shapes (`home-api.ts` exports them).
+
+- `homeFromRows(base, cases, agents, now)` (`home-rows.ts`): `HomeData`
+  from the API's part and the rows; pure, no imports past the sync protocol
+  and `home-types.ts`. Only live Home imports it, so it loads with Home's
+  page code rather than with every first load.
+- `useLiveHome(page)` (`live-home.ts`): `HomeLoad` from the loader's
+  `{ base, seed, directory, now }`, kept current by the rows, the
+  notices and a one-minute clock. Each entity comes from the tab once it
+  holds it (`holds`), else from the page's seed; null until every one is
+  in.
+- `homeBaseQuery(organizationId)` (`home-api.ts`): the API's part, with
+  `staleTime: Infinity` and its notice kinds. Add a kind there when Home
+  shows something new from the API.
+- The route's loader (`routes/index.tsx`) reads the query cache in the
+  browser, and asks for a seed with `need=case,agent,inbox`
+  (`HOME_SYNCED`) unless the tab holds all three. Each renders on first
+  paint: cases the counts, previews and chart; agents the first-agent card
+  and whether an Operator or Viewer sees counts at all; inbox the waiting
+  count and items. Seeded scenarios hand `HomePage` a `HomeLoad` directly.
+
+Some cards change without a notice the person hears: an MCP connection
+needing reauthorization, and MCP servers for Developers (`settings:integrations`
+is for Owners and Admins), cases started outside the app (`run-test-case`) and
+an Operator's first case (`open-first-case`). The person's own writes in the
+app refresh every query, and so does a reconnect; otherwise they update on the
+next document load.
+
 ## Invariants
 
 1. Versions are gap-free per organization; a client never skips one silently.
@@ -208,7 +269,8 @@ one line where their data is read. A subscription to `agents` or `settings`
 covers every kind under it. Data on screen stays while it refetches, so there
 is no spinner and scroll, selection, view and filters are untouched.
 
-- A TanStack Query: `meta: { notices: ["settings:secrets"] }` on `useQuery`.
+- A TanStack Query: `meta: { notices: ["settings:secrets"] }` on `useQuery`;
+  an agent area alone (`deployments`) covers every agent's.
   Active queries refetch; inactive ones are marked stale.
 - A route loader: `staticData: { notices: (match) => ["settings:groups"] }`;
   `match` has `params` and `loaderData`. Matching routes reload in place.
@@ -236,6 +298,7 @@ on the customer's own Postgres, and there is no logical replication.
 person and only of visible agents, across organizations, read marks, pokes
 from API and platform writes),
 `sync-notices.test.ts` (who hears which change notice, across roles,
-agents and organizations),
+agents and organizations), `home-sync.test.ts` (Home worked out from each
+role's seed matches `GET /home`),
 `sync-simulation.test.ts` (seeded faults: lost pokes, dropped frames,
 reconnects, rebuilds) and `sync-large.test.ts` (30,000 cases).

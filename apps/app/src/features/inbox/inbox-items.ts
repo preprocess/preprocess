@@ -1,3 +1,5 @@
+import type { SyncInboxItem } from "@preprocess/sync/protocol";
+
 import type { InboxDetail, InboxItem } from "./notification";
 
 /**
@@ -204,4 +206,40 @@ export function toItem(item: ApiInboxItem): InboxItem {
         link: caseLink,
       };
   }
+}
+
+/** A synced item as the inbox API returns it, with its group's name. */
+export function syncedItem(
+  row: SyncInboxItem,
+  groups: readonly { id: string; slug: string; name: string }[],
+): ApiInboxItem {
+  const group = groups.find((g) => g.id === row.groupId) ?? null;
+  return {
+    key: row.id,
+    kind: row.kind,
+    at: row.at,
+    read: row.read,
+    case: row.case && {
+      id: row.case.id,
+      agent: { id: row.case.agentId, slug: row.case.agentSlug },
+      title: row.case.title,
+      status: row.case.status,
+    },
+    group,
+    message: row.message,
+    approval: row.approval,
+    guardrail: row.guardrail && {
+      id: row.guardrail.id,
+      agent:
+        row.guardrail.agentId && row.guardrail.agentSlug
+          ? { id: row.guardrail.agentId, slug: row.guardrail.agentSlug }
+          : null,
+      change: row.guardrail.change as NonNullable<
+        ApiInboxItem["guardrail"]
+      >["change"],
+      reason: row.guardrail.reason,
+      requestedBy: row.guardrail.requestedBy,
+    },
+    review: row.review && { fields: [...row.review.fields] },
+  };
 }
