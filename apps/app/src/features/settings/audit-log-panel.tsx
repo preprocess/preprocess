@@ -381,7 +381,7 @@ function Events({ organizationId }: { organizationId: string }) {
       ) : (
         <>
           <SettingsCard className="sm:hidden">
-            <ul className="divide-y divide-border">
+            <ul className="divide-y divide-border [contain:inline-size]">
               {list.map((event) => {
                 const at = new Date(event.occurredAt);
                 return (
