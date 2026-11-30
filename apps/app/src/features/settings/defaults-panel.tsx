@@ -36,7 +36,6 @@ type Defaults = {
   searchCases?: boolean;
   timeoutSeconds?: number;
   toolRetries?: number;
-  sandboxImage?: string;
   "evals.onPush"?: boolean;
 };
 
@@ -107,13 +106,6 @@ export const FIELDS: readonly Field[] = [
     label: "Tool retries",
     description: "Retries after a tool call fails",
     kind: "number",
-    placeholder: "Platform default",
-  },
-  {
-    key: "sandboxImage",
-    label: "Sandbox image",
-    description: "The image agent code runs in",
-    kind: "text",
     placeholder: "Platform default",
   },
   {

@@ -472,6 +472,7 @@ export type Manifest = ManifestV1 & {
   network?: string[];
   timeoutSeconds?: number;
   toolRetries?: number;
+  /** @deprecated Ignored: custom sandbox images are not supported. Use `sandbox.setup` to build tools over a preset. */
   sandboxImage?: string;
   sandbox?: SandboxManifest;
   evals?: { onPush?: boolean };
@@ -495,6 +496,7 @@ export type ProjectSettings = {
   network?: string[];
   timeoutSeconds?: number;
   toolRetries?: number;
+  /** @deprecated Ignored: custom sandbox images are not supported. Use `sandbox.setup` to build tools over a preset. */
   sandboxImage?: string;
   evals?: { onPush?: boolean };
   schedules?: Record<string, { previews?: boolean }>;

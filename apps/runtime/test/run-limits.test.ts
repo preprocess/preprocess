@@ -27,7 +27,6 @@ const settings = (overrides: Partial<Settings>): Settings => ({
   ocr: false,
   timeoutSeconds: null,
   toolRetries: null,
-  sandboxImage: null,
   evals: { onPush: false },
   schedules: {},
   ...overrides,
