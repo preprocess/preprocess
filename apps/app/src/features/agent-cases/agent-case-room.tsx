@@ -537,9 +537,9 @@ export function AgentCaseRoom({
           variant="ghost"
         >
           {isChatPanelOpen ? (
-            <SidebarRightIcon aria-hidden="true" />
-          ) : (
             <LayoutRightIcon aria-hidden="true" />
+          ) : (
+            <SidebarRightIcon aria-hidden="true" />
           )}
         </Button>
       </Tooltip>
