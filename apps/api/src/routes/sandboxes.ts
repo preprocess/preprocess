@@ -69,6 +69,10 @@ const SandboxAgent = z
         "Production runs in a custom environment the plan lacks, so the agent takes no new cases",
     }),
     environment: Environment,
+    deployment: z.string().openapi({
+      description:
+        "The deployment whose sandbox this row shows: the latest one while it waits for approval or builds, else the production deployment",
+    }),
   })
   .openapi("SandboxAgent");
 
@@ -113,11 +117,10 @@ const agentSandbox = (history: Deployment[], customEnvironments: boolean) => {
   const waiting =
     pending?.status === "waiting" && Boolean(pending.waitingFor.sandboxSize);
   const building = pending?.sandboxLayer?.status === "building";
-  const manifest = manifestOf(
-    waiting || building || !production ? pending : production,
-  );
+  const shown = waiting || building || !production ? pending : production;
+  const manifest = manifestOf(shown);
   const sandbox = manifest?.sandbox;
-  if (!sandbox) return null;
+  if (!shown || !sandbox) return null;
   const layer =
     building || pending?.sandboxLayer?.status === "failed"
       ? pending?.sandboxLayer
@@ -147,6 +150,7 @@ const agentSandbox = (history: Deployment[], customEnvironments: boolean) => {
     waiting,
     paused: !customEnvironments && Boolean(production?.sandboxLayer),
     environment,
+    deployment: shown.id,
   };
 };
 

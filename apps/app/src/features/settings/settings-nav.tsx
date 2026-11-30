@@ -38,8 +38,7 @@ type Page = {
     | "/settings/organization"
     | "/settings/organization/members"
     | "/settings/organization/groups"
-    | "/settings/organization/defaults"
-    | "/settings/organization/guardrails"
+    | "/settings/organization/policies"
     | "/settings/organization/sso"
     | "/settings/organization/directory-sync"
     | "/settings/organization/audit"
@@ -48,8 +47,6 @@ type Page = {
     | "/settings/organization/api-keys"
     | "/settings/organization/integrations"
     | "/settings/organization/secrets"
-    | "/settings/organization/network"
-    | "/settings/organization/sandboxes"
     | "/settings/organization/models"
     | "/settings/organization/license";
   label: string;
@@ -58,12 +55,11 @@ type Page = {
   anchors?: readonly { id: string; label: string }[];
 };
 
-export const GUARDRAIL_SECTIONS = [
-  { id: "requests", label: "Requests" },
+export const POLICY_SECTIONS = [
+  { id: "guardrails", label: "Guardrails" },
+  { id: "defaults", label: "Defaults" },
   { id: "network", label: "Network" },
-  { id: "spending", label: "Spending limit" },
-  { id: "sandbox", label: "Sandbox size" },
-  { id: "models", label: "Models" },
+  { id: "sandboxes", label: "Sandboxes" },
 ] as const;
 
 // Who may open a page. A page without roles is open to everyone, or gated
@@ -97,25 +93,10 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
     label: "Runtime",
     pages: [
       {
-        to: "/settings/organization/defaults",
-        label: "Defaults",
+        to: "/settings/organization/policies",
+        label: "Policies",
         roles: BUILDER_ROLES,
-      },
-      {
-        to: "/settings/organization/guardrails",
-        label: "Guardrails",
-        roles: BUILDER_ROLES,
-        anchors: GUARDRAIL_SECTIONS,
-      },
-      {
-        to: "/settings/organization/network",
-        label: "Network",
-        roles: BUILDER_ROLES,
-      },
-      {
-        to: "/settings/organization/sandboxes",
-        label: "Sandboxes",
-        roles: BUILDER_ROLES,
+        anchors: POLICY_SECTIONS,
       },
       {
         to: "/settings/organization/models",
@@ -303,9 +284,13 @@ export function SettingsSwitcher() {
           const page = PAGES.find((p) => p.to === to);
           if (page) void navigate({ to: page.to });
         }}
-        value={current?.to ?? ""}
+        value={current && visible(current) ? current.to : ""}
       >
-        <SelectTrigger aria-label="Settings section" className="w-56" />
+        <SelectTrigger
+          aria-label="Settings section"
+          className="w-56"
+          placeholder={current?.label}
+        />
         <SelectContent>
           {GROUPS.filter((group) => group.pages.some(visible)).map((group) => (
             <SelectGroup key={group.label}>

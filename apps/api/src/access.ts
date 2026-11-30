@@ -42,8 +42,6 @@ export const agentRole = async (
 export const canSeeCase = (caller: Caller, role: AgentRole) =>
   caller.role === "owner" || caller.role === "admin" || role !== null;
 
-// Working a case (start, edit, rerun, cancel) needs an operator group or
-// Developers.
 // The agents whose cases the caller may see (the rule canSeeCase applies to
 // one case), or null for every agent.
 export const visibleAgents = async (
@@ -66,8 +64,15 @@ export const visibleAgents = async (
   return [...new Set(rows.flatMap((r) => (r.agentId ? [r.agentId] : [])))];
 };
 
+// Working a case (edit, rerun, cancel, complete) needs an operator group or
+// Developers.
 export const canWorkCase = (role: AgentRole) =>
   role === "manage" || role === "operator";
+
+// Starting a case also lets Owners and Admins in, on any agent of their
+// organization; working the case afterwards still needs canWorkCase.
+export const canStartCase = (caller: Caller, role: AgentRole) =>
+  caller.role === "owner" || caller.role === "admin" || canWorkCase(role);
 
 // Who may decide what the agent's code asked to approve (spec §9): a person,
 // never an API key, who works the agent's cases, and a member of the group

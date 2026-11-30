@@ -116,6 +116,7 @@ export function useRetention() {
   const state = currentScenario().retention;
   return useQuery({
     queryKey: ["retention", organizationId, state],
+    meta: { notices: ["settings:retention"] },
     retry: false,
     queryFn: () => {
       if (state === "live") return liveRetention();

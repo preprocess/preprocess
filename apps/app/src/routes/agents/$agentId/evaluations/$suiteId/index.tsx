@@ -31,6 +31,7 @@ function EvalSuitePage() {
   const { state, reload, organizationId } = useOrgJson<EvalSuiteDetail>(
     `/eval-suites/${encodeURIComponent(suiteId)}`,
     suitePolls,
+    [`evaluations:${agent.agentId}`],
   );
   return (
     <AgentPage

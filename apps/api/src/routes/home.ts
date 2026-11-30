@@ -5,7 +5,7 @@
 // waiting on the person come from the inbox, and billing from /billing.
 
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { withOrg } from "@preprocess/db/client";
+import { withOrg, withoutOrgRead } from "@preprocess/db/client";
 import type { Tx } from "@preprocess/db/client";
 import {
   agentGrants,
@@ -16,6 +16,8 @@ import {
 import {
   invitation,
   member,
+  organization,
+  session,
   ssoProvider,
   user,
 } from "@preprocess/db/schema/auth";
@@ -68,6 +70,12 @@ export const SETUP_CARDS = [
   "open-first-case",
 ] as const;
 type SetupCard = (typeof SETUP_CARDS)[number];
+
+// Stored like a dismissal once the person closes the finished setup.
+const SETUP_DONE = "setup-done";
+// An organization this young keeps its setup Home after its first agent
+// goes live, until the person closes it.
+const NEW_ORG = 30 * 24 * 60 * 60 * 1000;
 
 export const BROKEN_CARDS = [
   "fix-failed-deploy",
@@ -234,6 +242,38 @@ const Home = z
       })
       .nullable()
       .openapi({ description: "Owners and Admins" }),
+    setup: z
+      .object({
+        active: z.boolean().openapi({
+          description:
+            "Show first-run setup: no agent is live or the organization is new, and the person hasn't closed it",
+        }),
+        agent: AgentRef.nullable().openapi({
+          description: "The first agent to serve production",
+        }),
+        firstCase: z
+          .object({ id: z.string() })
+          .nullable()
+          .openapi({ description: "That agent's first production case" }),
+        invited: z.number().int().openapi({
+          description: "Invitations ever sent; Owners and Admins, else 0",
+        }),
+        group: z.string().nullable().openapi({
+          description: "The first group's name; Owners and Admins",
+        }),
+        sso: z.string().nullable().openapi({
+          description: "The single sign-on provider's id; Owners and Admins",
+        }),
+        cli: z.string().nullable().openapi({
+          description:
+            "The person's email once they have signed in with preprocess login",
+        }),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "First-run setup's progress; Developers, Owners and Admins",
+      }),
   })
   .openapi("Home");
 
@@ -563,6 +603,17 @@ export const homeRoutes = new OpenAPIHono<{
         c.var.caller.role === "owner" || c.var.caller.role === "admin";
       const plan = manager ? await getPlan(c.env, org) : null;
 
+      // preprocess login's sessions are outside the organization's rows.
+      const cliLogin = withoutOrgRead(c.env, "home cli sign-in", (tx) =>
+        tx
+          .select({ email: user.email })
+          .from(session)
+          .innerJoin(user, eq(user.id, session.userId))
+          .where(
+            and(eq(session.userId, userId), eq(session.signInMethod, "cli")),
+          )
+          .limit(1),
+      );
       const home = await withOrg(c.env, org, async (tx) => {
         const grants = await tx
           .select({
@@ -741,8 +792,96 @@ export const homeRoutes = new OpenAPIHono<{
             }
           : null;
 
+        const first = async <T>(rows: Promise<T[]>) => (await rows)[0] ?? null;
+        const firstAgent = builds
+          ? await first(
+              tx
+                .select({ id: agents.id, slug: agents.slug })
+                .from(deployments)
+                .innerJoin(agents, eq(agents.id, deployments.agentId))
+                .where(
+                  and(
+                    isNotNull(deployments.promotedAt),
+                    isNull(agents.archivedAt),
+                  ),
+                )
+                .orderBy(asc(deployments.promotedAt))
+                .limit(1),
+            )
+          : null;
+        const progress = builds
+          ? {
+              active:
+                !gone.has(SETUP_DONE) &&
+                (!served ||
+                  ((
+                    await first(
+                      tx
+                        .select({ createdAt: organization.createdAt })
+                        .from(organization)
+                        .where(eq(organization.id, org)),
+                    )
+                  )?.createdAt.getTime() ?? 0) >
+                    now.getTime() - NEW_ORG),
+              agent: firstAgent,
+              firstCase: firstAgent
+                ? await first(
+                    tx
+                      .select({ id: cases.id })
+                      .from(cases)
+                      .innerJoin(
+                        deployments,
+                        eq(deployments.id, cases.deploymentId),
+                      )
+                      .where(
+                        and(
+                          eq(cases.agentId, firstAgent.id),
+                          eq(deployments.environment, "production"),
+                        ),
+                      )
+                      .orderBy(asc(cases.createdAt))
+                      .limit(1),
+                  )
+                : null,
+              invited: manager
+                ? ((
+                    await first(
+                      tx
+                        .select({ n: count() })
+                        .from(invitation)
+                        .where(eq(invitation.organizationId, org)),
+                    )
+                  )?.n ?? 0)
+                : 0,
+              group: manager
+                ? ((
+                    await first(
+                      tx
+                        .select({ name: groups.name })
+                        .from(groups)
+                        .where(eq(groups.isDevelopers, false))
+                        .orderBy(asc(groups.createdAt))
+                        .limit(1),
+                    )
+                  )?.name ?? null)
+                : null,
+              sso: manager
+                ? ((
+                    await first(
+                      tx
+                        .select({ id: ssoProvider.providerId })
+                        .from(ssoProvider)
+                        .where(eq(ssoProvider.organizationId, org))
+                        .limit(1),
+                    )
+                  )?.id ?? null)
+                : null,
+            }
+          : null;
+
         return {
           roles,
+          setup: progress,
           cards: [
             ...(managing?.broken ?? []),
             ...(developing?.broken ?? []),
@@ -780,7 +919,14 @@ export const homeRoutes = new OpenAPIHono<{
           members,
         };
       });
-      return c.json(home, 200);
+      const [signedIn] = await cliLogin;
+      return c.json(
+        {
+          ...home,
+          setup: home.setup && { ...home.setup, cli: signedIn?.email ?? null },
+        },
+        200,
+      );
     },
   )
   .openapi(
@@ -789,7 +935,11 @@ export const homeRoutes = new OpenAPIHono<{
       path: "/home/dismissed/{card}",
       tags: ["Home"],
       summary: "Dismiss a first-time home card for the signed-in person",
-      request: { params: OrgParam.extend({ card: z.enum(SETUP_CARDS) }) },
+      request: {
+        params: OrgParam.extend({
+          card: z.enum([...SETUP_CARDS, SETUP_DONE]),
+        }),
+      },
       responses: {
         204: { description: "Dismissed; dismissing again changes nothing" },
         403: { description: "Called with an API key" },

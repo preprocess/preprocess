@@ -206,11 +206,13 @@ function McpServersSection({
   const queryKey = ["mcp-servers", organizationId];
   const servers = useQuery({
     queryKey,
+    meta: { notices: ["settings:integrations"] },
     enabled: !roleLoading,
     queryFn: () => orgApi<McpServer[]>(organizationId, "/mcp-servers"),
   });
   const people = useQuery({
     queryKey: ["members", organizationId, "names"],
+    meta: { notices: ["directory", "settings:members"] },
     enabled: !roleLoading,
     queryFn: () =>
       orgApi<{ userId: string; name: string }[]>(organizationId, "/members"),
@@ -1008,6 +1010,7 @@ function AgentsDialog({
 }>) {
   const agents = useQuery({
     queryKey: ["agents", organizationId],
+    meta: { notices: ["agents"] },
     queryFn: () => orgApi<Agent[]>(organizationId, "/agents"),
   });
   const saveRef = useRef<LoadingButtonHandle>(null);
@@ -1133,6 +1136,7 @@ function ToolsDialog({
 }>) {
   const tools = useQuery({
     queryKey: ["mcp-server-tools", organizationId, server.slug],
+    meta: { notices: ["settings:integrations"] },
     retry: false,
     queryFn: () =>
       orgApi<McpTool[]>(

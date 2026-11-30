@@ -566,20 +566,22 @@ function SidebarBody({
           ) : null}
         </nav>
       </ScrollArea>
-      <SidebarFooter className="flex-row items-center gap-1 px-4 pt-3 pb-4">
-        <Button
-          className="min-w-0 flex-1 justify-start"
-          leadingIcon={Headset}
-          render={<a href={supportHref} />}
-          size="sm"
-          variant="ghost"
-        >
-          Support
-        </Button>
-        <StatusLink url={statusUrl} />
-        <GitHubLink />
-        <ThemeToggle />
-      </SidebarFooter>
+      <ShapeProvider defaultShape="pill">
+        <SidebarFooter className="flex-row items-center gap-1 px-4 pt-3 pb-4">
+          <Button
+            className="mr-auto"
+            leadingIcon={Headset}
+            render={<a href={supportHref} />}
+            size="sm"
+            variant="secondary"
+          >
+            Support
+          </Button>
+          <StatusLink url={statusUrl} />
+          <GitHubLink />
+          <ThemeToggle />
+        </SidebarFooter>
+      </ShapeProvider>
     </>
   );
 }

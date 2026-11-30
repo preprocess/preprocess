@@ -79,6 +79,7 @@ import { homeRoutes } from "./routes/home.ts";
 import { meRoutes } from "./routes/me.ts";
 import { buildTools, handleMcp, type Tool } from "./mcp-server.ts";
 import { syncHealth } from "./sync/health.ts";
+import { writeNotices } from "./sync/notices.ts";
 import { pokeSync } from "./sync/publish.ts";
 import { syncRoutes } from "./sync/route.ts";
 
@@ -212,11 +213,31 @@ orgApi.use(async (c, next) => {
 });
 orgApi.use(orgRateLimit);
 // Any write may have changed synced rows or who may see them: the
-// organization's sync object pulls once the request is done (design doc 11).
+// organization's sync object pulls once the request is done, and sends the
+// change notices a successful write announces (design doc 11).
 orgApi.use(async (c, next) => {
   await next();
-  if (c.req.method !== "GET" && c.req.method !== "HEAD")
-    c.executionCtx.waitUntil(pokeSync(c.env, c.var.org));
+  if (c.req.method === "GET" || c.req.method === "HEAD") return;
+  const { env, executionCtx } = c;
+  const { org } = c.var;
+  const notices = c.res.ok
+    ? writeNotices(
+        env,
+        org,
+        routePath(c, -1),
+        (name) => c.req.param(name),
+        () => c.req.json().catch(() => null),
+      ).catch((error: unknown) => {
+        console.error(
+          JSON.stringify({
+            event: "sync.notices_failed",
+            error: String(error),
+          }),
+        );
+        return [];
+      })
+    : Promise.resolve([]);
+  executionCtx.waitUntil(notices.then((kinds) => pokeSync(env, org, kinds)));
 });
 orgApi.route("/", syncRoutes);
 orgApi.route("/", organizationRoutes);

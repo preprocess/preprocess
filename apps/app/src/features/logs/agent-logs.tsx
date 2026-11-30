@@ -6,6 +6,7 @@ import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { ChevronDown } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import { LEVELS, type LogLevel } from "@preprocess/logs";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -94,12 +95,6 @@ const timeFormat = new Intl.DateTimeFormat(undefined, {
   hourCycle: "h23",
 });
 
-type State =
-  | { kind: "loading" }
-  | { kind: "missing" }
-  | { kind: "failed"; error: unknown }
-  | { kind: "ready"; logs: Log[]; cursor: string | null };
-
 function useDebounced(value: string, ms: number) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -121,57 +116,42 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const search = useDebounced(query.trim(), 300);
-  const [agentId, setAgentId] = useState<string | null>(null);
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [loadingOlder, setLoadingOlder] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    setState({ kind: "loading" });
-    (async () => {
-      const agent = await orgApi<{ id: string }>(
-        organizationId,
-        `/agents/${encodeURIComponent(agentSlug)}`,
-      );
+  const pages = useInfiniteQuery({
+    queryKey: ["agent-logs", organizationId, agentSlug, search],
+    initialPageParam: null as { agentId: string; cursor: string } | null,
+    queryFn: async ({ pageParam }) => {
+      const agentId =
+        pageParam?.agentId ??
+        (
+          await orgApi<{ id: string }>(
+            organizationId,
+            `/agents/${encodeURIComponent(agentSlug)}`,
+          )
+        ).id;
       const page = await orgApi<LogPage>(
         organizationId,
-        logsPath(agent.id, search),
+        logsPath(agentId, search, pageParam?.cursor),
       );
-      if (!live) return;
-      setAgentId(agent.id);
-      setState({ kind: "ready", logs: page.logs, cursor: page.cursor });
-    })().catch((error: unknown) => {
-      if (!live) return;
-      setState(
-        error instanceof ApiError && error.status === 404
-          ? { kind: "missing" }
-          : { kind: "failed", error },
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [organizationId, agentSlug, search]);
-
-  const loadOlder = async () => {
-    if (state.kind !== "ready" || !state.cursor || !agentId) return;
-    setLoadingOlder(true);
-    try {
-      const page = await orgApi<LogPage>(
-        organizationId,
-        logsPath(agentId, search, state.cursor),
-      );
-      setState({
-        kind: "ready",
-        logs: [...state.logs, ...page.logs],
-        cursor: page.cursor,
-      });
-    } catch (error) {
-      setState({ kind: "failed", error });
-    } finally {
-      setLoadingOlder(false);
-    }
-  };
+      return { agentId, ...page };
+    },
+    getNextPageParam: (page) =>
+      page.cursor ? { agentId: page.agentId, cursor: page.cursor } : undefined,
+  });
+  const state = pages.data
+    ? pages.isFetchNextPageError
+      ? { kind: "failed" as const, error: pages.error }
+      : {
+          kind: "ready" as const,
+          logs: pages.data.pages.flatMap((page) => page.logs),
+          cursor: pages.data.pages.at(-1)?.cursor ?? null,
+        }
+    : pages.isError
+      ? pages.error instanceof ApiError && pages.error.status === 404
+        ? { kind: "missing" as const }
+        : { kind: "failed" as const, error: pages.error }
+      : { kind: "loading" as const };
+  const loadingOlder = pages.isFetchingNextPage;
+  const loadOlder = () => pages.fetchNextPage();
 
   const logs = state.kind === "ready" ? state.logs : [];
   const counts = new Map<Filter, number>([["all", logs.length]]);

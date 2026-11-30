@@ -129,6 +129,7 @@ function Integrity({ organizationId }: { organizationId: string }) {
   const queryKey = ["audit-verification", organizationId];
   const verification = useQuery({
     queryKey,
+    meta: { notices: ["settings:audit-logs"] },
     queryFn: () =>
       orgApi<Verification>(organizationId, "/audit-events/verification"),
   });
@@ -217,6 +218,7 @@ function FilterSelect({
 function useActors(organizationId: string) {
   const people = useQuery({
     queryKey: ["members", organizationId, "names"],
+    meta: { notices: ["directory", "settings:members"] },
     queryFn: () =>
       orgApi<{ userId: string; name: string }[]>(organizationId, "/members"),
     select: (members) =>
