@@ -75,8 +75,8 @@ mounts them at every sandbox start.
 4. Run `preprocess deploy`. It waits for the build, and a failed step fails the
    deployment.
 
-`setup` needs the Team or Enterprise plan. If you need a base that no preset and
-setup can produce, tell us which one.
+`setup` requires the Team or Enterprise plan. If you need a base environment
+that a preset and `setup` can't cover, email `support@preprocess.com`.
 
 ## `packages` vs. `setup`
 
@@ -112,8 +112,8 @@ export default agent({
 });
 ```
 
-- `packages`: up to 50 `apt`, `pip`, and `npm` packages each (`pip` needs a
-  `python` preset; `npm` needs `node`).
+- `packages`: up to 50 `apt`, `pip`, and `npm` packages each (`pip` requires
+  `python` or `python-data`; `npm` requires `node`).
 - `run`: up to 50 shell commands (max 4,000 chars each), run as `root` in
   `/workspace` (stops on first error; `/workspace` files are owned by `sandbox`
   afterward).
