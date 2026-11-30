@@ -238,7 +238,8 @@ const PARAM: Record<Owner, string> = {
 /**
  * The kinds a successful write to `template` (Hono's route path, such as
  * /v1/orgs/:org/agents/:agent/deployments) announces. `body` is the request
- * body for routes whose agent is in it (a new guardrail request).
+ * body for routes whose agent is in it (a new guardrail request), and
+ * deletedFrom the agent of a row the write deleted.
  */
 export const writeNotices = async (
   env: Env,
@@ -246,6 +247,7 @@ export const writeNotices = async (
   template: string,
   params: Params,
   body: () => Promise<unknown>,
+  deletedFrom?: string,
 ): Promise<ChangeKind[]> => {
   const rule = WRITES[template.replace(/^.*\/orgs\/:org/, "")];
   if (!rule) return [];
@@ -257,9 +259,10 @@ export const writeNotices = async (
     const value =
       params(PARAM[owner]) ??
       (owner === "agent" ? agentInBody(await body()) : undefined);
-    const agent = value
-      ? await withOrg(env, org, (tx) => agentOf(tx, owner, value))
-      : null;
+    const agent =
+      (value
+        ? await withOrg(env, org, (tx) => agentOf(tx, owner, value))
+        : null) ?? deletedFrom;
     if (agent) for (const area of areas) kinds.push(`${area}:${agent}`);
   }
   return kinds;

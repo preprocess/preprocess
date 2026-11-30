@@ -41,6 +41,7 @@ import {
   Unauthorized,
 } from "../mcp.ts";
 import { AGENT_SLUG, syncAgents } from "../deploy.ts";
+import { pokeSync } from "../sync/publish.ts";
 
 type Ctx = { Bindings: Env; Variables: OrgVariables };
 export const mcpRoutes = new OpenAPIHono<Ctx>({
@@ -848,5 +849,6 @@ const completeSignIn = async (
     connected.by.startsWith("key_") ? null : connected.by,
     { mcp_server_id: connected.id, auth: "oauth" },
   );
+  await pokeSync(env, org, ["settings:integrations"]);
   return connected.slug;
 };

@@ -234,6 +234,7 @@ function useActors(organizationId: string) {
   });
   const keys = useQuery({
     queryKey: ["api-keys", organizationId],
+    meta: { notices: ["settings:api-keys"] },
     queryFn: () =>
       apiFetch<{ apiKeys: { id: string; name: string | null }[] }>(
         `/api/auth/api-key/list?organizationId=${encodeURIComponent(organizationId)}&sortBy=createdAt&sortDirection=desc`,

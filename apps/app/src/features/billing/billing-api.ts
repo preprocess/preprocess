@@ -115,6 +115,7 @@ export function useChangePreview(enabled: boolean) {
   const state = scenario();
   return useQuery({
     queryKey: ["billing-change-preview", organizationId, state],
+    meta: { notices: ["settings:billing"] },
     enabled,
     queryFn: () => {
       const seed = seeded();
