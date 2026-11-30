@@ -42,6 +42,7 @@ import {
 import { assertCaseModelAllowed } from "../allowed-models.ts";
 import { eventBase, requireAdmin } from "../caller.ts";
 import type { OrgRole, OrgVariables } from "../caller.ts";
+import { cancelRun } from "../case-runs.ts";
 import { applyCorrection } from "../case-search.ts";
 import { ApiError, createCase, type Approval } from "../cases.ts";
 import type { Env, WriteResult } from "../env.ts";
@@ -1355,14 +1356,16 @@ export const caseRoutes = new OpenAPIHono<{
       // A queued case has not reached the runtime; its start is skipped.
       if (status !== "queued") await runtime(c).cancelCase(key);
       await withOrg(c.env, c.var.org, async (tx) => {
+        const now = new Date();
         await tx
           .update(cases)
           .set({
             status: "cancelled",
             waitingOnGroupId: null,
-            updatedAt: new Date(),
+            updatedAt: now,
           })
           .where(eq(cases.id, key.caseId));
+        await cancelRun(tx, key.caseId, now);
         await recordReview(tx, c, key.caseId, { kind: "cancelled" });
         await audit(tx, {
           ...eventBase(c.var),

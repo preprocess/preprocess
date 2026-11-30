@@ -103,6 +103,12 @@ export const SCENARIO_SURFACES = {
     label: "Retention",
     states: ["live", "forever", "custom", "admin", "error", "loading"],
   },
+  // Observability's runs and traces (PRE-186): "live" reads the API;
+  // "loading" is a read that never settles and "error" one that fails.
+  observability: {
+    label: "Observability",
+    states: ["live", "loading", "error"],
+  },
   // Single sign-on settings (PRE-137): "live" reads the API; the rest are
   // seeded states named after Design's frames. "admin" is an Admin's
   // read-only view, "member" a Member's 403.
@@ -231,6 +237,7 @@ export const SEEDED_SCENARIO: ScenarioSelection = {
   billing: "live",
   "billing-result": "ok",
   retention: "live",
+  observability: "live",
   sso: "live",
   "directory-sync": "live",
   models: "live",
@@ -249,6 +256,7 @@ export const UNSEEDED_SCENARIO: ScenarioSelection = {
   billing: "live",
   "billing-result": "ok",
   retention: "live",
+  observability: "live",
   sso: "live",
   "directory-sync": "live",
   models: "live",

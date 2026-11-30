@@ -25,6 +25,7 @@ import {
   caseAssignees,
   caseApprovals,
   caseMentions,
+  caseRuns,
   caseSearch,
   cases,
   files,
@@ -294,6 +295,17 @@ export const seedOrganization = async (name: string) =>
       caseId,
       userId,
       assignedBy: userId,
+    });
+    await tx.insert(caseRuns).values({
+      id: newId("run"),
+      organizationId: org,
+      caseId,
+      agentId,
+      deploymentId,
+      number: 1,
+      traceId: "0".repeat(32),
+      status: "waiting",
+      startedAt: now,
     });
     await tx.insert(idempotencyKeys).values({
       organizationId: org,
@@ -636,6 +648,7 @@ export const tenantTables = {
   model_endpoints: "organization_id",
   cases: "organization_id",
   case_assignees: "organization_id",
+  case_runs: "organization_id",
   idempotency_keys: "organization_id",
   files: "organization_id",
   review_events: "organization_id",

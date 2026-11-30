@@ -8,7 +8,7 @@ import { cn } from "@preprocess/ui/lib/utils";
 import { LEVELS, type LogLevel } from "@preprocess/logs";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import {
   LogsArt,
@@ -47,6 +47,8 @@ export type Log = {
   readonly durationMs: number | null;
   readonly traceId: string | null;
   readonly spanId: string | null;
+  // The case run the record belongs to, whose trace it links.
+  readonly runId?: string | null;
   readonly error: {
     readonly message: string;
     readonly why?: string;
@@ -136,6 +138,7 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
     },
     getNextPageParam: (page) =>
       page.cursor ? { agentId: page.agentId, cursor: page.cursor } : undefined,
+    placeholderData: (previous) => previous,
   });
   const state = pages.data
     ? pages.isFetchNextPageError
@@ -261,16 +264,29 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
   );
 }
 
-/** Logs as rows in one card; a row opens to show its details. */
+/**
+ * Logs as rows in one card; a row opens to show its details. With
+ * `agentNames` (agent id to name) each message names its agent, or Platform.
+ */
 export function LogList({
   logs,
   agentSlug,
-}: Readonly<{ logs: readonly Log[]; agentSlug?: string }>) {
+  agentNames,
+}: Readonly<{
+  logs: readonly Log[];
+  agentSlug?: string;
+  agentNames?: ReadonlyMap<string, string>;
+}>) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <SettingsCard className="flex flex-col divide-y divide-border/60">
       {logs.map((log) => (
         <LogRow
+          agentName={
+            agentNames
+              ? ((log.agentId && agentNames.get(log.agentId)) ?? "Platform")
+              : undefined
+          }
           agentSlug={agentSlug}
           key={log.id}
           log={log}
@@ -287,15 +303,17 @@ function LogRow({
   open,
   onToggle,
   agentSlug,
+  agentName,
 }: Readonly<{
   log: Log;
   open: boolean;
   onToggle: () => void;
   agentSlug?: string;
+  agentName?: string;
 }>) {
   const at = new Date(log.at);
   const badge = LEVEL_BADGE[log.level];
-  const details: [string, string][] = [
+  const details: [string, ReactNode][] = [
     ["Kind", log.kind],
     ["Source", log.source === "agent" ? "Agent code" : "Platform"],
     ...(log.deploymentId
@@ -307,7 +325,24 @@ function LogRow({
           string,
         ][])
       : []),
-    ...(log.traceId ? ([["Trace", log.traceId]] as [string, string][]) : []),
+    ...(log.runId
+      ? ([
+          [
+            "Trace",
+            <Link
+              className="underline-offset-2 hover:underline"
+              key="trace"
+              params={{ runId: log.runId }}
+              search={agentSlug ? { agent: agentSlug } : {}}
+              to="/settings/organization/observability/$runId"
+            >
+              {log.traceId ?? log.runId}
+            </Link>,
+          ],
+        ] as [string, ReactNode][])
+      : log.traceId
+        ? ([["Trace", log.traceId]] as [string, ReactNode][])
+        : []),
     ...(log.error?.why ? ([["Why", log.error.why]] as [string, string][]) : []),
     ...(log.error?.fix ? ([["Fix", log.error.fix]] as [string, string][]) : []),
   ];
@@ -338,7 +373,7 @@ function LogRow({
             open ? "break-words whitespace-pre-wrap" : "truncate",
           )}
         >
-          {log.message}
+          {agentName ? `${agentName} · ${log.message}` : log.message}
         </span>
         <ChevronDown
           aria-hidden="true"

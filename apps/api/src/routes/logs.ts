@@ -14,6 +14,7 @@ import type { OrgVariables } from "../caller.ts";
 import { ApiError } from "../cases.ts";
 import type { Env } from "../env.ts";
 import { logStore } from "../logs.ts";
+import { runAt, runsOfCases } from "../runs.ts";
 
 const OrgParam = z.object({ org: z.string() });
 
@@ -45,6 +46,9 @@ const Log = z
     durationMs: z.number().nullable(),
     traceId: z.string().nullable(),
     spanId: z.string().nullable(),
+    runId: z.string().nullable().openapi({
+      description: "The run of the case the record belongs to, if any",
+    }),
     error: z
       .object({
         message: z.string(),
@@ -84,6 +88,7 @@ const page = async (
   env: Env,
   vars: OrgVariables,
   q: z.infer<typeof Filters> & {
+    agents?: boolean | undefined;
     agentId?: string | undefined;
     deploymentId?: string | undefined;
     caseId?: string | undefined;
@@ -111,9 +116,14 @@ const page = async (
         })
       : null,
   ]);
+  const caseIds = [
+    ...new Set(result.records.flatMap((r) => (r.caseId ? [r.caseId] : []))),
+  ];
+  const runs = await withOrg(env, vars.org, (tx) => runsOfCases(tx, caseIds));
   return {
     logs: result.records.map(({ organizationId: _org, data, ...r }) => ({
       ...r,
+      runId: r.caseId ? runAt(runs.get(r.caseId), r.at) : null,
       data: JSON.parse(data) as Record<string, unknown>,
     })),
     cursor: result.cursor,
@@ -144,6 +154,10 @@ export const logRoutes = new OpenAPIHono<{
         params: OrgParam,
         query: Filters.extend({
           agent: z.string().optional(),
+          agents: z.enum(["true", "false"]).optional().openapi({
+            description:
+              "true: only records from agents' runs, leaving out the API's own records such as requests",
+          }),
           deployment: z.string().optional(),
           case: z.string().optional(),
         }),
@@ -170,6 +184,7 @@ export const logRoutes = new OpenAPIHono<{
       return c.json(
         await page(c.env, c.var, {
           ...q,
+          agents: q.agents === "true",
           agentId: q.agent,
           deploymentId: q.deployment,
           caseId: q.case,

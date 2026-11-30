@@ -21,6 +21,7 @@ export const prefixes = {
   mcpConnection: "mcc",
   mcpAuthorization: "mca",
   case: "case",
+  run: "run",
   audit: "aud",
   file: "file",
   reviewEvent: "rev",

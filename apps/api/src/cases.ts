@@ -43,6 +43,7 @@ import type { Env, GroupRef, StartCase } from "./env.ts";
 import { drainOutbox, readOutbox, writeOutbox } from "./outbox.ts";
 import { creditStop, entitlement, MICRO_USD_PER_CREDIT } from "./billing.ts";
 import { customImagesAllowed } from "./plan.ts";
+import { recordRun } from "./case-runs.ts";
 import { indexCase } from "./case-search.ts";
 import { joinAutomaticSuite } from "./evals.ts";
 import { meter, meterCaseFee, meterCharges, type Charges } from "./metering.ts";
@@ -705,6 +706,8 @@ export const recordCaseEvent = async (env: Env, event: CaseEvent) => {
         group: cases.waitingOnGroupId,
         since: cases.waitingSince,
         createdAt: cases.createdAt,
+        deploymentId: cases.deploymentId,
+        costMicroUsd: cases.costMicroUsd,
         environment: deployments.environment,
       })
       .from(cases)
@@ -780,6 +783,7 @@ export const recordCaseEvent = async (env: Env, event: CaseEvent) => {
         completedAt: done ? now : null,
       })
       .where(own);
+    await recordRun(tx, event, before, now);
     if (event.status === "completed" && event.completed)
       await indexCase(tx, {
         organizationId: event.organizationId,
