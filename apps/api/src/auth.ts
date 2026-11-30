@@ -648,12 +648,9 @@ export const createAuth = (env: Env, tx: SystemTx, request: RequestContext) => {
                 throw domainNotVerified();
               return { data: { ...session, signInMethod: "sso" } };
             }
-            if (
-              found &&
-              path !== "/device/token" &&
-              (await ssoRequired(found.email))
-            )
-              throw useSso();
+            if (path === "/device/token")
+              return { data: { ...session, signInMethod: "cli" } };
+            if (found && (await ssoRequired(found.email))) throw useSso();
           },
           // The session `preprocess login` receives once its code is
           // approved.
