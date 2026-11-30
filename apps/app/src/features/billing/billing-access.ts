@@ -17,7 +17,10 @@ export const loadBillingAccess = createServerFn({ method: "GET" }).handler(
     const member = await apiRequest(
       `/api/auth/organization/get-active-member-role?organizationId=${encodeURIComponent(await activeOrganizationId())}`,
     );
-    if (!member.ok) return false;
+    if (!member.ok) {
+      await member.body?.cancel();
+      return false;
+    }
     const { role } = await member.json<{ role: string }>();
     if (!role.split(",").includes("owner")) return false;
     const billing = await activeOrgRequest("/billing");

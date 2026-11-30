@@ -49,7 +49,11 @@ import {
   agentOverrides,
   organizationDefaults,
 } from "../src/schema/settings.ts";
-import { logSummaries } from "../src/schema/logs.ts";
+import {
+  logSummaries,
+  runLogCoverage,
+  runLogIndex,
+} from "../src/schema/logs.ts";
 import { agentMemories } from "../src/schema/memories.ts";
 import { datasets } from "../src/schema/datasets.ts";
 import {
@@ -437,6 +441,20 @@ export const seedOrganization = async (name: string) =>
       firstAt: new Date(),
       lastAt: new Date(),
     });
+    await tx.insert(runLogIndex).values({
+      organizationId: org,
+      id: `log_${caseId}`,
+      at: new Date(),
+      agentId,
+      caseId,
+      source: "platform",
+      level: "info",
+      kind: "case.started",
+      message: "Case started",
+    });
+    await tx
+      .insert(runLogCoverage)
+      .values({ organizationId: org, since: new Date() });
     await tx.insert(directorySync).values({
       organizationId: org,
       lastSyncAt: new Date(),
@@ -688,6 +706,8 @@ export const tenantTables = {
   organization_defaults: "organization_id",
   agent_overrides: "organization_id",
   log_summaries: "organization_id",
+  run_log_index: "organization_id",
+  run_log_coverage: "organization_id",
   organization_retention: "organization_id",
   retention_sweeps: "organization_id",
   otel_exports: "organization_id",

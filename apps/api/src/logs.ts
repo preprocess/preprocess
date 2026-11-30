@@ -10,6 +10,7 @@ import type { LogLevel, LogRecord } from "@preprocess/logs";
 import { sql } from "drizzle-orm";
 
 import type { Env } from "./env.ts";
+import { indexLogs } from "./log-index.ts";
 import { meter } from "./metering.ts";
 
 export type LogQuery = {
@@ -52,7 +53,7 @@ const DEFAULT_RANGE_DAYS = 7;
 const MAX_RANGE_DAYS = 31;
 export const TABLE = "logs.run_logs";
 
-const range = (q: LogQuery) => {
+export const range = (q: LogQuery) => {
   const to = q.to ? new Date(q.to) : new Date();
   const earliest = to.getTime() - MAX_RANGE_DAYS * DAY;
   const from = q.from
@@ -441,6 +442,7 @@ const summarize = async (
 // organization whose summaries cannot be written (deleted since) is skipped.
 export const ingestLogs = async (env: Env, records: LogRecord[]) => {
   await logStore(env).write(records);
+  await indexLogs(env, records);
   const byOrg = new Map<string, Tally[]>();
   for (const t of tallies(records))
     byOrg.set(t.organizationId, [...(byOrg.get(t.organizationId) ?? []), t]);

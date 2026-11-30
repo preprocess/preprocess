@@ -9,12 +9,14 @@ import {
   liveAssigneeCandidates,
   liveCase,
   liveCaseAccess,
+  liveCaseRights,
   liveCaseRoomPage,
   liveSetAssignees,
   liveStartCase,
   liveUploadFile,
   type AssigneeCandidate,
   type CaseAccess,
+  type CaseRights,
   type LiveCaseRoomPage,
   liveCaseDirectory,
   liveSyncSeed,
@@ -415,22 +417,20 @@ export async function loadCasesPage(agentSlug: string | null = null) {
 }
 
 /**
- * The agents list: live, the person's case access and the first sync frames
- * (the agents are synced rows); seeded, the seeded agents.
+ * The agents list: live, the person's case rights and the first sync frames
+ * (the agents are synced rows, so the page needs no agents read); seeded, the
+ * seeded agents.
  */
 export async function loadAgentsPage() {
   if (live()) {
-    const [access, seed] = await Promise.all([
-      liveCaseAccess(),
+    const [rights, seed] = await Promise.all([
+      liveCaseRights(),
       syncReady() ? null : liveSyncSeed({ data: ["agent"] }),
     ]);
-    return { access, seed, seeded: null };
+    return { rights, seed, seeded: null };
   }
-  const [seeded, access] = await Promise.all([
-    listOrgAgents(),
-    getCaseAccess(),
-  ]);
-  return { access, seed: null, seeded };
+  const rights: CaseRights = { canAssign: true, operates: [...SEED_AGENTS] };
+  return { rights, seed: null, seeded: await listOrgAgents() };
 }
 
 /**

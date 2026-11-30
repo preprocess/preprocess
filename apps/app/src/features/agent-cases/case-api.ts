@@ -115,6 +115,13 @@ async function apiError(response: Response) {
   };
 }
 
+/** A write's outcome: done, or the API's refusal. */
+async function decision(response: Response): Promise<ApprovalDecision> {
+  if (!response.ok) return { ok: false, ...(await apiError(response)) };
+  await response.body?.cancel();
+  return { ok: true };
+}
+
 const peopleById = (members: readonly ApiMember[]) =>
   new Map(members.map((member) => [member.userId, member]));
 
@@ -259,7 +266,10 @@ async function caseRoom(caseId: string): Promise<CaseRoomState> {
     getJson<{ memories: ApiMemory[] } | null>(`${path}/memories`, null),
   ]);
   const proposals = memories?.memories ?? [];
-  if (response.status === 404) return roomOf({ status: "queued" }, proposals);
+  if (response.status === 404) {
+    await response.body?.cancel();
+    return roomOf({ status: "queued" }, proposals);
+  }
   if (!response.ok) throw new Error((await apiError(response)).message);
   return roomOf(await response.json(), proposals);
 }
@@ -329,6 +339,7 @@ export const liveCaseCommand = createServerFn({ method: "POST" })
       { method: "POST" },
     );
     if (!response.ok) throw new Error((await apiError(response)).message);
+    await response.body?.cancel();
     return null;
   });
 
@@ -345,8 +356,7 @@ export const liveCompleteCase = createServerFn({ method: "POST" })
       `/cases/${encodeURIComponent(caseId)}/complete`,
       { method: "POST" },
     );
-    if (response.ok) return { ok: true };
-    return { ok: false, ...(await apiError(response)) };
+    return decision(response);
   });
 
 /**
@@ -367,8 +377,7 @@ export const liveMemoryDecision = createServerFn({ method: "POST" })
       `/cases/${encodeURIComponent(data.caseId)}/memories/${encodeURIComponent(data.memoryId)}/${data.decision}`,
       { method: "POST" },
     );
-    if (response.ok) return { ok: true };
-    return { ok: false, ...(await apiError(response)) };
+    return decision(response);
   });
 
 /** Posts to the case thread. Refusals come back as data for the composer. */
@@ -380,8 +389,7 @@ export const livePostMessage = createServerFn({ method: "POST" })
       `/cases/${encodeURIComponent(data.caseId)}/messages`,
       { method: "POST", body: JSON.stringify({ text: data.text }) },
     );
-    if (response.ok) return { ok: true };
-    return { ok: false, ...(await apiError(response)) };
+    return decision(response);
   });
 
 /**
@@ -413,8 +421,7 @@ export const liveApprovalDecision = createServerFn({ method: "POST" })
         ),
       },
     );
-    if (response.ok) return { ok: true };
-    return { ok: false, ...(await apiError(response)) };
+    return decision(response);
   });
 
 type ApiOrgMember = ApiMember & { role: "owner" | "admin" | "member" };
@@ -437,24 +444,40 @@ export type CaseAccess = {
   readonly startAgents: readonly string[];
 };
 
-async function caseAccess(): Promise<CaseAccess> {
+/**
+ * Case access before it meets the agents: the slugs of the agents whose cases
+ * the person may start, or "all" for every agent that isn't archived.
+ */
+export type CaseRights = {
+  readonly canAssign: boolean;
+  readonly operates: "all" | readonly string[];
+};
+
+/** The agents, by slug, whose cases the person may start. */
+export const startableAgents = (
+  rights: CaseRights,
+  openSlugs: readonly string[],
+): readonly string[] =>
+  rights.operates === "all"
+    ? openSlugs
+    : openSlugs.filter((slug) => rights.operates.includes(slug));
+
+async function caseRights(): Promise<CaseRights> {
   const { authSession } = await server();
-  const [session, members, groups, agents] = await Promise.all([
+  const [session, members, groups] = await Promise.all([
     authSession(),
     getJson<ApiOrgMember[]>("/members"),
     getJson<ApiOrgGroup[]>("/groups"),
-    getJson<ApiAgentRef[]>("/agents"),
   ]);
   const me = members.find((member) => member.userId === session?.user.id);
-  if (!me) return { canAssign: false, startAgents: [] };
+  if (!me) return { canAssign: false, operates: [] };
   const canAssign = me.role === "owner" || me.role === "admin";
-  const open = agents.filter((agent) => !agent.archived);
   const mine = new Set(me.groups.map((group) => group.id));
   if (
     canAssign ||
     groups.some((group) => group.isDevelopers && mine.has(group.id))
   )
-    return { canAssign, startAgents: open.map((agent) => agent.slug) };
+    return { canAssign, operates: "all" };
   const grants = (
     await Promise.all(
       [...mine].map((id) =>
@@ -462,21 +485,35 @@ async function caseAccess(): Promise<CaseAccess> {
       ),
     )
   ).flatMap((detail) => detail.grants);
-  const operated = new Set(
-    grants
-      .filter((grant) => grant.access === "operator")
-      .map((grant) => grant.agentSlug),
-  );
   return {
     canAssign,
-    startAgents: open
-      .filter((agent) => operated.has(agent.slug))
-      .map((agent) => agent.slug),
+    operates: grants
+      .filter((grant) => grant.access === "operator")
+      .map((grant) => grant.agentSlug),
+  };
+}
+
+async function caseAccess(): Promise<CaseAccess> {
+  const [rights, agents] = await Promise.all([
+    caseRights(),
+    getJson<ApiAgentRef[]>("/agents"),
+  ]);
+  return {
+    canAssign: rights.canAssign,
+    startAgents: startableAgents(
+      rights,
+      agents.filter((agent) => !agent.archived).map((agent) => agent.slug),
+    ),
   };
 }
 
 export const liveCaseAccess = createServerFn({ method: "GET" }).handler(() =>
   caseAccess(),
+);
+
+/** Case access without the agents, for pages that hold them as synced rows. */
+export const liveCaseRights = createServerFn({ method: "GET" }).handler(() =>
+  caseRights(),
 );
 
 /** Someone a case can be assigned to. */
@@ -528,8 +565,7 @@ export const liveSetAssignees = createServerFn({ method: "POST" })
       `/cases/${encodeURIComponent(data.caseId)}/assignees`,
       { method: "PUT", body: JSON.stringify({ userIds: data.userIds }) },
     );
-    if (response.ok) return { ok: true };
-    return { ok: false, ...(await apiError(response)) };
+    return decision(response);
   });
 
 /** Stores one file to start a case with; the form carries it as "file". */
@@ -578,8 +614,7 @@ export const liveAttachFiles = createServerFn({ method: "POST" })
       `/cases/${encodeURIComponent(data.caseId)}/files`,
       { method: "POST", body: JSON.stringify({ files: data.files }) },
     );
-    if (response.ok) return { ok: true };
-    return { ok: false, ...(await apiError(response)) };
+    return decision(response);
   });
 
 /**

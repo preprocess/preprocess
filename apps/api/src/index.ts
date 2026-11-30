@@ -63,6 +63,7 @@ import { licenseRoutes } from "./routes/license.ts";
 import { sweepRetention } from "./retention.ts";
 import { billingRoutes } from "./routes/billing.ts";
 import { autumnWebhook } from "./routes/autumn.ts";
+import { backfillIndex, trimIndex } from "./log-index.ts";
 import { ingestLogs, sendLogs } from "./logs.ts";
 import { startQueuedEval } from "./evals.ts";
 import { exportLogs, type OtelRetry } from "./otel.ts";
@@ -356,7 +357,8 @@ export default {
     // Every minute, too: report metered usage to billing, send again deleted
     // organizations' purges that stalled, close the awake intervals of
     // sandboxes gone silent, report dead-letter queues that hold messages,
-    // and warn about or apply moves down to Free (our cloud only).
+    // warn about or apply moves down to Free (our cloud only), and fill the
+    // run log index for organizations it doesn't cover yet.
     if (controller.cron === "* * * * *") {
       watch(
         ctx,
@@ -367,6 +369,7 @@ export default {
       watch(ctx, "cron.purges", resumePurges(env));
       watch(ctx, "cron.sandboxes", closeSilentSandboxes(env));
       watch(ctx, "cron.dead-letters", reportDeadLetters(env));
+      watch(ctx, "cron.log-index", backfillIndex(env));
       watch(
         ctx,
         "cron.plan-changes",
@@ -378,13 +381,14 @@ export default {
     // organization, forget expired idempotency keys, delete what is past each
     // organization's retention periods, collect custom sandbox layers no live
     // deployment names, and report yesterday's storage and, on the first,
-    // last month's active seats.
+    // last month's active seats, and drop run log index rows past its days.
     const now = new Date(controller.scheduledTime);
     watch(ctx, "cron.sandbox-layers", collectSandboxLayers(env, now));
     watch(ctx, "cron.audit-anchor", anchorAll(env, now));
     watch(ctx, "cron.analytics-groups", identifyAllOrganizations(env));
     watch(ctx, "cron.idempotency", deleteExpiredIdempotencyKeys(env));
     watch(ctx, "cron.retention", sweepRetention(env, now));
+    watch(ctx, "cron.log-index-trim", trimIndex(env, now));
     watch(ctx, "cron.daily-usage", reportDaily(env, now));
   },
   async queue(
