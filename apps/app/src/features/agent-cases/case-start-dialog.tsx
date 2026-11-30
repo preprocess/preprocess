@@ -262,8 +262,9 @@ function StartCaseDialog({
 }
 
 /**
- * Starts a case by hand. Shows only to people who can work cases: inside an
- * agent, its operators; elsewhere, anyone who operates an agent.
+ * Starts a case by hand. Shows only to people who can start cases: Owners,
+ * Admins and, inside an agent, its operators; elsewhere, anyone who operates
+ * an agent.
  */
 export function AddCaseButton({
   agents,

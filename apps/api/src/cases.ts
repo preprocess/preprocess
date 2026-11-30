@@ -33,7 +33,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
-import { agentRole, canSeeCase, canWorkCase } from "./access.ts";
+import { agentRole, canSeeCase, canStartCase } from "./access.ts";
 import { assertModelAllowed } from "./allowed-models.ts";
 import type { Caller } from "./caller.ts";
 import type { Manifest } from "./deploy.ts";
@@ -215,7 +215,7 @@ export const createCase = async (
       const role = agent ? await agentRole(tx, by.caller, agent.id) : null;
       if (!agent || !canSeeCase(by.caller, role))
         throw new ApiError(404, "not_found", "No such agent.");
-      if (!canWorkCase(role))
+      if (!canStartCase(by.caller, role))
         throw new ApiError(
           403,
           "forbidden",
