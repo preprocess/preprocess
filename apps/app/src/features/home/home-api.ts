@@ -114,7 +114,27 @@ export type HomeData = {
       readonly image: string | null;
     }[];
   } | null;
+  /** First-run setup; Developers, Owners and Admins. */
+  readonly setup: HomeSetup | null;
 };
+
+export type HomeSetup = {
+  /** Show first-run setup instead of the usual Home. */
+  readonly active: boolean;
+  /** The first agent to serve production. */
+  readonly agent: { readonly id: string; readonly slug: string } | null;
+  readonly firstCase: { readonly id: string } | null;
+  readonly invited: number;
+  readonly group: string | null;
+  readonly sso: string | null;
+  /** The person's email once they signed in with preprocess login. */
+  readonly cli: string | null;
+  /** The person's setup steps in order, payment included when it applies. */
+  readonly steps: readonly SetupStepKey[];
+};
+
+export type SetupStepKey =
+  "deploy" | "invite" | "payment" | "group" | "sso" | "cli" | "case";
 
 export type HomeLoad = {
   readonly home: HomeData;
@@ -148,7 +168,10 @@ export function loadHome(): Promise<HomeLoad> {
 export const landsOnInbox = ({ roles }: HomeData) =>
   roles.operator && !roles.owner && !roles.admin && !roles.developer;
 
-export function dismissHomeCard(organizationId: string, card: SetupCard) {
+export function dismissHomeCard(
+  organizationId: string,
+  card: SetupCard | "setup-done",
+) {
   if (currentScenario().home !== "live") return Promise.resolve();
   return orgApi(organizationId, `/home/dismissed/${card}`, { method: "PUT" });
 }

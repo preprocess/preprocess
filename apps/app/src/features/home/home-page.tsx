@@ -4,13 +4,10 @@ import { ScrollArea } from "@preprocess/ui/components/scroll-area";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import type { IconComponent } from "@preprocess/ui/lib/icon-context";
 import {
-  ArrowUpRight,
   BadgeCheck,
-  Check,
   ChevronRight,
   Code,
   Coins,
-  Copy,
   CreditCard,
   FlaskConical,
   Folder4,
@@ -33,7 +30,6 @@ import {
 } from "@preprocess/ui/lib/icons";
 import { spring } from "@preprocess/ui/lib/springs";
 import { cn } from "@preprocess/ui/lib/utils";
-import { getRouteApi } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useId, useState, type ReactNode } from "react";
 
@@ -47,7 +43,6 @@ import { AssigneeStack } from "../agent-cases/assignee-stack";
 import type { CaseStatus } from "../agent-cases/case";
 import { CaseStatusIcon } from "../agent-cases/case-status-icon";
 import { useOrganizationId } from "../auth/auth-context";
-import { useOrganizations } from "../organizations/organizations-context";
 import { useBilling, useBillingUsage } from "../billing/billing-api";
 import {
   creditsUsd,
@@ -68,7 +63,9 @@ import {
   type HomeCardView,
 } from "./home-cards";
 import { CLI_PUBLISHED } from "./cli-published";
+import { CommandRow } from "./home-command";
 import { HomeHero, pulseFor } from "./home-hero";
+import { SetupHome } from "./home-setup";
 import { AppLink } from "./home-link";
 import {
   greetingFor,
@@ -89,19 +86,17 @@ type Tile =
 
 const medium = { fontVariationSettings: fontWeights.medium };
 
-const rootRoute = getRouteApi("__root__");
-
 export function HomePage({
   load,
   firstName,
 }: Readonly<{ load: HomeLoad; firstName: string | null }>) {
   const { home, waiting } = load;
   const organizationId = useOrganizationId();
-  const orgName = useOrganizations().find((o) => o.id === organizationId)?.name;
   const owner = home.roles.owner;
   const billing = useBilling();
   const usage = useBillingUsage(owner);
   const [dismissed, setDismissed] = useState<readonly string[]>([]);
+  const [finished, setFinished] = useState(false);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
 
   const billingData = owner ? billing.data : null;
@@ -133,76 +128,40 @@ export function HomePage({
     deploys: home.today?.deploys ?? 0,
   };
 
-  const manager = owner || home.roles.admin;
-  if (!home.deployed && (manager || home.roles.developer)) {
-    const setup = manager
-      ? all
-          .filter((card) => SETUP_ORDER.includes(card.name))
-          .sort(
-            (x, y) => SETUP_ORDER.indexOf(x.name) - SETUP_ORDER.indexOf(y.name),
-          )
-      : [];
-    const total =
-      2 +
-      (billingData &&
-      billingShown(billingData) &&
-      billingData.plan !== "enterprise" &&
-      billingData.plan !== "internal"
-        ? 1
-        : 0) +
-      (home.members?.sso ? 1 : 0);
-    const credits = billingData?.credits
-      ? usd(
-          creditsUsd(billingData.credits.remaining - billingData.credits.owed),
-        )
-      : null;
-    const seats = home.members?.seats;
-    const lineOf = (card: HomeCardView) =>
-      card.name === "invite_team" && seats
-        ? seats.limit === null
-          ? null
-          : `${seats.used} of ${seats.limit} ${seats.limit === 1 ? "seat" : "seats"}`
-        : card.name === "add_payment_method" && credits
-          ? `${credits} in credits`
-          : card.line;
+  // A Developer with the CLI unpublished and no agent has no step to take
+  // yet, so they get the usual developer Home.
+  const settingUp =
+    home.setup?.active &&
+    !finished &&
+    (CLI_PUBLISHED ||
+      home.roles.owner ||
+      home.roles.admin ||
+      !!home.setup.agent);
+  if (settingUp)
     return (
       <HomeFrame>
-        <HomeHero
-          counts={counts}
-          greeting={greetingFor(true, firstName)}
-          pulse={pulseFor(home.roles)}
-          zero
+        <SetupHome
+          dismissed={[...home.dismissed, ...dismissed]}
+          firstName={firstName}
+          home={home}
+          onDismiss={(card) => {
+            captureProductEvent("home_card_dismissed", {
+              card: card.replaceAll("-", "_") as HomeCardView["name"],
+            });
+            setDismissed((ids) => [...ids, card]);
+            void dismissHomeCard(organizationId, card).catch(() =>
+              setDismissed((ids) => ids.filter((id) => id !== card)),
+            );
+          }}
+          onFinish={() => {
+            setFinished(true);
+            void dismissHomeCard(organizationId, "setup-done").catch(() =>
+              setFinished(false),
+            );
+          }}
         />
-        <StartAgent codeFirst={!manager} origin={origin} />
-        {setup.length > 0 ? (
-          <TodoSection
-            count={`${Math.max(0, total - setup.length)} of ${total} done`}
-            title={orgName ? `Set up ${orgName}` : "Set up your organization"}
-          >
-            <TodoRow
-              cards={setup.map((card, position) => ({
-                id: card.id,
-                node: (
-                  <TodoCard
-                    card={{ ...card, line: lineOf(card) }}
-                    first={false}
-                    onDismiss={() => dismiss(card)}
-                    onUse={() =>
-                      captureProductEvent("home_card_clicked", {
-                        card: card.name,
-                        position,
-                      })
-                    }
-                  />
-                ),
-              }))}
-              detailed={false}
-            />
-          </TodoSection>
-        ) : null}
       </HomeFrame>
     );
-  }
 
   return (
     <HomeFrame>
@@ -503,151 +462,6 @@ function CardDetail({ detail }: Readonly<{ detail: HomeCardDetail }>) {
         );
       })}
     </pre>
-  );
-}
-
-function CommandRow({
-  command,
-  onCopy,
-  prompt = false,
-}: Readonly<{ command: string; onCopy: () => void; prompt?: boolean }>) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div
-      className={cn(
-        "home-tint flex w-0 min-w-full items-center gap-1 pr-0.5 pl-3",
-        prompt ? "h-9 rounded-[12px]" : "h-8 rounded-full",
-      )}
-    >
-      {prompt ? (
-        <span
-          aria-hidden="true"
-          className="font-mono text-[12px] text-muted-foreground"
-        >
-          $
-        </span>
-      ) : null}
-      <code
-        className="min-w-0 flex-1 truncate bg-transparent font-mono text-[12px] text-foreground"
-        title={command}
-      >
-        {command}
-      </code>
-      <Button
-        aria-label={copied ? "Copied" : "Copy command"}
-        onClick={() => {
-          onCopy();
-          void navigator.clipboard.writeText(command).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          });
-        }}
-        size="icon-compact"
-        variant="ghost"
-      >
-        {copied ? <Check strokeWidth={1.15} /> : <Copy strokeWidth={1.15} />}
-      </Button>
-    </div>
-  );
-}
-
-const SETUP_ORDER: readonly string[] = [
-  "invite_team",
-  "add_payment_method",
-  "create_group",
-  "set_up_sso",
-];
-
-/**
- * A new org's first step (Design, "New org: no agents yet"): deploy from
- * code. The "From a template" card waits for a templates API; the product
- * offers none yet.
- */
-function StartAgent({
-  origin,
-  codeFirst,
-}: Readonly<{ origin: string; codeFirst: boolean }>) {
-  const { docsUrl } = rootRoute.useLoaderData({ select: (d) => d.helpLinks });
-  const use =
-    (
-      card:
-        "install_cli" | "deploy_template" | "link_repository" | "connect_mcp",
-      position: number,
-    ) =>
-    () =>
-      captureProductEvent("home_card_clicked", { card, position });
-  return (
-    <section
-      aria-labelledby="home-start"
-      className="flex flex-col gap-3 lg:gap-4"
-      data-code-first={codeFirst || undefined}
-    >
-      <h2 className="text-title text-foreground" id="home-start" style={medium}>
-        Start an agent
-      </h2>
-      <div className={cn(SURFACE, "flex flex-col gap-4")}>
-        <div className="flex items-center gap-2 text-foreground">
-          <Terminal
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground"
-            strokeWidth={1.15}
-          />
-          <h3 className="text-subtitle" style={medium}>
-            From code
-          </h3>
-        </div>
-        {CLI_PUBLISHED ? (
-          <div className="flex flex-col gap-2">
-            <CommandRow
-              command={`npm install -g @preprocess/cli && preprocess login --api ${origin}`}
-              onCopy={use("install_cli", 0)}
-              prompt
-            />
-            <CommandRow
-              command="preprocess init my-agent && cd my-agent && npm install && preprocess deploy"
-              onCopy={use("deploy_template", 1)}
-              prompt
-            />
-          </div>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          {!CLI_PUBLISHED && docsUrl ? (
-            <Button
-              render={
-                <a
-                  href={`${docsUrl}/quickstart`}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                />
-              }
-              size="compact"
-              trailingIcon={ArrowUpRight}
-              variant="secondary"
-            >
-              Read the quickstart
-            </Button>
-          ) : null}
-          <Button
-            onClick={use("link_repository", 2)}
-            render={
-              <AppLink href="/settings/organization/integrations#github" />
-            }
-            size="compact"
-            variant="secondary"
-          >
-            Link a repository
-          </Button>
-          <Button
-            onClick={use("connect_mcp", 3)}
-            render={<AppLink href="/settings/organization/integrations" />}
-            size="compact"
-            variant="ghost"
-          >
-            Connect an MCP server
-          </Button>
-        </div>
-      </div>
-    </section>
   );
 }
 
