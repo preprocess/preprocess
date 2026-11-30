@@ -2,19 +2,15 @@
 
 TanStack Start product application deployed as a Cloudflare Worker.
 
-Auth is Better Auth, served by the API Worker. `/api/auth/*` and `/v1/*` stay on
-the app's origin, so session cookies stay first-party: on a stage with
-`APP_DOMAIN`, Workers routes send them to the API Worker before this app runs
-(`infra/src/stages.ts` `apiRoutesOnApp`), and on workers.dev the app forwards
-them through the `API` service binding. Anything the app must add to those
-responses, the API has to send itself (it sends `X-Robots-Tag`). Keep the app
-fail-closed: the root loader redirects people without a session to `/sign-in`
-and people without an organization to `/onboarding`. The only public routes are
-sign-in, sign-up, `/invitations/$id` and `/api/auth/*`. A path no route matches
-renders the 404 page instead of redirecting (`server/unknown-path.ts`). The
-whole app is noindex: `src/server.ts` sends `X-Robots-Tag` on every response,
-serves `/robots.txt` (Allow, so crawlers see the noindex), 404s `/sitemap.xml`,
-and 308s `/x/` to `/x`.
+Auth is Better Auth, served by the API Worker. The app forwards `/api/auth/*`
+and `/v1/*` to it through the `API` service binding, so session cookies stay
+first-party. Keep the app fail-closed: the root loader redirects people without
+a session to `/sign-in` and people without an organization to `/onboarding`. The
+only public routes are sign-in, sign-up, `/invitations/$id` and `/api/auth/*`. A
+path no route matches renders the 404 page instead of redirecting
+(`server/unknown-path.ts`). The whole app is noindex: `src/server.ts` sends
+`X-Robots-Tag` on every response, serves `/robots.txt` (Allow, so crawlers see
+the noindex), 404s `/sitemap.xml`, and 308s `/x/` to `/x`.
 
 Reach the API only through `features/auth/client.ts` in the browser and
 `server/api.server.ts` in server functions; never import API source into this

@@ -322,19 +322,6 @@ export const localRoleDatabaseUrl = (
 // so cookies stay first-party.
 export const localAppUrl = "https://app.preprocess.localhost";
 
-// The API's paths on the app's origin, the ones apps/app/src/server.ts
-// forwards, by the logical id of the Workers route that serves each. On a
-// stage with APP_DOMAIN, these routes send them to the API Worker directly:
-// routes run ahead of the app's custom domain, so the app never sees them and
-// they skip its hop. They live on the zone that already holds APP_DOMAIN, so
-// a self-hosted install with its own domain can create them too. Without
-// APP_DOMAIN (workers.dev) there is no zone and no route, and the app forwards
-// them over its service binding.
-export const apiRoutesOnApp = {
-  ApiV1Route: "/v1/*",
-  ApiAuthRoute: "/api/auth/*",
-} as const;
-
 // The public docs site, linked from the app wherever a stage has no docs
 // domain of its own.
 export const publicDocsUrl = "https://docs.preprocess.com";

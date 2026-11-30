@@ -181,19 +181,14 @@ export const orgRateLimit = createMiddleware<{
 const AUTH_ATTEMPT =
   /^\/api\/auth\/(sign-in|sign-up|magic-link|email-otp|forget-password|reset-password|send-verification-email|verify-email|device\/code)(\/|$)/;
 
-// The client address the per-address limits key on. Only Cloudflare's edge
-// sets cf-connecting-ip, on a request to the app's domain whether a Workers
-// route or the app's service binding brings it here, so local development and
+// Only Cloudflare's edge sets cf-connecting-ip, so local development and
 // tests without it are not limited.
-export const clientAddress = (request: Request) =>
-  request.headers.get("cf-connecting-ip");
-
 export const authRateLimit = async (
   env: Env,
   request: Request,
   waitUntil: (promise: Promise<unknown>) => void,
 ) => {
-  const ip = clientAddress(request);
+  const ip = request.headers.get("cf-connecting-ip");
   if (!ip || !AUTH_ATTEMPT.test(new URL(request.url).pathname)) return null;
   const result = await take(env, rateLimitName.auth(ip), [
     { name: "auth", limit: LIMITS.auth },
@@ -209,7 +204,7 @@ export const authRateLimit = async (
 const refused = new Map<string, number>();
 
 export const unauthorizedRetryAfter = (request: Request) => {
-  const ip = clientAddress(request);
+  const ip = request.headers.get("cf-connecting-ip");
   const until = ip ? (refused.get(ip) ?? 0) : 0;
   return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
 };
@@ -217,7 +212,7 @@ export const unauthorizedRetryAfter = (request: Request) => {
 // Counts one 401 from the request's address; the answer is the seconds to
 // wait once the address has used up its minute, or 0.
 export const countUnauthorized = async (env: Env, request: Request) => {
-  const ip = clientAddress(request);
+  const ip = request.headers.get("cf-connecting-ip");
   if (!ip) return 0;
   const result = await take(env, rateLimitName.unauthorized(ip), [
     { name: "unauthorized", limit: LIMITS.unauthorized },

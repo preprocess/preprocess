@@ -30,7 +30,7 @@ import { collectSandboxLayers } from "./sandbox-layers.ts";
 import { handleAuthRequest } from "./auth.ts";
 import { invitationPreview } from "./invitation-preview.ts";
 import { orgCaller } from "./caller.ts";
-import { authRateLimit, clientAddress, orgRateLimit } from "./rate-limit.ts";
+import { authRateLimit, orgRateLimit } from "./rate-limit.ts";
 import type { OrgVariables } from "./caller.ts";
 import { startQueuedCase } from "./cases.ts";
 import type { Env, Job } from "./env.ts";
@@ -125,23 +125,6 @@ app.use(async (c, next) => {
     route: routeTemplate(c),
     traffic: trafficOf(c.req.path, c.req.header("user-agent") ?? null),
   });
-});
-// Nothing the API serves belongs in search results. The app sends the same
-// header on its own pages (apps/app/src/server.ts), but on a stage with
-// APP_DOMAIN, /v1 and /api/auth reach the API through Workers routes without
-// passing through the app (infra/src/stages.ts apiRoutesOnApp).
-app.use(async (c, next) => {
-  await next();
-  if (!c.res.webSocket) c.header("X-Robots-Tag", "noindex, nofollow");
-});
-// The address the per-address rate limits key on, sent back to a caller who
-// asks with Preprocess-Debug: client-address, so a deploy check can confirm
-// the real client address reaches the API on each path. It is only ever the
-// caller's own address.
-app.use(async (c, next) => {
-  await next();
-  if (c.req.header("preprocess-debug") === "client-address" && !c.res.webSocket)
-    c.header("Preprocess-Client-Address", clientAddress(c.req.raw) ?? "none");
 });
 app.use("*", cors());
 
