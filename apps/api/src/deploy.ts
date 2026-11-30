@@ -1037,6 +1037,14 @@ const productionId = async (tx: Tx, agentId: string) =>
       .limit(1)
   )[0]?.id;
 
+// An agent's production deployment as GET /deployments/{id} shows it.
+export const productionView = async (tx: Tx, agentId: string) => {
+  const id = await productionId(tx, agentId);
+  if (!id) return null;
+  const [d] = await tx.select().from(deployments).where(eq(deployments.id, id));
+  return d ? view(d, id) : null;
+};
+
 export const getDeployment = (
   env: Env,
   org: OrgId,

@@ -32,7 +32,7 @@ export type OrgAgentDetail = OrgAgent & {
   readonly production: AgentDeploymentSummary | null;
 };
 
-type ApiAgent = {
+export type ApiAgent = {
   id: string;
   slug: string;
   productionBranch: string;
@@ -40,7 +40,7 @@ type ApiAgent = {
   archived: boolean;
 };
 
-type ApiDeployment = AgentDeploymentSummary & {
+export type ApiDeployment = AgentDeploymentSummary & {
   git: { branch: string | null; commit: string | null };
 };
 
@@ -85,20 +85,26 @@ export async function orgAgent(slug: string): Promise<OrgAgentDetail | null> {
         `${path}/deployments/${encodeURIComponent(id)}`,
         { notFound: null },
       )));
-  return {
-    ...toOrgAgent(agent),
-    production: deployment && {
-      id: deployment.id,
-      status: deployment.status,
-      model: deployment.model,
-      reasoning: deployment.reasoning,
-      branch: deployment.git.branch,
-      commit: deployment.git.commit,
-      source: deployment.source,
-      createdAt: deployment.createdAt,
-    },
-  };
+  return toOrgAgentDetail(agent, deployment);
 }
+
+/** An API agent and its production deployment as its page shows them. */
+export const toOrgAgentDetail = (
+  agent: ApiAgent,
+  deployment: ApiDeployment | null,
+): OrgAgentDetail => ({
+  ...toOrgAgent(agent),
+  production: deployment && {
+    id: deployment.id,
+    status: deployment.status,
+    model: deployment.model,
+    reasoning: deployment.reasoning,
+    branch: deployment.git.branch,
+    commit: deployment.git.commit,
+    source: deployment.source,
+    createdAt: deployment.createdAt,
+  },
+});
 
 export const getOrgAgent = createServerFn({ method: "GET" })
   .validator((slug: string) => slug)

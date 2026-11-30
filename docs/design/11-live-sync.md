@@ -97,6 +97,21 @@ entity isn't ready (`SyncConnection.holds`). A hello without `missing`
 (tabs from before it) is answered as before: after a scoped seed its token
 doesn't match, so it gets a full snapshot. The app always keeps all three.
 
+**A page's other reads come with its seed.** Every API call a document
+makes at once risks one more API isolate starting cold, so a synced page asks
+for its other reads on the seed call: `?with=access,directory` adds
+`access` (`{ canAssign, startAgents }`, the case access the app used to work
+out from `/members`, `/groups`, `/groups/{id}` and `/agents`) and
+`directory` (the groups and members of `/groups` and `/members`, with the
+fields cases show). The API Worker reads them from Postgres beside the DO's
+call, under the same access rules, and the frames stay the DO's own. A tab
+that holds its rows sends an empty `need=` and gets the extras alone, and
+`agent=<slug>` adds that agent as `GET /agents/{agent}` gives it, with its
+production deployment (null where that answers 404). The case list
+(`/cases`, an agent's Cases) makes this one call (`page-extras.ts`). A
+sync object that can't answer gives null frames, as a seed too large to
+carry does, so the page still gets its extras.
+
 ## Entities
 
 `SyncEntities` in `packages/sync/src/protocol.ts`; rows are keyed by `id`

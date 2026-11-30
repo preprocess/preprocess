@@ -19,6 +19,7 @@ import {
   type CaseAccess,
   type CaseRights,
   liveCaseDirectory,
+  liveCasesPage,
   liveSyncSeed,
 } from "./case-api";
 import { getCaseFiles, getCaseRoom } from "./case-room-data";
@@ -39,6 +40,7 @@ import {
   getOrgAgent,
   listOrgAgents,
   type OrgAgentDetail,
+  toOrgAgentDetail,
 } from "../agents/list-org-agents";
 import { syncReady } from "../../lib/sync/connection";
 import { currentScenario } from "../../scenarios/current-scenario";
@@ -394,11 +396,6 @@ export function getCaseAccess(): Promise<CaseAccess> {
 export const seededCaseTable = (): readonly Case[] | null =>
   live() ? null : seededCases();
 
-/**
- * What the case list needs besides the cases: the person's case access, and
- * with `agentSlug`, the agent itself. None of it depends on the search, so
- * a view or filter change runs no loader.
- */
 /** Live cases' people and groups, loaded with the page so rows don't wait. */
 const caseDirectory = () => (live() ? liveCaseDirectory() : null);
 
@@ -406,14 +403,44 @@ const caseDirectory = () => (live() ? liveCaseDirectory() : null);
 const syncSeed = () =>
   live() && !syncReady() ? liveSyncSeed({ data: ["case"] }) : null;
 
+/**
+ * What the case list needs besides the cases: the person's case access, and
+ * with `agentSlug`, the agent itself; live, also the people and groups cases
+ * name and the first sync frames, all in one API call. None of it depends on
+ * the search, so a view or filter change runs no loader.
+ */
 export async function loadCasesPage(agentSlug: string | null = null) {
-  const [agent, access, directory, seed] = await Promise.all([
-    agentSlug ? getCaseAgent(agentSlug) : null,
-    getCaseAccess(),
-    caseDirectory(),
-    syncSeed(),
-  ]);
-  return { agent, access, directory, seed, seeded: seededCaseTable() };
+  if (!live()) {
+    const [agent, access] = await Promise.all([
+      agentSlug ? getCaseAgent(agentSlug) : null,
+      getCaseAccess(),
+    ]);
+    return {
+      agent,
+      access,
+      directory: null,
+      seed: null,
+      seeded: seededCaseTable(),
+    };
+  }
+  const page = await liveCasesPage({
+    data: { need: syncReady() ? [] : ["case"], agent: agentSlug },
+  });
+  return {
+    agent:
+      agentSlug === null
+        ? null
+        : caseAgent(
+            agentSlug,
+            page.agent
+              ? toOrgAgentDetail(page.agent, page.agent.production)
+              : null,
+          ),
+    access: page.access,
+    directory: page.directory,
+    seed: page.frames,
+    seeded: null,
+  };
 }
 
 /**
