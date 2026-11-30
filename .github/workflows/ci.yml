@@ -18,9 +18,16 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  # The workspace checks run side by side, one job each, so the slowest one sets
+  # the time instead of their sum. `pnpm validate` runs the same checks locally.
+  checks:
+    name: validate (${{ matrix.check }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [format, lint, typecheck, build]
 
     steps:
       - name: Check out repository
@@ -28,7 +35,9 @@ jobs:
         with:
           # The migration check compares the branch with its base.
           # (A string, because a bare 0 is falsy in an expression.)
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          fetch-depth:
+            ${{ matrix.check == 'format' && github.event_name == 'pull_request'
+            && '0' || '1' }}
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -44,24 +53,53 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate workspace
-        run: pnpm validate
+      - name: Check formatting
+        if: matrix.check == 'format'
+        run: pnpm format:check
 
       # Expand and contract (AGENTS.md): every migration must work with the
       # code already running when it is applied.
       - name: Check migrations
-        if: github.event_name == 'pull_request'
+        if: matrix.check == 'format' && github.event_name == 'pull_request'
         run: pnpm check:migrations "origin/${{ github.base_ref }}"
 
+      - name: Lint
+        if: matrix.check == 'lint'
+        run: pnpm lint
+
+      - name: Typecheck
+        if: matrix.check == 'typecheck'
+        run: pnpm typecheck
+
       - name: Build Workers
+        if: matrix.check == 'build'
         run: pnpm build
 
-  test:
+  # The required check keeps its name: it passes only when every check above
+  # passed.
+  validate:
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every workspace check
+        run: '[ "${{ needs.checks.result }}" = success ]'
+
+  # The API's suite is most of the test time, so it runs in six shards; every
+  # other package's tests run in one more job. Each job gets its own Postgres.
+  # Tenant isolation, RLS and audit tests run against it. The superuser stands
+  # in for the migrator; the tests create the runtime roles.
+  tests:
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          [api 1/6, api 2/6, api 3/6, api 4/6, api 5/6, api 6/6, other packages]
 
-    # Tenant isolation, RLS and audit tests run against a real Postgres. The
-    # superuser stands in for the migrator; the tests create the runtime roles.
     services:
       postgres:
         image: postgres:16
@@ -93,8 +131,27 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Test in the Workers runtime
-        run: pnpm test
+      - name: Test the API in the Workers runtime
+        if: startsWith(matrix.part, 'api ')
+        env:
+          SHARD: ${{ matrix.part }}
+        run:
+          pnpm turbo run test --filter=@preprocess/api -- --shard="${SHARD#api
+          }"
+
+      - name: Test the other packages in the Workers runtime
+        if: matrix.part == 'other packages'
+        run: pnpm turbo run test --filter='!@preprocess/api'
+
+  # The required check keeps its name: it passes only when every part passed.
+  test:
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every test part
+        run: '[ "${{ needs.tests.result }}" = success ]'
 
   # Custom environment layers (apps/runtime/sandbox/layer): builds one in a
   # preset container and checks it mounts back faithfully, on the kernel and
