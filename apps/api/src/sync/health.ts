@@ -44,7 +44,7 @@ export class SyncHealth extends DurableObject<Env> {
   // reporting, and a restart reads as healthy.
   #buckets = new Map<number, Map<SyncEvent, number>>();
 
-  async record(event: SyncEvent): Promise<void> {
+  record(event: SyncEvent): void {
     const bucket = Math.floor(Date.now() / BUCKET_MS);
     const counts = this.#buckets.get(bucket) ?? new Map<SyncEvent, number>();
     counts.set(event, (counts.get(event) ?? 0) + 1);
@@ -53,7 +53,7 @@ export class SyncHealth extends DurableObject<Env> {
       if (key < bucket - WINDOW_MS / BUCKET_MS) this.#buckets.delete(key);
   }
 
-  async counts(): Promise<Partial<Record<SyncEvent, number>>> {
+  counts(): Partial<Record<SyncEvent, number>> {
     const since = Math.floor((Date.now() - WINDOW_MS) / BUCKET_MS);
     const total: Partial<Record<SyncEvent, number>> = {};
     for (const [bucket, counts] of this.#buckets)
@@ -119,11 +119,11 @@ export const syncHealth = async (env: Env) => {
   } catch (error) {
     problems.push(`round trip: ${String(error)}`);
   }
-  const counts = await health(env)
+  const counts: Partial<Record<SyncEvent, number>> = await health(env)
     .counts()
     .catch((error: unknown) => {
       problems.push(`counts: ${String(error)}`);
-      return {} as Partial<Record<SyncEvent, number>>;
+      return {};
     });
   for (const [event, limit] of Object.entries(LIMITS))
     if ((counts[event as SyncEvent] ?? 0) >= limit)

@@ -32,13 +32,8 @@ import type { OrgRole } from "../src/caller.ts";
 import worker from "../src/index.ts";
 import { orgSync } from "../src/sync/org-sync.ts";
 import { pokeSync } from "../src/sync/publish.ts";
-import {
-  addMember,
-  Client,
-  createOrganization,
-  signUp,
-  testEnv,
-} from "./helpers.ts";
+import type { Client } from "./helpers.ts";
+import { addMember, createOrganization, signUp, testEnv } from "./helpers.ts";
 
 export const sleep = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));

@@ -648,7 +648,7 @@ export class OrgSync extends DurableObject<Env> {
   }
 
   /** Tests: the projection's state. */
-  async inspect() {
+  inspect() {
     return {
       epoch: this.#meta("epoch"),
       cursor: this.#num("cursor"),
