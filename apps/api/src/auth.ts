@@ -48,7 +48,7 @@ import {
 } from "@preprocess/logs";
 
 import { identifyOrganizations, track } from "./analytics.ts";
-import { endBillingForDeletion } from "./billing.ts";
+import { EnterpriseDeletion, endBillingForDeletion } from "./billing.ts";
 import { sendInvitationEmail, sendMagicLinkEmail } from "./email.ts";
 import type { Env } from "./env.ts";
 import { purgeJob, snapshotPurge } from "./purge.ts";
@@ -993,6 +993,11 @@ export const createAuth = (env: Env, tx: SystemTx, request: RequestContext) => {
             try {
               await endBillingForDeletion(env, org.id);
             } catch (error) {
+              if (error instanceof EnterpriseDeletion)
+                throw new APIError("FORBIDDEN", {
+                  message:
+                    "Contact support@preprocess.com to close an Enterprise organization.",
+                });
               console.error("billing: deleting organization", org.id, error);
               throw new APIError("SERVICE_UNAVAILABLE", {
                 message:

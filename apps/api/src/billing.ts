@@ -718,6 +718,10 @@ export const creditsRemaining = async (env: Env, org: OrgId) => {
   }
 };
 
+// An Enterprise contract is closed with us, not by deleting the organization
+// (PRE-203), so its deletion is refused.
+export class EnterpriseDeletion extends Error {}
+
 // Deleting an organization ends Team (Captain): its usage and this month's
 // seats are reported now, and Team is cancelled so nothing more accrues; the
 // period's invoice bills them, with no refund, and credits left are
@@ -732,6 +736,8 @@ export const endBillingForDeletion = async (env: Env, org: string) => {
     console.log("billing: ended Internal for a deleted organization", org);
     return;
   }
+  if (plan.started && plan.name === "enterprise")
+    throw new EnterpriseDeletion();
   if (!plan.started || plan.name !== "team") return;
   await reportUsage(env, org);
   const now = new Date();

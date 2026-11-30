@@ -1730,6 +1730,26 @@ describe("deleting an organization", () => {
     });
   });
 
+  it("refuses to delete an Enterprise organization", async () => {
+    const kept = await organizationWithAgent("Bigco");
+    stubAutumn();
+    customer = {
+      subscriptions: [{ plan_id: "enterprise", status: "active" }],
+      flags: {},
+      balances: {},
+    };
+    failUpdate = false;
+    calls = [];
+    const refused = await deleting(kept.owner, kept.org);
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({
+      message:
+        "Contact support@preprocess.com to close an Enterprise organization.",
+    });
+    expect(await exists(kept.org)).toBe(true);
+    expect(calls.filter((c) => c.route === "billing.update")).toEqual([]);
+  });
+
   it("leaves Free alone, since it bills nothing", async () => {
     const gone = await organizationWithAgent("Freeco");
     stubAutumn();
