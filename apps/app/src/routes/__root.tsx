@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 
 import { ProductShell } from "../components/product-shell";
 import { PageNotFound } from "../components/route-states";
+import { NavigationProgress } from "../components/navigation-progress";
 import { loadProductSidebarOpen } from "../components/product-sidebar-open";
 import { ProductSidebarOpenProvider } from "../components/product-sidebar-state";
 import { ThemeProvider, ThemeScript } from "../components/theme-provider";
@@ -267,6 +268,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
       </head>
       <body className="fixed inset-0 h-svh overflow-hidden overscroll-none">
         <ThemeProvider defaultTheme="system" storageKey="preprocess-theme">
+          <NavigationProgress />
           <FluidProvider shape="pill">{children}</FluidProvider>
         </ThemeProvider>
         <Scripts />
