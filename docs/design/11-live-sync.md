@@ -62,6 +62,25 @@ rebuilding. A client that sees `from` differ from its cursor sends `hello`
 again. The alarm also sends an empty heartbeat `changes` so an idle client
 notices a gap.
 
+## Seeding
+
+A page that shows synced rows renders them on the server. Its loader fetches
+`GET /v1/orgs/:org/sync/seed`, which the org's DO answers from the same code
+path as a socket's first hello: under the same lock it returns `reset`, the
+`rows` chunks and `ready {epoch, cursor, access}` at its current version,
+filtered by the same visibility. The page hands those frames to
+`SyncClient.seed`, which applies them exactly like socket frames, and the
+socket then opens with a hello from that epoch and cursor, so it gets only a
+catch-up. There is no second read path: the seed is a sync snapshot, not a
+Postgres query.
+
+The seed is skipped when the tab already holds current rows, and is null for
+non-members or above 1,000 visible rows; then the socket's own snapshot
+fills the page as before. Members get a seed only of what they may see.
+
+The app Worker passes `/v1/*` and `/api/auth/*` to the API Worker before
+TanStack Start, so the socket upgrade and API calls pay for no router work.
+
 ## Invariants
 
 1. Versions are gap-free per organization; a client never skips one silently.

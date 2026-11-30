@@ -8,6 +8,8 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import pg from "pg";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import type { ServerMessage } from "@preprocess/sync/protocol";
+
 import { orgSync } from "../src/sync/org-sync.ts";
 import { syncHealth } from "../src/sync/health.ts";
 import { Client, signUp, testEnv } from "./helpers.ts";
@@ -47,6 +49,33 @@ describe("live sync", () => {
     ).toBe(true);
     owner.disconnect();
     memberTab.disconnect();
+  });
+
+  it("seeds a page with the frames a new socket gets, and resumes from them", async () => {
+    const seed = async (who: Client, org: string) => {
+      const response = await who.call<{ frames: ServerMessage[] | null }>(
+        `/v1/orgs/${org}/sync/seed`,
+      );
+      return { status: response.status, frames: response.body.frames };
+    };
+    const owner = await seed(f.owner, f.org);
+    expect(owner.status).toBe(200);
+    const ownerTab = new Tab(f.owner, f.org);
+    ownerTab.sync.seed(owner.frames!);
+    expect(ownerTab.statuses()).toEqual(await truth(f, f.ownerId));
+    const member = await seed(f.member, f.org);
+    const memberTab = new Tab(f.member, f.org);
+    memberTab.sync.seed(member.frames!);
+    expect(memberTab.statuses()).toEqual(await truth(f, f.memberId));
+    // Seeded, the socket resumes: a catch-up, never a second snapshot.
+    await db(f).addCases("alpha", 1, "Seeded");
+    await poke(f);
+    await memberTab.connect();
+    expect(memberTab.frames.some((frame) => frame.t === "reset")).toBe(false);
+    expect(memberTab.statuses()).toEqual(await truth(f, f.memberId));
+    memberTab.disconnect();
+    // Never another organization's rows.
+    expect((await seed(f.owner, other.org)).status).toBe(403);
   });
 
   it("never serves another organization or a signed-out caller", async () => {

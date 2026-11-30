@@ -95,6 +95,7 @@ import {
   type CaseListPage,
 } from "./list-org-cases";
 import { useOrgCases, type CaseDirectory } from "./live-cases";
+import type { ServerMessage } from "@preprocess/sync/protocol";
 
 const VIEW_LABEL: Record<CasesView, string> = {
   all: "All",
@@ -796,6 +797,7 @@ const CaseRows = memo(function CaseRows({
 export function CaseInbox({
   seeded,
   directory,
+  seed,
   search,
   onSearchChange,
   agent,
@@ -809,13 +811,19 @@ export function CaseInbox({
   seeded: readonly Case[] | null;
   /** The route's people and groups for live cases. */
   directory: CaseDirectory | null;
+  /** The route's first sync frames for live cases. */
+  seed: readonly ServerMessage[] | null;
   search: CasesInboxSearch;
   onSearchChange: (
     next: Partial<CasesInboxSearch>,
     meta?: { replace?: boolean },
   ) => void;
 }>) {
-  const { cases, ready, status, options } = useOrgCases(seeded, directory);
+  const { cases, ready, status, options } = useOrgCases(
+    seeded,
+    directory,
+    seed,
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const [collapsed, toggleGroup] = useCollapsedGroups(search.group);

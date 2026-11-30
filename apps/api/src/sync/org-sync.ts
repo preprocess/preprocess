@@ -38,6 +38,8 @@ import { reportSync } from "./health.ts";
 const PULL_BATCH = 1000;
 /** Backfill page size. */
 const BACKFILL_BATCH = 2000;
+// The most rows a page carries as its first snapshot; more stream instead.
+const SEED_MAX_ROWS = 1000;
 /** While any tab is connected: pull, recheck access and sessions. */
 export const ALARM_MS = 30_000;
 /** Deletes kept for catch-up; older ones move the horizon. */
@@ -489,18 +491,53 @@ export class OrgSync extends DurableObject<Env> {
     }
   }
 
+  // Bring the projection up to date and work out what one person may see:
+  // the agents, null for every agent, or false when they aren't a member.
+  async #visibility(userId: string): Promise<string[] | null | false> {
+    const accessChanged = await this.#pull();
+    if (accessChanged) await this.#recheckAccess();
+    return (await this.#access([userId])).get(userId) ?? null;
+  }
+
+  /**
+   * The frames a hello with no epoch gets, for the page to render with
+   * before its socket opens (design doc 11, Seeding). Null when the person
+   * isn't a member or the snapshot is larger than a page should carry; the
+   * socket sends it then.
+   */
+  async seed(org: string, userId: string): Promise<ServerMessage[] | null> {
+    if (!this.#claim(org)) return null;
+    return this.#serial(async () => {
+      const visible = await this.#visibility(userId);
+      if (visible === false) return null;
+      const epoch = this.#meta("epoch")!;
+      const frames: ServerMessage[] = [{ t: "reset", epoch }];
+      let count = 0;
+      for (const rows of this.#visibleRows(visible)) {
+        count += rows.length;
+        if (count > SEED_MAX_ROWS) return null;
+        frames.push({ t: "rows", rows });
+      }
+      frames.push({
+        t: "ready",
+        epoch,
+        cursor: this.#num("cursor"),
+        access: await accessToken(visible),
+      });
+      return frames;
+    });
+  }
+
   async #hello(ws: WebSocket, hello: ClientMessage) {
     const id = this.#connId(ws);
     const conn = id ? this.#conn(id) : null;
     if (!conn) return this.#close(ws, CLOSE.unauthorized, "unknown connection");
     let agents: string[] | null;
     try {
-      const accessChanged = await this.#pull();
-      if (accessChanged) await this.#recheckAccess();
-      const access = (await this.#access([conn.userId])).get(conn.userId);
-      if (access === false)
+      const visible = await this.#visibility(conn.userId);
+      if (visible === false)
         return this.#close(ws, CLOSE.unauthorized, "not a member");
-      agents = access ?? null;
+      agents = visible;
     } catch (error) {
       console.error(
         JSON.stringify({ event: "sync.hello_failed", error: String(error) }),

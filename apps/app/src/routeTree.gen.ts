@@ -34,7 +34,6 @@ import { Route as InvitationsInvitationIdRouteImport } from "./routes/invitation
 import { Route as OnboardingNameRouteImport } from "./routes/onboarding_.name";
 import { Route as SettingsAccountRouteImport } from "./routes/settings/account";
 import { Route as SettingsOrganizationRouteImport } from "./routes/settings/organization";
-import { Route as V1SplatRouteImport } from "./routes/v1/$";
 import { Route as AgentsAgentIdIndexRouteImport } from "./routes/agents/$agentId/index";
 import { Route as AgentsAgentIdAccessRouteImport } from "./routes/agents/$agentId/access";
 import { Route as AgentsAgentIdConfigurationRouteImport } from "./routes/agents/$agentId/configuration";
@@ -48,7 +47,6 @@ import { Route as AgentsAgentIdSandboxRouteImport } from "./routes/agents/$agent
 import { Route as AgentsAgentIdSecretsRouteImport } from "./routes/agents/$agentId/secrets";
 import { Route as AgentsAgentIdSettingsRouteImport } from "./routes/agents/$agentId/settings";
 import { Route as AgentsAgentIdVariablesRouteImport } from "./routes/agents/$agentId/variables";
-import { Route as ApiAuthSplatRouteImport } from "./routes/api/auth/$";
 import { Route as ApiDevScenarioRouteImport } from "./routes/api/dev/scenario";
 import { Route as CasesAgentIdCaseIdRouteImport } from "./routes/cases/$agentId.$caseId";
 import { Route as SettingsAccountIndexRouteImport } from "./routes/settings/account/index";
@@ -206,11 +204,6 @@ const SettingsOrganizationRoute = SettingsOrganizationRouteImport.update({
   path: "/organization",
   getParentRoute: () => SettingsRoute,
 } as any);
-const V1SplatRoute = V1SplatRouteImport.update({
-  id: "/v1/$",
-  path: "/v1/$",
-  getParentRoute: () => rootRouteImport,
-} as any);
 const AgentsAgentIdIndexRoute = AgentsAgentIdIndexRouteImport.update({
   id: "/",
   path: "/",
@@ -278,11 +271,6 @@ const AgentsAgentIdVariablesRoute = AgentsAgentIdVariablesRouteImport.update({
   id: "/variables",
   path: "/variables",
   getParentRoute: () => AgentsAgentIdRoute,
-} as any);
-const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
-  id: "/api/auth/$",
-  path: "/api/auth/$",
-  getParentRoute: () => rootRouteImport,
 } as any);
 const ApiDevScenarioRoute = ApiDevScenarioRouteImport.update({
   id: "/api/dev/scenario",
@@ -490,7 +478,6 @@ export interface FileRoutesByFullPath {
   "/onboarding/name": typeof OnboardingNameRoute;
   "/settings/account": typeof SettingsAccountRouteWithChildren;
   "/settings/organization": typeof SettingsOrganizationRouteWithChildren;
-  "/v1/$": typeof V1SplatRoute;
   "/agents/": typeof AgentsIndexRoute;
   "/cases/": typeof CasesIndexRoute;
   "/agents/$agentId/access": typeof AgentsAgentIdAccessRoute;
@@ -505,7 +492,6 @@ export interface FileRoutesByFullPath {
   "/agents/$agentId/secrets": typeof AgentsAgentIdSecretsRoute;
   "/agents/$agentId/settings": typeof AgentsAgentIdSettingsRoute;
   "/agents/$agentId/variables": typeof AgentsAgentIdVariablesRoute;
-  "/api/auth/$": typeof ApiAuthSplatRoute;
   "/api/dev/scenario": typeof ApiDevScenarioRoute;
   "/cases/$agentId/$caseId": typeof CasesAgentIdCaseIdRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
@@ -560,7 +546,6 @@ export interface FileRoutesByTo {
   "/developers/webhooks": typeof DevelopersWebhooksRoute;
   "/invitations/$invitationId": typeof InvitationsInvitationIdRoute;
   "/onboarding/name": typeof OnboardingNameRoute;
-  "/v1/$": typeof V1SplatRoute;
   "/agents": typeof AgentsIndexRoute;
   "/cases": typeof CasesIndexRoute;
   "/agents/$agentId/access": typeof AgentsAgentIdAccessRoute;
@@ -575,7 +560,6 @@ export interface FileRoutesByTo {
   "/agents/$agentId/secrets": typeof AgentsAgentIdSecretsRoute;
   "/agents/$agentId/settings": typeof AgentsAgentIdSettingsRoute;
   "/agents/$agentId/variables": typeof AgentsAgentIdVariablesRoute;
-  "/api/auth/$": typeof ApiAuthSplatRoute;
   "/api/dev/scenario": typeof ApiDevScenarioRoute;
   "/cases/$agentId/$caseId": typeof CasesAgentIdCaseIdRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
@@ -634,7 +618,6 @@ export interface FileRoutesById {
   "/onboarding_/name": typeof OnboardingNameRoute;
   "/settings/account": typeof SettingsAccountRouteWithChildren;
   "/settings/organization": typeof SettingsOrganizationRouteWithChildren;
-  "/v1/$": typeof V1SplatRoute;
   "/agents/": typeof AgentsIndexRoute;
   "/cases/": typeof CasesIndexRoute;
   "/agents/$agentId/access": typeof AgentsAgentIdAccessRoute;
@@ -649,7 +632,6 @@ export interface FileRoutesById {
   "/agents/$agentId/secrets": typeof AgentsAgentIdSecretsRoute;
   "/agents/$agentId/settings": typeof AgentsAgentIdSettingsRoute;
   "/agents/$agentId/variables": typeof AgentsAgentIdVariablesRoute;
-  "/api/auth/$": typeof ApiAuthSplatRoute;
   "/api/dev/scenario": typeof ApiDevScenarioRoute;
   "/cases/$agentId/$caseId": typeof CasesAgentIdCaseIdRoute;
   "/settings/organization/api-keys": typeof SettingsOrganizationApiKeysRoute;
@@ -709,7 +691,6 @@ export interface FileRouteTypes {
     | "/onboarding/name"
     | "/settings/account"
     | "/settings/organization"
-    | "/v1/$"
     | "/agents/"
     | "/cases/"
     | "/agents/$agentId/access"
@@ -724,7 +705,6 @@ export interface FileRouteTypes {
     | "/agents/$agentId/secrets"
     | "/agents/$agentId/settings"
     | "/agents/$agentId/variables"
-    | "/api/auth/$"
     | "/api/dev/scenario"
     | "/cases/$agentId/$caseId"
     | "/settings/organization/api-keys"
@@ -779,7 +759,6 @@ export interface FileRouteTypes {
     | "/developers/webhooks"
     | "/invitations/$invitationId"
     | "/onboarding/name"
-    | "/v1/$"
     | "/agents"
     | "/cases"
     | "/agents/$agentId/access"
@@ -794,7 +773,6 @@ export interface FileRouteTypes {
     | "/agents/$agentId/secrets"
     | "/agents/$agentId/settings"
     | "/agents/$agentId/variables"
-    | "/api/auth/$"
     | "/api/dev/scenario"
     | "/cases/$agentId/$caseId"
     | "/settings/organization/api-keys"
@@ -852,7 +830,6 @@ export interface FileRouteTypes {
     | "/onboarding_/name"
     | "/settings/account"
     | "/settings/organization"
-    | "/v1/$"
     | "/agents/"
     | "/cases/"
     | "/agents/$agentId/access"
@@ -867,7 +844,6 @@ export interface FileRouteTypes {
     | "/agents/$agentId/secrets"
     | "/agents/$agentId/settings"
     | "/agents/$agentId/variables"
-    | "/api/auth/$"
     | "/api/dev/scenario"
     | "/cases/$agentId/$caseId"
     | "/settings/organization/api-keys"
@@ -924,10 +900,8 @@ export interface RootRouteChildren {
   DevelopersWebhooksRoute: typeof DevelopersWebhooksRoute;
   InvitationsInvitationIdRoute: typeof InvitationsInvitationIdRoute;
   OnboardingNameRoute: typeof OnboardingNameRoute;
-  V1SplatRoute: typeof V1SplatRoute;
   AgentsIndexRoute: typeof AgentsIndexRoute;
   CasesIndexRoute: typeof CasesIndexRoute;
-  ApiAuthSplatRoute: typeof ApiAuthSplatRoute;
   ApiDevScenarioRoute: typeof ApiDevScenarioRoute;
   CasesAgentIdCaseIdRoute: typeof CasesAgentIdCaseIdRoute;
   AgentsAgentIdCasesCaseIdRoute: typeof AgentsAgentIdCasesCaseIdRoute;
@@ -1111,13 +1085,6 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsOrganizationRouteImport;
       parentRoute: typeof SettingsRoute;
     };
-    "/v1/$": {
-      id: "/v1/$";
-      path: "/v1/$";
-      fullPath: "/v1/$";
-      preLoaderRoute: typeof V1SplatRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
     "/agents/$agentId/": {
       id: "/agents/$agentId/";
       path: "/";
@@ -1208,13 +1175,6 @@ declare module "@tanstack/react-router" {
       fullPath: "/agents/$agentId/variables";
       preLoaderRoute: typeof AgentsAgentIdVariablesRouteImport;
       parentRoute: typeof AgentsAgentIdRoute;
-    };
-    "/api/auth/$": {
-      id: "/api/auth/$";
-      path: "/api/auth/$";
-      fullPath: "/api/auth/$";
-      preLoaderRoute: typeof ApiAuthSplatRouteImport;
-      parentRoute: typeof rootRouteImport;
     };
     "/api/dev/scenario": {
       id: "/api/dev/scenario";
@@ -1587,10 +1547,8 @@ const rootRouteChildren: RootRouteChildren = {
   DevelopersWebhooksRoute: DevelopersWebhooksRoute,
   InvitationsInvitationIdRoute: InvitationsInvitationIdRoute,
   OnboardingNameRoute: OnboardingNameRoute,
-  V1SplatRoute: V1SplatRoute,
   AgentsIndexRoute: AgentsIndexRoute,
   CasesIndexRoute: CasesIndexRoute,
-  ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiDevScenarioRoute: ApiDevScenarioRoute,
   CasesAgentIdCaseIdRoute: CasesAgentIdCaseIdRoute,
   AgentsAgentIdCasesCaseIdRoute: AgentsAgentIdCasesCaseIdRoute,

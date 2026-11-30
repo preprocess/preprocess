@@ -1,3 +1,4 @@
+import type { ServerMessage } from "@preprocess/sync/protocol";
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 
 import { parseAgentId, parseCaseId } from "./agent-case-ref";
@@ -682,6 +683,20 @@ export const liveCaseRoomPage = createServerFn({ method: "GET" })
  * Who synced cases name by id: the organization's groups, and its members
  * with their groups, for assignee names and the Awaiting filter.
  */
+/**
+ * The frames a new sync socket would get first, so the page renders with
+ * the rows (design doc 11, Seeding). Null when there are too many to carry,
+ * or when the sync object can't answer: the socket brings them then.
+ */
+export const liveSyncSeed = createServerFn({ method: "GET" }).handler(
+  async () =>
+    (
+      await getJson<{ frames: ServerMessage[] | null }>("/sync/seed").catch(
+        () => ({ frames: null }),
+      )
+    ).frames,
+);
+
 export const liveCaseDirectory = createServerFn({ method: "GET" }).handler(
   async () => {
     const [groups, members] = await Promise.all([

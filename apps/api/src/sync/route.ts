@@ -5,7 +5,6 @@
 import { HTTPException } from "hono/http-exception";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
-import { readSession } from "../auth.ts";
 import type { OrgVariables } from "../caller.ts";
 import type { Env } from "../env.ts";
 import { reportSync } from "./health.ts";
@@ -14,29 +13,39 @@ import { orgSync } from "./org-sync.ts";
 export const syncRoutes = new OpenAPIHono<{
   Bindings: Env;
   Variables: OrgVariables;
-}>().get("/sync", async (c) => {
-  if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
-    throw new HTTPException(426, { message: "Expected a WebSocket upgrade." });
-  const { caller, org } = c.var;
-  if (caller.type !== "person")
-    throw new HTTPException(403, { message: "Live sync is for people." });
-  const session = await readSession(c.env, c.req.raw);
-  if (!session || session.user.id !== caller.userId)
-    throw new HTTPException(401, { message: "Sign in first." });
-  try {
-    const response = await orgSync(c.env, org).fetch("https://sync/connect", {
-      headers: {
-        upgrade: "websocket",
-        "x-sync-org": org,
-        "x-sync-user": caller.userId,
-        "x-sync-session": session.session.id,
-        "x-sync-expires": String(new Date(session.session.expiresAt).getTime()),
-      },
-    });
-    if (response.status !== 101) reportSync(c.env, "connect_failed");
-    return response;
-  } catch (error) {
-    reportSync(c.env, "connect_failed");
-    throw error;
-  }
-});
+}>()
+  .get("/sync", async (c) => {
+    if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
+      throw new HTTPException(426, {
+        message: "Expected a WebSocket upgrade.",
+      });
+    const { caller, org, session } = c.var;
+    if (caller.type !== "person" || !session)
+      throw new HTTPException(403, { message: "Live sync is for people." });
+    try {
+      const response = await orgSync(c.env, org).fetch("https://sync/connect", {
+        headers: {
+          upgrade: "websocket",
+          "x-sync-org": org,
+          "x-sync-user": caller.userId,
+          "x-sync-session": session.id,
+          "x-sync-expires": String(session.expiresAt.getTime()),
+        },
+      });
+      if (response.status !== 101) reportSync(c.env, "connect_failed");
+      return response;
+    } catch (error) {
+      reportSync(c.env, "connect_failed");
+      throw error;
+    }
+  })
+  // The frames a new socket's hello would get, for the app to render the
+  // first page with (design doc 11, Seeding). Null when the snapshot is too
+  // large to carry in a page; the socket sends it then.
+  .get("/sync/seed", async (c) => {
+    const { caller, org } = c.var;
+    if (caller.type !== "person")
+      throw new HTTPException(403, { message: "Live sync is for people." });
+    const frames = await orgSync(c.env, org).seed(org, caller.userId);
+    return c.json({ frames }, 200, { "cache-control": "no-store" });
+  });

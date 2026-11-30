@@ -27,6 +27,8 @@ export type OrgVariables = {
   org: OrgId;
   caller: Caller;
   request: RequestContext;
+  /** The person's session, read once here; null for API keys. */
+  session: { id: string; expiresAt: Date } | null;
 };
 
 const bearer = (request: Request) => {
@@ -45,6 +47,7 @@ export const orgCaller = createMiddleware<{
   const key = bearer(c.req.raw);
 
   let caller: Caller | null = null;
+  let personSession: OrgVariables["session"] = null;
   // Organization API keys carry the pp_ prefix; any other bearer token is a
   // session, such as the one `preprocess login` holds, and is read below.
   if (key?.startsWith("pp_")) {
@@ -83,11 +86,16 @@ export const orgCaller = createMiddleware<{
       userId: session.user.id,
       role: membership.role as OrgRole,
     };
+    personSession = {
+      id: session.session.id,
+      expiresAt: new Date(session.session.expiresAt),
+    };
   }
 
   c.set("org", orgId(pathOrg));
   c.set("caller", caller);
   c.set("request", request);
+  c.set("session", personSession);
   await next();
 });
 

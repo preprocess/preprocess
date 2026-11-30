@@ -5,7 +5,7 @@
 // hand their table in instead.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { SyncCase } from "@preprocess/sync/protocol";
+import type { ServerMessage, SyncCase } from "@preprocess/sync/protocol";
 import { useEffect, useMemo } from "react";
 
 import {
@@ -64,19 +64,28 @@ function toCase(
 
 /**
  * Every case the person may see; `seeded` replaces live sync in dev states.
- * `directory` is the route's copy of the people and groups, so the first
- * rows wait only for the snapshot.
+ * `directory` is the route's copy of the people and groups, and `seed` the
+ * route's first sync frames, so the page renders with its rows.
  */
 export function useOrgCases(
   seeded: readonly Case[] | null,
   directory: CaseDirectory | null,
+  seed: readonly ServerMessage[] | null,
 ): OrgCases {
   const organizationId = useOrganizationId();
   const connection = useMemo(
-    () => (seeded ? null : syncConnection(organizationId)),
-    [seeded, organizationId],
+    () => (seeded ? null : syncConnection(organizationId, seed)),
+    [seeded, organizationId, seed],
   );
-  const rows = useSyncedRows(connection?.cases ?? null);
+  // The seed's rows, which the server renders and hydration reads.
+  const seedRows = useMemo(
+    () =>
+      seed?.flatMap((frame) =>
+        frame.t === "rows" ? frame.rows.map((row) => row.data) : [],
+      ) ?? [],
+    [seed],
+  );
+  const rows = useSyncedRows(connection?.cases ?? null, seedRows);
   const { status, ready } = useSyncStatus(connection);
   const queryClient = useQueryClient();
   const key = ["case-directory", organizationId];
@@ -115,7 +124,8 @@ export function useOrgCases(
     };
   return {
     cases,
-    ready: ready && people.data !== undefined,
+    // The server has no connection: the seed is what it renders.
+    ready: (connection ? ready : seed !== null) && people.data !== undefined,
     status,
     options,
   };

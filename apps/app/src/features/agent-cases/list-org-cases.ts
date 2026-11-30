@@ -18,6 +18,7 @@ import {
   type CaseAccess,
   type LiveCaseRoomPage,
   liveCaseDirectory,
+  liveSyncSeed,
 } from "./case-api";
 import { getCaseFiles, getCaseRoom } from "./case-room-data";
 import {
@@ -38,6 +39,7 @@ import {
   listOrgAgents,
   type OrgAgentDetail,
 } from "../agents/list-org-agents";
+import { syncReady } from "../../lib/sync/connection";
 import { currentScenario } from "../../scenarios/current-scenario";
 import type { ScenarioState } from "../../scenarios/scenarios";
 
@@ -398,13 +400,17 @@ export const seededCaseTable = (): readonly Case[] | null =>
 /** Live cases' people and groups, loaded with the page so rows don't wait. */
 const caseDirectory = () => (live() ? liveCaseDirectory() : null);
 
+/** The first sync frames, unless this tab already holds current rows. */
+const syncSeed = () => (live() && !syncReady() ? liveSyncSeed() : null);
+
 export async function loadCasesPage(agentSlug: string | null = null) {
-  const [agent, access, directory] = await Promise.all([
+  const [agent, access, directory, seed] = await Promise.all([
     agentSlug ? getCaseAgent(agentSlug) : null,
     getCaseAccess(),
     caseDirectory(),
+    syncSeed(),
   ]);
-  return { agent, access, directory, seeded: seededCaseTable() };
+  return { agent, access, directory, seed, seeded: seededCaseTable() };
 }
 
 /** The organization's agents and the person's case access. */
@@ -423,9 +429,10 @@ export async function loadAgentsPage() {
  */
 export async function loadCaseRoomPage(agentId: string, caseId: string) {
   if (currentScenario()["case-work"] === "live") {
-    const [raw, directory] = await Promise.all([
+    const [raw, directory, seed] = await Promise.all([
       liveCaseRoomPage({ data: { agent: agentId, caseId } }),
       caseDirectory(),
+      syncSeed(),
     ]);
     const page = JSON.parse(raw) as LiveCaseRoomPage;
     return {
@@ -434,17 +441,27 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
       access: page.access,
       files: page.files,
       directory,
+      seed,
       seeded: seededCaseTable(),
     };
   }
-  const [agent, room, access, files, directory] = await Promise.all([
+  const [agent, room, access, files, directory, seed] = await Promise.all([
     getCaseAgent(agentId),
     getCaseRoom(agentId, caseId),
     getCaseAccess(),
     getCaseFiles(agentId, caseId),
     caseDirectory(),
+    syncSeed(),
   ]);
-  return { agent, room, access, files, directory, seeded: seededCaseTable() };
+  return {
+    agent,
+    room,
+    access,
+    files,
+    directory,
+    seed,
+    seeded: seededCaseTable(),
+  };
 }
 
 /**

@@ -57,6 +57,16 @@ export class SyncClient {
     };
   }
 
+  /**
+   * Frames of the snapshot a page was rendered with, before any socket: the
+   * same frames a hello with no epoch gets. The next open resumes from them.
+   */
+  seed(frames: readonly ServerMessage[]) {
+    this.#syncing = true;
+    for (const frame of frames) this.receive(frame);
+    this.#syncing = false;
+  }
+
   /** On every (re)connect: ask for what changed since the cursor. */
   open() {
     this.#hello();

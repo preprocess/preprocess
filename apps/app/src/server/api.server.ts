@@ -1,9 +1,6 @@
 import { getRequest } from "@tanstack/react-start/server";
 import { env } from "cloudflare:workers";
 
-/** Hands a browser request for /api/auth/* or /v1/* to the API Worker. */
-export const forwardToApi = (request: Request) => env.API.fetch(request);
-
 type Read = { status: number; body: unknown };
 
 // GETs made while serving one incoming request, by path. A page's loader runs

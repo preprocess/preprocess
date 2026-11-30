@@ -79,9 +79,13 @@ export function createSyncedCollection<T extends { id: string }>(
 
 const NONE: readonly never[] = [];
 
-/** Every row, kept current as frames arrive. */
+/**
+ * Every row, kept current as frames arrive. `serverRows` are the seed's rows
+ * the page was rendered with, which hydration reads.
+ */
 export function useSyncedRows<T extends { id: string }>(
   synced: SyncedCollection<T> | null,
+  serverRows: readonly T[] = NONE,
 ): readonly T[] {
   // One array per committed change, so React re-renders once per frame.
   const cache = useRef<{ for: unknown; rows: readonly T[] } | null>(null);
@@ -105,5 +109,5 @@ export function useSyncedRows<T extends { id: string }>(
       };
     return cache.current.rows;
   };
-  return useSyncExternalStore(subscribe, snapshot, () => NONE);
+  return useSyncExternalStore(subscribe, snapshot, () => serverRows);
 }
