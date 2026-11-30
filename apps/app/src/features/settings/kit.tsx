@@ -84,12 +84,14 @@ export function SettingsSection({
   title,
   description,
   actions,
+  stackActions = false,
   children,
   className,
 }: {
   title?: string;
   description?: ReactNode;
   actions?: ReactNode;
+  stackActions?: boolean;
   children: ReactNode;
   className?: string;
 }) {
@@ -101,6 +103,7 @@ export function SettingsSection({
           className={cn(
             "flex justify-between gap-4",
             title ? "items-end" : "items-center",
+            stackActions && "max-sm:flex-col max-sm:items-start max-sm:gap-3",
           )}
         >
           <div className="flex min-w-0 flex-col gap-0.5">
@@ -130,7 +133,14 @@ export function SettingsSection({
             ) : null}
           </div>
           {actions ? (
-            <div className="flex shrink-0 items-center gap-2">{actions}</div>
+            <div
+              className={cn(
+                "flex shrink-0 items-center gap-2",
+                stackActions && "max-sm:self-end",
+              )}
+            >
+              {actions}
+            </div>
           ) : null}
         </div>
       ) : null}
