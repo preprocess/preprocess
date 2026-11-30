@@ -4,10 +4,11 @@ import { orgId, withOrg, type OrgId } from "@preprocess/db/client";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { Client, createOrganization, signUp, testEnv } from "./helpers.ts";
+import { Tab, waitFor } from "./sync-harness.ts";
 // Bundled by vitest.config.ts, as `preprocess deploy` bundles an agent.
 import crmAgent from "./dist/crm-agent.js?raw";
 
-type Who = { org: OrgId; client: Client };
+type Who = { org: OrgId; client: Client; person: Client };
 // The fake CRM's tokens (fake-mcp.ts), exactly, so a random org slug such as
 // "…-mwzmyort-1cf…" in the same JSON can't match (PRE-147).
 const TOKEN =
@@ -25,6 +26,7 @@ const seedOrg = async (name: string): Promise<Who> => {
     client: new Client(testEnv(), {
       authorization: `Bearer ${created.body.key}`,
     }),
+    person: client,
   };
 };
 
@@ -182,10 +184,19 @@ describe("MCP servers and the organization's connection", () => {
     const consent = await fetch(authorize, { redirect: "manual" });
     const back = new URL(consent.headers.get("location")!);
     expect(back.pathname).toBe("/v1/mcp/oauth/callback");
+    const tab = new Tab(a.person, a.org);
+    expect(await tab.connect()).toBe(101);
+    tab.notices = [];
     const finished = await new Client(testEnv()).call(
       back.pathname + back.search,
     );
     expect(finished.status).toBe(303);
+    // The sign-in ends in another tab: open Integrations pages refetch.
+    await waitFor(
+      () => tab.notices.includes("settings:integrations"),
+      "notice",
+    );
+    tab.disconnect();
     const landed = new URL(finished.headers.get("location")!);
     expect(landed.origin).toBe(new URL(testEnv().APP_URL).origin);
     expect(landed.pathname).toBe("/settings/organization/integrations");

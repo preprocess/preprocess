@@ -9,6 +9,7 @@ import { Switch } from "@preprocess/ui/components/switch";
 import { Plus, XIcon } from "@preprocess/ui/lib/icons";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { useSyncNotice } from "../../lib/sync/notice";
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError, orgApi } from "../auth/client";
 import {
@@ -80,6 +81,10 @@ function validateHeaderValue(value: string) {
 export function OtelExportPanel() {
   const organizationId = useOrganizationId();
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [version, setVersion] = useState(0);
+  useSyncNotice(organizationId, ["settings:opentelemetry"], () =>
+    setVersion((n) => n + 1),
+  );
 
   useEffect(() => {
     let live = true;
@@ -96,7 +101,7 @@ export function OtelExportPanel() {
     return () => {
       live = false;
     };
-  }, [organizationId]);
+  }, [organizationId, version]);
 
   if (state.kind === "failed") return <SettingsError error={state.error} />;
 

@@ -39,6 +39,8 @@ import {
   testEnv,
   unique,
 } from "./helpers.ts";
+import { Tab, waitFor } from "./sync-harness.ts";
+import type { ChangeKind } from "@preprocess/sync/protocol";
 
 const PATCH_OP = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
 const USER = "urn:ietf:params:scim:schemas:core:2.0:User";
@@ -782,6 +784,41 @@ describe("SCIM users", () => {
 });
 
 describe("SCIM groups", () => {
+  it("tell the groups, People and directory sync pages when the directory changes a group", async () => {
+    const { owner, org, token } = await directory("Noticeco");
+    const tab = new Tab(owner.client, org);
+    expect(await tab.connect()).toBe(101);
+    const ann = (await scim(licensed, token, "POST", "/Users", newUser("Ann")))
+      .body;
+    const heard = async (kinds: ChangeKind[]) => {
+      await waitFor(
+        () => kinds.every((kind) => tab.notices.includes(kind)),
+        kinds.join(", "),
+      );
+      tab.notices = [];
+    };
+    tab.notices = [];
+    const created = await scim(licensed, token, "POST", "/Groups", {
+      schemas: [GROUP],
+      displayName: "Night Shift",
+      members: [{ value: ann.id }],
+    });
+    expect(created.status).toBe(201);
+    await heard([
+      "settings:groups",
+      "settings:members",
+      "settings:directory-sync",
+    ]);
+    expect(
+      (await scim(licensed, token, "DELETE", `/Groups/${created.body.id}`))
+        .status,
+    ).toBe(204);
+    await heard(["settings:groups", "settings:directory-sync"]);
+    // Kinds only: no group or person names on the pipe.
+    expect(JSON.stringify(tab.frames)).not.toMatch(/Night Shift|Ann/);
+    tab.disconnect();
+  });
+
   it("sync names and members into read-only groups, and mark a deleted one", async () => {
     const { owner, org, token } = await directory("Groupco");
     const ann = (await scim(licensed, token, "POST", "/Users", newUser("Ann")))

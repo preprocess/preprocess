@@ -37,6 +37,11 @@ export type OrgVariables = {
   session: { id: string; expiresAt: Date } | null;
   /** Milliseconds this middleware spent on each read, for the wide event. */
   callerMs: Record<string, number>;
+  /**
+   * The agent a deleted row belonged to, set by the route that deleted it:
+   * the row can no longer name it for the write's change notices.
+   */
+  deletedFrom?: string;
 };
 
 const bearer = (request: Request) => {

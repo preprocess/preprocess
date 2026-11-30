@@ -10,7 +10,12 @@ import {
 import { loadCasesPage } from "../../features/agent-cases/list-org-cases";
 
 export const Route = createFileRoute("/cases/")({
-  staticData: { ownsHeader: true },
+  // Live, the cases are synced rows; the case access and directory the
+  // loader adds reload when grants, groups or the agents change.
+  staticData: {
+    ownsHeader: true,
+    notices: () => ["directory", "settings:groups", "agents"],
+  },
   validateSearch: (search: Record<string, unknown>): CasesSearchParams =>
     casesSearchForUrl(parseCasesSearch(search)),
   loader: async () => {

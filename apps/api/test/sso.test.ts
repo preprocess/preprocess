@@ -883,6 +883,16 @@ describe("SSO sign-in", () => {
     expect(current.body?.user.email).toBe(email);
     expect(await isMember(org, current.body!.user.id)).toBe(true);
 
+    // Outside the SSO routes auth is built without the SSO plugin: the SAML
+    // session still reads, and signing out ends it.
+    expect((await client.call("/v1/me/notices/dismissed")).status).toBe(200);
+    expect((await client.call("/api/auth/sign-out", { body: {} })).status).toBe(
+      200,
+    );
+    expect(
+      (await client.call<unknown>("/api/auth/get-session")).body,
+    ).toBeNull();
+
     // An assertion changed after the IdP signed it signs nobody in.
     const mallory = new Client(environment);
     const again = await mallory.call<{ url: string }>("/api/auth/sign-in/sso", {
