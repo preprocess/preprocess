@@ -39,8 +39,7 @@ type Page = {
     | "/settings/organization/members"
     | "/settings/organization/groups"
     | "/settings/organization/policies"
-    | "/settings/organization/sso"
-    | "/settings/organization/directory-sync"
+    | "/settings/organization/identity"
     | "/settings/organization/audit"
     | "/settings/organization/opentelemetry"
     | "/settings/organization/billing"
@@ -133,10 +132,10 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
   {
     label: "Security",
     pages: [
-      { to: "/settings/organization/sso", label: "Single sign-on" },
       {
-        to: "/settings/organization/directory-sync",
-        label: "Directory sync",
+        to: "/settings/organization/identity",
+        label: "Identity",
+        roles: ADMIN_ROLES,
       },
       {
         to: "/settings/organization/audit",
@@ -176,9 +175,8 @@ export function deniedTo(
 // Billing shows only to the Owner, on our cloud with billing on, once the plan
 // has started or billing holds for the organization; License takes its slot on
 // a self-hosted install, for Owners and Admins, and in seeded license states.
-// Single sign-on and Directory sync show to Owners and Admins, and in seeded
-// states but "member". Pages with roles show only to those roles, once the role
-// has loaded, so no one lands on a page they can't use.
+// Pages with roles show only to those roles, once the role has loaded, so no
+// one lands on a page they can't use.
 
 function useVisible() {
   const owner = useIsOwner();
@@ -187,12 +185,6 @@ function useVisible() {
   const role = useSettingsRole();
   const showBilling =
     owner === true && Boolean(billing.data && billingShown(billing.data));
-  const ssoState = currentScenario().sso;
-  const showSso =
-    ssoState === "live" ? administers === true : ssoState !== "member";
-  const syncState = currentScenario()["directory-sync"];
-  const showDirectorySync =
-    syncState === "live" ? administers === true : syncState !== "member";
   const license = useLicense(administers === true);
   const showLicense = Boolean(license.data);
   return (page: Page) => {
@@ -202,10 +194,6 @@ function useVisible() {
         return showBilling && !showLicense;
       case "/settings/organization/license":
         return showLicense;
-      case "/settings/organization/sso":
-        return showSso;
-      case "/settings/organization/directory-sync":
-        return showDirectorySync;
       default:
         return true;
     }
