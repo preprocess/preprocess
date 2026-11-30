@@ -42,7 +42,9 @@ import { cn } from "@preprocess/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -92,7 +94,7 @@ import {
   caseListPage,
   type CaseListPage,
 } from "./list-org-cases";
-import { useOrgCases } from "./live-cases";
+import { useOrgCases, type CaseDirectory } from "./live-cases";
 
 const VIEW_LABEL: Record<CasesView, string> = {
   all: "All",
@@ -665,7 +667,7 @@ function entrySize(entry: ListEntry | undefined) {
  * The list as Linear draws it: one scroll, no pages. Every row is in the
  * tab already; only rows near the view mount.
  */
-function CaseRows({
+const CaseRows = memo(function CaseRows({
   rows,
   groups,
   search,
@@ -787,12 +789,13 @@ function CaseRows({
       })}
     </div>
   );
-}
+});
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export function CaseInbox({
   seeded,
+  directory,
   search,
   onSearchChange,
   agent,
@@ -804,13 +807,15 @@ export function CaseInbox({
   startAgents: readonly string[];
   /** Seeded dev scenarios' cases; null reads the organization's live cases. */
   seeded: readonly Case[] | null;
+  /** The route's people and groups for live cases. */
+  directory: CaseDirectory | null;
   search: CasesInboxSearch;
   onSearchChange: (
     next: Partial<CasesInboxSearch>,
     meta?: { replace?: boolean },
   ) => void;
 }>) {
-  const { cases, ready, status, options } = useOrgCases(seeded);
+  const { cases, ready, status, options } = useOrgCases(seeded, directory);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const [collapsed, toggleGroup] = useCollapsedGroups(search.group);
@@ -822,9 +827,12 @@ export function CaseInbox({
         : cases.filter((item) => item.agentId === agentId),
     [cases, agentId],
   );
+  // The controls answer the click at once; the rows follow in a render
+  // that yields to input, so a switch never waits on drawing the list.
+  const listSearch = useDeferredValue(search);
   const page = useMemo(
-    () => caseListPage(scoped, search, collapsed, options),
-    [scoped, search, collapsed, options],
+    () => caseListPage(scoped, listSearch, collapsed, options),
+    [scoped, listSearch, collapsed, options],
   );
   const hasCases = page.total > 0;
 
@@ -968,7 +976,7 @@ export function CaseInbox({
                 onToggleGroup={toggleGroup}
                 rows={page.rows}
                 scrollElement={scrollElement}
-                search={search}
+                search={listSearch}
                 showAgent={!agentScoped}
               />
             </ShapeProvider>

@@ -54,8 +54,9 @@ export const Route = createFileRoute("/agents/$agentId_/cases/$caseId")({
 function AgentCasePage() {
   const caseRef = Route.useParams();
   const { view } = Route.useSearch();
-  const { agent, room, access, files, seeded } = Route.useLoaderData();
-  const { cases } = useOrgCases(seeded);
+  const { agent, room, access, files, directory, seeded } =
+    Route.useLoaderData();
+  const { cases } = useOrgCases(seeded, directory);
   const router = useRouter();
   const { organizationId } = useAuth();
   const { agentId, caseId } = caseRef;

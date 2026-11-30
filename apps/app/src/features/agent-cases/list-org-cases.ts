@@ -17,6 +17,7 @@ import {
   type AssigneeCandidate,
   type CaseAccess,
   type LiveCaseRoomPage,
+  liveCaseDirectory,
 } from "./case-api";
 import { getCaseFiles, getCaseRoom } from "./case-room-data";
 import {
@@ -394,12 +395,16 @@ export const seededCaseTable = (): readonly Case[] | null =>
  * with `agentSlug`, the agent itself. None of it depends on the search, so
  * a view or filter change runs no loader.
  */
+/** Live cases' people and groups, loaded with the page so rows don't wait. */
+const caseDirectory = () => (live() ? liveCaseDirectory() : null);
+
 export async function loadCasesPage(agentSlug: string | null = null) {
-  const [agent, access] = await Promise.all([
+  const [agent, access, directory] = await Promise.all([
     agentSlug ? getCaseAgent(agentSlug) : null,
     getCaseAccess(),
+    caseDirectory(),
   ]);
-  return { agent, access, seeded: seededCaseTable() };
+  return { agent, access, directory, seeded: seededCaseTable() };
 }
 
 /** The organization's agents and the person's case access. */
@@ -418,24 +423,28 @@ export async function loadAgentsPage() {
  */
 export async function loadCaseRoomPage(agentId: string, caseId: string) {
   if (currentScenario()["case-work"] === "live") {
-    const page = JSON.parse(
-      await liveCaseRoomPage({ data: { agent: agentId, caseId } }),
-    ) as LiveCaseRoomPage;
+    const [raw, directory] = await Promise.all([
+      liveCaseRoomPage({ data: { agent: agentId, caseId } }),
+      caseDirectory(),
+    ]);
+    const page = JSON.parse(raw) as LiveCaseRoomPage;
     return {
       agent: live() ? page.agent : await getCaseAgent(agentId),
       room: page.room,
       access: page.access,
       files: page.files,
+      directory,
       seeded: seededCaseTable(),
     };
   }
-  const [agent, room, access, files] = await Promise.all([
+  const [agent, room, access, files, directory] = await Promise.all([
     getCaseAgent(agentId),
     getCaseRoom(agentId, caseId),
     getCaseAccess(),
     getCaseFiles(agentId, caseId),
+    caseDirectory(),
   ]);
-  return { agent, room, access, files, seeded: seededCaseTable() };
+  return { agent, room, access, files, directory, seeded: seededCaseTable() };
 }
 
 /**

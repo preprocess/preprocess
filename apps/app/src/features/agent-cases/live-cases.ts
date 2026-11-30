@@ -20,7 +20,7 @@ import { parseOrganizationId, type Case } from "./case";
 import { appStatus, liveCaseDirectory } from "./case-api";
 import { SEEDED_LIST_OPTIONS, type CaseListOptions } from "./list-org-cases";
 
-type Directory = Awaited<ReturnType<typeof liveCaseDirectory>>;
+export type CaseDirectory = Awaited<ReturnType<typeof liveCaseDirectory>>;
 
 export type OrgCases = {
   readonly cases: readonly Case[];
@@ -33,7 +33,7 @@ export type OrgCases = {
 function toCase(
   organizationId: string,
   row: SyncCase,
-  directory: Directory,
+  directory: CaseDirectory,
 ): Case {
   const people = new Map(directory.members.map((m) => [m.userId, m]));
   const group = directory.groups.find((g) => g.id === row.waitingOnGroupId);
@@ -62,8 +62,15 @@ function toCase(
   };
 }
 
-/** Every case the person may see; `seeded` replaces live sync in dev states. */
-export function useOrgCases(seeded: readonly Case[] | null): OrgCases {
+/**
+ * Every case the person may see; `seeded` replaces live sync in dev states.
+ * `directory` is the route's copy of the people and groups, so the first
+ * rows wait only for the snapshot.
+ */
+export function useOrgCases(
+  seeded: readonly Case[] | null,
+  directory: CaseDirectory | null,
+): OrgCases {
   const organizationId = useOrganizationId();
   const connection = useMemo(
     () => (seeded ? null : syncConnection(organizationId)),
@@ -73,9 +80,10 @@ export function useOrgCases(seeded: readonly Case[] | null): OrgCases {
   const { status, ready } = useSyncStatus(connection);
   const queryClient = useQueryClient();
   const key = ["case-directory", organizationId];
-  const directory = useQuery({
+  const people = useQuery({
     queryKey: key,
     queryFn: () => liveCaseDirectory(),
+    initialData: directory ?? undefined,
     enabled: connection !== null,
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -86,13 +94,13 @@ export function useOrgCases(seeded: readonly Case[] | null): OrgCases {
       ),
     [connection, queryClient, organizationId],
   );
-  const groups = directory.data?.groups;
+  const groups = people.data?.groups;
   const cases = useMemo(
     () =>
-      directory.data
-        ? rows.map((row) => toCase(organizationId, row, directory.data))
+      people.data
+        ? rows.map((row) => toCase(organizationId, row, people.data))
         : [],
-    [rows, directory.data, organizationId],
+    [rows, people.data, organizationId],
   );
   const options = useMemo(
     () => ({ awaiting: groups?.map((g) => g.name) ?? [], assignment: [] }),
@@ -107,7 +115,7 @@ export function useOrgCases(seeded: readonly Case[] | null): OrgCases {
     };
   return {
     cases,
-    ready: ready && directory.data !== undefined,
+    ready: ready && people.data !== undefined,
     status,
     options,
   };
