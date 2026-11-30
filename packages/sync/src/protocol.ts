@@ -243,6 +243,11 @@ export type ServerMessage =
        * only some of what the tab keeps. Omitted: every one the hello named.
        */
       readonly entities?: readonly SyncEntity[];
+      /**
+       * On a seed: the person's unread inbox items, of agents they may see,
+       * when their stored inbox is current. Omitted otherwise.
+       */
+      readonly unread?: number;
     }
   /**
    * Rows that changed in (from, to], and rows the connection may no longer
