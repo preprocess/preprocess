@@ -69,16 +69,22 @@ export const listOrgAgents = createServerFn({ method: "GET" }).handler(() =>
 export async function orgAgent(slug: string): Promise<OrgAgentDetail | null> {
   const { activeOrgJson } = await server();
   const path = `/agents/${encodeURIComponent(slug)}`;
-  const agent = await activeOrgJson<ApiAgent | null>(path, {
-    notFound: null,
-  });
+  const [agent, recent] = await Promise.all([
+    activeOrgJson<ApiAgent | null>(path, { notFound: null }),
+    activeOrgJson<ApiDeployment[] | null>(
+      `${path}/deployments?environment=production`,
+      { notFound: null },
+    ),
+  ]);
   if (!agent) return null;
-  const deployment = agent.productionDeploymentId
-    ? await activeOrgJson<ApiDeployment | null>(
-        `${path}/deployments/${encodeURIComponent(agent.productionDeploymentId)}`,
+  const id = agent.productionDeploymentId;
+  const deployment = !id
+    ? null
+    : (recent?.find((candidate) => candidate.id === id) ??
+      (await activeOrgJson<ApiDeployment | null>(
+        `${path}/deployments/${encodeURIComponent(id)}`,
         { notFound: null },
-      )
-    : null;
+      )));
   return {
     ...toOrgAgent(agent),
     production: deployment && {
