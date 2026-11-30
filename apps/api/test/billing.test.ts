@@ -1730,6 +1730,24 @@ describe("deleting an organization", () => {
     });
   });
 
+  it("ends Enterprise at the end of its cycle, like Team", async () => {
+    const gone = await organizationWithAgent("Bigco");
+    stubAutumn();
+    customer = {
+      subscriptions: [{ plan_id: "enterprise", status: "active" }],
+      flags: {},
+      balances: {},
+    };
+    failUpdate = false;
+    calls = [];
+    expect((await deleting(gone.owner, gone.org)).status).toBe(200);
+    expect(await exists(gone.org)).toBe(false);
+    expect(calls.at(-1)).toMatchObject({
+      route: "billing.update",
+      body: { plan_id: "enterprise", cancel_action: "cancel_end_of_cycle" },
+    });
+  });
+
   it("leaves Free alone, since it bills nothing", async () => {
     const gone = await organizationWithAgent("Freeco");
     stubAutumn();

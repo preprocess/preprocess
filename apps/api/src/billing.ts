@@ -721,7 +721,8 @@ export const creditsRemaining = async (env: Env, org: OrgId) => {
 // Deleting an organization ends Team (Captain): its usage and this month's
 // seats are reported now, and Team is cancelled so nothing more accrues; the
 // period's invoice bills them, with no refund, and credits left are
-// forfeited. Internal, which bills nothing, ends at once (PRE-203). Any
+// forfeited. Enterprise ends the same way, at the end of its yearly cycle.
+// Internal, which bills nothing, ends at once (PRE-203). Any
 // failure stops the deletion.
 export const endBillingForDeletion = async (env: Env, org: string) => {
   const billing = autumn(env);
@@ -732,7 +733,8 @@ export const endBillingForDeletion = async (env: Env, org: string) => {
     console.log("billing: ended Internal for a deleted organization", org);
     return;
   }
-  if (!plan.started || plan.name !== "team") return;
+  if (!plan.started || (plan.name !== "team" && plan.name !== "enterprise"))
+    return;
   await reportUsage(env, org);
   const now = new Date();
   const month = monthOf(now);
@@ -747,8 +749,8 @@ export const endBillingForDeletion = async (env: Env, org: string) => {
       at: now,
       idempotencyKey: `seats:${org}:${month}`,
     });
-  await billing.end(org, "team");
-  console.log("billing: ended Team for a deleted organization", org);
+  await billing.end(org, plan.name);
+  console.log("billing: ended", plan.name, "for a deleted organization", org);
 };
 
 // The organization's name, for its Autumn customer.
