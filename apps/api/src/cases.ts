@@ -49,6 +49,7 @@ import { meter, meterCaseFee, meterCharges, type Charges } from "./metering.ts";
 import { effectiveSettings } from "./settings.ts";
 import { refuseOverLimit } from "./spend.ts";
 import { notifyLater } from "./notify.ts";
+import { pokeSync } from "./sync/publish.ts";
 import { queueWebhooks } from "./webhooks.ts";
 import type { OutboxKind, OutboxMessage } from "./outbox.ts";
 
@@ -346,6 +347,7 @@ export const createCase = async (
   });
   if (!created.replayed) {
     await drainOutbox(env, org, [{ id: created.outboxId, kind: "case.start" }]);
+    await pokeSync(env, org);
     await trackEvent(
       env,
       "case_started",

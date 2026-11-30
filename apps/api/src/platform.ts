@@ -11,6 +11,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 
 import { searchCases, type SearchRequest } from "./case-search.ts";
 import { recordCaseEvent } from "./cases.ts";
+import { pokeSync } from "./sync/publish.ts";
 import { secretsVersion, secretValues, type DeploymentRef } from "./deploy.ts";
 import type { CaseEvent } from "./cases.ts";
 import type { Env, SandboxLayerResult } from "./env.ts";
@@ -27,8 +28,9 @@ import { spendGate, type SpendVerdict } from "./spend.ts";
 import type { SandboxSize } from "@preprocess/sdk/protocol";
 
 export class Platform extends WorkerEntrypoint<Env> {
-  caseEvent(event: CaseEvent) {
-    return recordCaseEvent(this.env, event);
+  async caseEvent(event: CaseEvent) {
+    await recordCaseEvent(this.env, event);
+    await pokeSync(this.env, event.organizationId);
   }
 
   // An eval case settling (design doc 09); it never reaches the case index.
