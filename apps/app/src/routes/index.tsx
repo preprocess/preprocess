@@ -2,7 +2,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { safeRedirect } from "../features/auth/safe-redirect";
 import { landsOnInbox, loadHome } from "../features/home/home-api";
-import { HomePage, HomeSkeleton } from "../features/home/home-page";
+import { HomePage } from "../features/home/home-page";
+import { HomeSkeleton } from "../features/home/home-skeleton";
 import { activeOrganization } from "../lib/active-organization";
 import { queryClient } from "../lib/query-client";
 import { currentScenario } from "../scenarios/current-scenario";
