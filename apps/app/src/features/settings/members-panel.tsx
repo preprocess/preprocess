@@ -26,11 +26,11 @@ import {
 } from "@preprocess/ui/components/table";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { OpenRectArrowOut, Pencil, Redo3, X } from "@preprocess/ui/lib/icons";
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 
 import { useAuth, useOrganizationId } from "../auth/auth-context";
-import { apiFetch, authPost, orgApi } from "../auth/client";
+import { authPost } from "../auth/client";
 import {
   SettingsAvatar,
   SettingsCard,
@@ -52,8 +52,7 @@ import {
   ValidatedField,
   type ValidatedFieldHandle,
 } from "../../components/validated-field";
-
-type Role = "owner" | "admin" | "member";
+import { membersQuery, type Role, type Row } from "./members-query";
 
 const ROLE_LABELS: Record<Role, string> = {
   owner: "Owner",
@@ -61,96 +60,11 @@ const ROLE_LABELS: Record<Role, string> = {
   member: "Member",
 };
 
-type Organization = {
-  members: {
-    id: string;
-    userId: string;
-    role: Role;
-    createdAt: string;
-    user: { name: string; email: string; image?: string | null };
-  }[];
-  invitations: {
-    id: string;
-    email: string;
-    role: Role;
-    status: "pending" | "accepted" | "rejected" | "canceled";
-    expiresAt: string;
-  }[];
-};
-
-type MemberGroups = { userId: string; groups: { name: string }[] }[];
-
-type Row =
-  | {
-      kind: "member";
-      id: string;
-      userId: string;
-      name: string;
-      email: string;
-      image: string | null;
-      role: Role;
-      groups: string[];
-      since: string;
-    }
-  | {
-      kind: "invitation";
-      id: string;
-      email: string;
-      role: Role;
-      expired: boolean;
-      expiresAt: string;
-    };
-
 type Dialog =
   | { kind: "invite" }
   | { kind: "role"; row: Extract<Row, { kind: "member" }> }
   | { kind: "remove"; row: Extract<Row, { kind: "member" }> }
   | { kind: "revoke"; row: Extract<Row, { kind: "invitation" }> };
-
-/** The organization's members and pending invitations. */
-export const membersQuery = (organizationId: string) =>
-  queryOptions({
-    queryKey: ["members", organizationId],
-    meta: { notices: ["directory", "settings:members"] },
-    queryFn: async (): Promise<Row[]> => {
-      const [organization, groups] = await Promise.all([
-        apiFetch<Organization>(
-          `/api/auth/organization/get-full-organization?organizationId=${organizationId}`,
-        ),
-        orgApi<MemberGroups>(organizationId, "/members"),
-      ]);
-      const groupsOf = new Map(
-        groups.map((member) => [
-          member.userId,
-          member.groups.map((group) => group.name),
-        ]),
-      );
-      const members: Row[] = organization.members
-        .map((member) => ({
-          kind: "member" as const,
-          id: member.id,
-          userId: member.userId,
-          name: member.user.name,
-          email: member.user.email,
-          image: member.user.image ?? null,
-          role: member.role,
-          groups: groupsOf.get(member.userId) ?? [],
-          since: member.createdAt,
-        }))
-        .sort((left, right) => left.name.localeCompare(right.name));
-      const invitations: Row[] = organization.invitations
-        .filter((invitation) => invitation.status === "pending")
-        .map((invitation) => ({
-          kind: "invitation" as const,
-          id: invitation.id,
-          email: invitation.email,
-          role: invitation.role,
-          expired: new Date(invitation.expiresAt).getTime() < Date.now(),
-          expiresAt: invitation.expiresAt,
-        }));
-      return [...members, ...invitations];
-    },
-  });
 
 function useMembers(organizationId: string) {
   return useQuery(membersQuery(organizationId));
