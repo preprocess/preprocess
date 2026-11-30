@@ -5,23 +5,13 @@ description:
   or prebuilt custom environments.
 ---
 
-`sandbox` gives each case its own isolated Linux container on Cloudflare
-Containers. When an agent declares `sandbox`, the runtime automatically exposes
-three platform tools to the model—`sandbox_exec`, `sandbox_read_file`, and
-`sandbox_write_file`—so the agent can run scripts, inspect or transform files,
-and process data inside a real Linux environment. An agent without `sandbox` has
-none of these tools.
+`sandbox` gives each case its own isolated Linux container and exposes three
+built-in tools to the model—`sandbox_exec`, `sandbox_read_file`, and
+`sandbox_write_file`—so the agent can run shell commands, Python scripts, or
+file transformations. Sandboxes are opt-in so you only pay container time on
+agents that need a Linux environment.
 
-## Why sandboxes are opt-in and sized in code
-
-Most agents only need HTTP tool calls inside a stateless Dynamic Worker, which
-start in milliseconds and carry no container cost. Giving a case a full Linux
-machine is opt-in so you pay for container time only on agents that actually
-need shell execution, Python data libraries, or custom binaries—and so
-organization guardrails can cap container sizes before a deployment serves
-traffic.
-
-```ts
+```ts title="src/index.ts"
 import { agent } from "@preprocess/sdk";
 
 export default agent({
@@ -35,11 +25,21 @@ export default agent({
 });
 ```
 
-## Sizes, presets, and packages
+## `sandbox` options
 
-`size` is required—a deploy without it fails validation. On Preprocess Cloud,
-each size maps to a Cloudflare Container instance type and bills per second
-while awake:
+| Option               | Type                                                 | Default      | Description                                                                                          |
+| -------------------- | ---------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------- |
+| `size`               | `"small" \| "medium" \| "large"`                     | _Required_   | Machine size (subject to the organization's max sandbox size guardrail)                              |
+| `preset`             | `"standard" \| "node" \| "python" \| "python-data"`  | `"standard"` | Base Linux image                                                                                     |
+| `packages`           | `{ apt?: string[]; pip?: string[]; npm?: string[] }` | `undefined`  | Up to 50 packages per manager installed on each sandbox start (`pip` needs Python; `npm` needs Node) |
+| `idleTimeoutMinutes` | `number`                                             | `5`          | Minutes of inactivity before the container sleeps (`1`–`60`)                                         |
+| `setup`              | `{ packages?, run?, files?, env? }`                  | `undefined`  | Prebuilt custom environment layer built once at deploy time (Team and Enterprise plans)              |
+
+## Sizes and pricing
+
+On Preprocess Cloud, sandboxes bill per second while awake (counting toward your
+monthly spending limit and Free plan credit). Self-hosted installs run sandboxes
+in their own Cloudflare account and are not billed by Preprocess.
 
 | Size     | Machine                           | Price per second                  |
 | -------- | --------------------------------- | --------------------------------- |
@@ -47,51 +47,23 @@ while awake:
 | `medium` | 1 vCPU, 6 GiB memory, 12 GB disk  | $0.00005376 (about $0.19 an hour) |
 | `large`  | 4 vCPU, 12 GiB memory, 20 GB disk | $0.00016710 (about $0.60 an hour) |
 
-Sandbox cost counts toward your organization's monthly spending limit and Free
-plan credit. Self-hosted installs run sandboxes directly in their own Cloudflare
-account and are not billed by Preprocess.
+**Presets:** `standard` (Debian + `bash`, `curl`, `git`), `node` (Node.js 24 +
+`npm`), `python` (Python 3 + `pip`), and `python-data` (`python` + `pandas`,
+`NumPy`, `Polars`, `DuckDB`, `PyArrow`, `SciPy`, `Matplotlib`, `openpyxl`).
 
-`preset` picks the base Linux image:
+## `packages` vs. `setup`
 
-- `standard` (default): Debian with `bash`, `curl`, and `git`;
-- `node`: Node.js 24 and `npm`;
-- `python`: Python 3 and `pip`;
-- `python-data`: `python` plus `pandas`, `NumPy`, `Polars`, `DuckDB`, `PyArrow`,
-  `SciPy`, `Matplotlib`, and `openpyxl`.
-
-`packages` installs up to 50 `apt`, `pip`, and `npm` packages each time the
-sandbox starts. `pip` requires a `python` or `python-data` preset, and `npm`
-requires `node`.
-
-## Lifecycle, limits, and network isolation
-
-- **Lazy start and idle sleep.** A sandbox starts on the case's first sandbox
-  tool call. It sleeps after `idleTimeoutMinutes` without activity (default `5`,
-  maximum `60`), and **loses its container filesystem when it sleeps**. Keep
-  durable results in the case's output schema or external systems.
-- **Max lifetime and destruction.** A single sandbox start lasts at most 2
-  hours, and the container is destroyed when the case closes.
-- **Command and output limits.** Each `sandbox_exec` defaults to a 120-second
-  timeout (max 600 seconds) and returns up to 32,000 trailing characters per
-  stream (`stdout`/`stderr`); `sandbox_read_file` returns up to 256 KB.
-- **Network egress.** Every HTTP and HTTPS request from inside the container
-  passes through the same outbound gateway as your agent code, obeying the
-  agent's `network` allowlist. Every other outbound connection is blocked.
-- **Guardrails.** Owners and Admins can set a maximum allowed sandbox size in
-  Settings → Guardrails. A deployment requesting a larger size enters `waiting`
-  until approved. The size is set in code only; Settings → Developers →
-  Sandboxes shows each agent's sandbox but doesn't change it.
-- **Deterministic evals.** Every sandbox call and output is captured with the
-  case; eval replays reuse captured results and never boot a container.
+| Use `sandbox.packages` when…                              | Use `sandbox.setup` when…                                                     |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| You are on the Free plan or only need a few fast packages | You have heavy installs, compiled binaries, custom scripts, or config files   |
+| Installing on each sandbox start is fast enough           | You want packages and files prebuilt once at deploy time for fast case starts |
 
 ## Custom environments (`setup`)
 
-On Team and Enterprise plans, `sandbox.setup` builds a custom environment layer
-over your chosen preset once at deploy time and stores it in R2, so sandboxes
-mount it on start instead of reinstalling packages or downloading assets on
-every case:
+On Team and Enterprise plans, `sandbox.setup` prebuilds a cached environment
+layer at deploy time:
 
-```ts
+```ts title="src/index.ts"
 import { agent } from "@preprocess/sdk";
 
 export default agent({
@@ -113,30 +85,37 @@ export default agent({
 });
 ```
 
-- `packages`: same `apt`, `pip`, and `npm` lists as `sandbox.packages` (up to 50
-  each).
-- `run`: up to 50 shell commands (max 4,000 characters each), executed in order
-  as `root` in `/workspace`. The build stops on the first failing command; files
-  created in `/workspace` are owned by the `sandbox` user afterwards.
-- `files`: up to 100 text files (1 MB total) written before `run` commands
-  execute. Relative paths resolve under `/workspace`.
-- `env`: up to 50 environment variables (max 4,000 characters each), available
-  during the build and to every command the sandbox runs.
+- `packages`: up to 50 `apt`, `pip`, and `npm` packages each.
+- `run`: up to 50 shell commands (max 4,000 chars each), run as `root` in
+  `/workspace` (stops on first error; `/workspace` files are owned by `sandbox`
+  afterward).
+- `files`: up to 100 text files (1 MB total) written before `run` (relative
+  paths resolve under `/workspace`).
+- `env`: up to 50 environment variables (max 4,000 chars each), available during
+  build and runtime.
 
-The build obeys the agent's `network` rules, and the deployment shows
-**Building** until it finishes (`preprocess deploy` waits for the build).
-Deploys with the same preset and `setup` share one cached layer; when a platform
-preset updates, the layer rebuilds automatically on the next sandbox start.
+Builds obey the agent's `network` rules, and `preprocess deploy` waits for the
+build to finish. Identical preset + `setup` definitions share one cached layer,
+billed at standard storage GB-month rates while referenced by a live deployment.
+Preset + layer must fit on the chosen size's disk (layers over 1 GB deploy with
+a warning due to startup download time).
 
-Custom environment layers are billed at the standard storage GB-month rate while
-at least one live deployment references them. The layer plus preset must fit on
-the chosen sandbox size's disk (deploy fails and names a fitting size if not).
-Layers over 1 GB deploy with a warning because each start or wake downloads the
-layer at roughly 25 MB/s. On Free plans, use a preset with `sandbox.packages`.
+## Lifecycle, limits, and guardrails
+
+- **Lazy start and idle sleep:** Starts on the first sandbox tool call and
+  sleeps after `idleTimeoutMinutes`. **The container filesystem resets when it
+  sleeps**—save durable results to the output schema or external systems.
+- **Max lifetime:** Up to 2 hours per start; destroyed when the case closes.
+- **Command limits:** `sandbox_exec` defaults to a 120-second timeout (max 600s)
+  and returns up to 32,000 trailing characters per stream (`stdout`/`stderr`);
+  `sandbox_read_file` returns up to 256 KB.
+- **Network egress:** Outbound HTTP and HTTPS traffic obeys the agent's
+  `network` allowlist; all other outbound connections are blocked.
+- **Eval replay:** Sandbox outputs are captured per case and replayed during
+  evals without starting a container.
 
 ## Related
 
-- [Agents](/concepts/agents): how sandboxes fit alongside Dynamic Workers and
-  other platform tools.
+- [Agents](/concepts/agents): all `agent()` options and platform tools.
 - [Deployments](/concepts/deployments): waiting deployments and guardrail
   checks.

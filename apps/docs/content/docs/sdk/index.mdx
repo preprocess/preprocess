@@ -1,47 +1,68 @@
 ---
 title: SDK
 description:
-  Write a declarative TypeScript agent with @preprocess/sdk and deploy it to the
-  Preprocess runtime.
+  Write a declarative TypeScript agent with @preprocess/sdk and deploy it to
+  Preprocess.
 ---
 
-`@preprocess/sdk` is the TypeScript contract between your git repository and the
-Preprocess runtime. Instead of importing a model client or writing a retry loop,
-you export one declarative `agent()` module—its instructions, model, tools,
-output schema, groups, sandbox, and approvals. Preprocess bundles that module at
-deploy time, runs the model loop inside each case's Durable Object, and invokes
-your code inside a stateless Dynamic Worker only when the model calls a tool or
-the output schema needs evaluation.
+`@preprocess/sdk` lets you define an agent as one declarative TypeScript
+module—instructions, model, tools, output schema, groups, approvals, and
+optional sandbox. Preprocess runs the model loop and invokes your code whenever
+the model calls a tool or evaluates your output schema.
 
-Hand this prompt to your coding agent to write an agent and deploy it.
+Hand this prompt to your coding agent to write and deploy an agent:
 
 <AgentPrompt name="sdk" />
 
 Or follow the steps yourself.
 
-<Callout title="Coming soon" type="warning">
-  `@preprocess/sdk` is MIT licensed and versioned, but npm publishing is coming
-  soon, so `npm install @preprocess/sdk` will not resolve from the public
-  registry yet. Today, the package lives in `packages/sdk` of
-  [preprocess/preprocess](https://github.com/preprocess/preprocess).
-</Callout>
-
 ## Install
+
+<Tabs items={["npm", "pnpm", "yarn", "bun"]}>
+  <Tab value="npm">
 
 ```sh
 npm install @preprocess/sdk zod
 ```
 
+  </Tab>
+  <Tab value="pnpm">
+
+```sh
+pnpm add @preprocess/sdk zod
+```
+
+  </Tab>
+  <Tab value="yarn">
+
+```sh
+yarn add @preprocess/sdk zod
+```
+
+  </Tab>
+  <Tab value="bun">
+
+```sh
+bun add @preprocess/sdk zod
+```
+
+  </Tab>
+</Tabs>
+
 The SDK is MIT licensed and uses [Zod](https://zod.dev) 4 to validate tool
 inputs and generate the JSON Schema the model sees.
 
-## Defining an agent
+<Callout title="Package registry note">
+  Public npm publishing for `@preprocess/sdk` is coming soon. Today, the package
+  lives in `packages/sdk` of
+  [preprocess/preprocess](https://github.com/preprocess/preprocess).
+</Callout>
 
-An agent is the default export of a TypeScript module. Preprocess bundles that
-module, verifies its manifest, stores the immutable bundle in R2 for each
-deployment, and loads it into an isolated Dynamic Worker on demand. Because the
-Worker is stateless, keep durable state in your own external systems or in the
-case's [output schema](/sdk/output-schema).
+## Define an agent
+
+Export `agent(...)` as the default export of your entry module (`src/index.ts`
+by default). Because your code runs statelessly per call, keep durable state in
+the case's [output schema](/sdk/output-schema) or your external systems.
 
 ```ts title="src/index.ts"
 import { agent, tool } from "@preprocess/sdk";
@@ -66,22 +87,37 @@ export default agent({
 });
 ```
 
-`model` is one of `deepseek-v4.1-flash` (the default),
-`deepseek-v4.1-flash-fast`, `kimi-k3.1-pro` (served on Baseten), or
-`qwen3.8-27b` (served on Cloudflare Workers AI). `reasoning` defaults to
-`"medium"` (`"low"`, `"medium"`, or `"high"`). See
-[Agents](/concepts/agents#models-routing-ocr-and-decide) for model trade-offs,
-OCR, and `decide`.
+Deploy with `npx preprocess deploy` (see [Deploy](/cli/deploy)). The agent slug
+comes from `package.json` without its scope unless you pass `--agent`.
 
-Deploy with `preprocess deploy` (see [Deploy](/cli/deploy)). The agent's slug
-comes from your `package.json` name without its scope unless you pass `--agent`.
+## `agent()` options
 
-## What to read next
+| Option           | Type                                                                                                           | Default                 | Description                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `instructions`   | `string`                                                                                                       | _Required_              | Plain-language instructions read at the start of every case                                               |
+| `tools`          | `Record<string, Tool>`                                                                                         | _Required_              | Map of `snake_case` tool names created with [`tool()`](/sdk/tools) (pass `{}` if none)                    |
+| `model`          | `"deepseek-v4.1-flash" \| "deepseek-v4.1-flash-fast" \| "kimi-k3.1-pro" \| "qwen3.8-27b" \| \`org:${string}\`` | `"deepseek-v4.1-flash"` | Model used to run cases. See [Models and OCR](/concepts/models-and-ocr)                                   |
+| `reasoning`      | `"low" \| "medium" \| "high"`                                                                                  | `"medium"`              | Reasoning effort level                                                                                    |
+| `schema`         | `Group`                                                                                                        | `undefined`             | Root `schema.group(...)` defining structured answers. See [Output schema](/sdk/output-schema)             |
+| `secrets`        | `readonly string[]`                                                                                            | `[]`                    | Organization secret names bound to `ctx.env` when granted. See [Secrets](/sdk/secrets)                    |
+| `mcp`            | `readonly string[]`                                                                                            | `[]`                    | Registered MCP server slugs callable via `ctx.mcp()`. See [MCP servers](/sdk/mcp-servers)                 |
+| `groups`         | `readonly string[]`                                                                                            | `[]`                    | Group slugs the agent may wait on, tag, or request approval from. See [Groups](/sdk/groups-and-schedules) |
+| `network`        | `readonly string[]`                                                                                            | `[]`                    | Outbound host patterns (`api.example.com`, `*.example.com`) allowed for `fetch()` and sandboxes           |
+| `schedules`      | `readonly ScheduleDefinition[]`                                                                                | `[]`                    | Recurring cron schedules that open cases automatically. See [Schedules](/sdk/groups-and-schedules)        |
+| `approval`       | `true \| { group?: string; when?: (a: Answers) => boolean }`                                                   | `undefined`             | Requires human approval before a case completes. See [Approvals](/sdk/approvals)                          |
+| `ocr`            | `boolean`                                                                                                      | `false`                 | Extracts Markdown from attached PDFs and images before the first turn                                     |
+| `searchCases`    | `boolean`                                                                                                      | `false`                 | Enables the built-in `search_cases` tool. See [Searching past cases](/sdk/searching-past-cases)           |
+| `sandbox`        | `SandboxConfig`                                                                                                | `undefined`             | Opt-in Linux container per case. See [Sandbox](/sdk/sandbox)                                              |
+| `evals`          | `{ onPush?: boolean }`                                                                                         | `{ onPush: false }`     | Runs `runOnPush` eval suites automatically on each new production deployment                              |
+| `timeoutSeconds` | `number`                                                                                                       | Runtime default         | Positive integer wall-clock timeout per run                                                               |
+| `toolRetries`    | `number`                                                                                                       | `0`                     | Retry count when a read-only (`sideEffects: false`) tool throws                                           |
+
+## Next steps
 
 - [Tools](/sdk/tools): Zod inputs, `ToolContext`, `sideEffects`, and retries.
-- [Output schema](/sdk/output-schema): structured answers, checks, and
-  dependency tracking.
+- [Output schema](/sdk/output-schema): structured answers, checks, and tracked
+  dependencies.
 - [Sandbox](/sdk/sandbox): per-case Linux containers, presets, and custom
   environments.
 - [Approvals](/sdk/approvals): tool, field, and completion gates.
-- [Agents](/concepts/agents): how the runtime executes and isolates your code.
+- [Agents](/concepts/agents): built-in platform tools and runtime isolation.

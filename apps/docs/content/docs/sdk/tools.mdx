@@ -5,40 +5,16 @@ description:
   side-effect protection, and retries.
 ---
 
-A tool is a typed function declared inside `agent({ tools })` that the model can
-call during a case. The model sees each tool's name, `description`, and Zod
-`input` schema; your `run` handler executes inside your agent's stateless
-Dynamic Worker when the model invokes it.
+Declare tools in `agent({ tools })`. The model sees each tool's name,
+`description`, and Zod `input` schema; Preprocess validates inputs against your
+Zod schema and executes `run` when the model calls the tool.
 
-## Why tools run in your Dynamic Worker
+Tool names must be `snake_case` (`^[a-z][a-z0-9_]{0,63}$`). Every outbound
+`fetch()` inside `run` obeys your organization's and agent's `network` rules.
 
-Keeping tool execution inside your deployed bundle—rather than in the model
-loop—lets Preprocess enforce strict boundaries on every call:
+## Example
 
-- **Input validation before execution.** The runtime parses the model's
-  arguments against your Zod schema before invoking `run`. Invalid inputs return
-  a structured error to the model without calling your code.
-- **Secret and network isolation.** Only secrets granted to the agent are bound
-  into `ctx.env`, and every outbound `fetch()` passes through the agent's
-  `network` allowlist.
-- **Controlled retries and replay.** The runtime decides whether a failed call
-  may be retried and captures every tool result so evals can replay cases
-  deterministically.
-
-## How `tool()` works
-
-Tool names must be `snake_case` (`^[a-z][a-z0-9_]{0,63}$`). `run` receives the
-parsed input as its first argument and `ctx` (`ToolContext`) as its second:
-
-- `ctx.env`: read-only map of the secrets declared in `secrets` and granted by
-  an Admin (`undefined` if ungranted).
-- `ctx.case`: `{ id }` for the case currently running.
-- `ctx.mcp(server)`: client for a registered MCP server declared in `mcp`.
-- `ctx.waitOn(group, { reason })`: parks the case in `waiting` on that group
-  when the run ends.
-- `ctx.tag(group, message)`: posts a group mention in the case thread.
-
-```ts
+```ts title="src/index.ts"
 import { agent, tool } from "@preprocess/sdk";
 import { z } from "zod";
 
@@ -83,20 +59,36 @@ export default agent({
 });
 ```
 
-## Side effects, retries, and failure modes
+## `tool()` options
 
-- **Thrown errors vs. retries.** If a read-only tool throws, the runtime retries
-  it up to `agent({ toolRetries })` times (default `0`).
-- **Always mark writes `sideEffects: true`.** Any tool that sends an email,
-  moves money, or writes to an external API must set `sideEffects: true`. The
-  runtime **never** retries a side-effecting tool (preventing duplicate writes
-  after transient timeouts), and eval replays reuse its captured output instead
-  of calling the external system again.
-- **Approval gates.** Adding `approval` to a tool pauses the case _before_ `run`
-  executes until an eligible operator approves. See [Approvals](/sdk/approvals).
+| Option        | Type                                                                 | Default     | Description                                                                                        |
+| ------------- | -------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `description` | `string`                                                             | _Required_  | Short description read by the model to decide when to call the tool                                |
+| `input`       | `z.ZodType`                                                          | _Required_  | Zod 4 schema used to generate the model's JSON Schema and validate arguments                       |
+| `run`         | `(input: z.output<I>, ctx: ToolContext<S>) => unknown`               | _Required_  | Handler invoked with validated input and `ToolContext`; return any JSON-serializable value         |
+| `sideEffects` | `boolean`                                                            | `false`     | Set `true` for writes/mutations. Disables automatic retries and replays recorded results in evals  |
+| `approval`    | `true \| { group?: string; when?: (input: z.output<I>) => boolean }` | `undefined` | Pauses execution before `run` until an eligible operator approves. See [Approvals](/sdk/approvals) |
+
+## `ToolContext` (`ctx`)
+
+| Property / method          | Type                                                  | Description                                                                                 |
+| -------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `ctx.env`                  | `Readonly<Record<S, string \| undefined>>`            | Secrets declared in `agent({ secrets })` and granted by an Admin (`undefined` if ungranted) |
+| `ctx.case`                 | `{ id: string }`                                      | Metadata for the currently running case                                                     |
+| `ctx.mcp(server)`          | `McpServer` (`listTools()`, `call(tool, args)`)       | Proxy client for a registered MCP server declared in `agent({ mcp })`                       |
+| `ctx.waitOn(group, opts?)` | `(group: string, opts?: { reason?: string }) => void` | Parks the case in `waiting` on `group` when the run ends                                    |
+| `ctx.tag(group, message)`  | `(group: string, message: string) => void`            | Posts a `@group` mention in the case thread and notifies group members                      |
+
+## Retries and side effects
+
+- **Read-only tools (`sideEffects: false`):** If `run` throws, Preprocess
+  retries up to `agent({ toolRetries })` times (default `0`).
+- **Write tools (`sideEffects: true`):** Never retried—preventing duplicate
+  payments, emails, or ERP writes after transient timeouts—and always replayed
+  from capture during evals.
 
 ## Related
 
-- [Secrets](/sdk/secrets): how `ctx.env` is populated and redacted.
+- [Secrets](/sdk/secrets): reading granted secrets from `ctx.env`.
 - [MCP servers](/sdk/mcp-servers): calling external MCP tools via `ctx.mcp()`.
-- [Agents](/concepts/agents): Dynamic Worker isolation and platform tools.
+- [Approvals](/sdk/approvals): gating tool calls on human sign-off.

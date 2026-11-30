@@ -5,16 +5,18 @@ description:
   applied to future runs.
 ---
 
-Memory is a supervised list of plain-text rules that an agent proposes while
-working cases. People accept or dismiss each proposal, and Preprocess injects
-accepted rules into every later case for that agent.
+Memory is a human-approved list of plain-text rules an agent proposes while
+working cases. Once an operator accepts a rule, Preprocess injects it into every
+future case for that agent—compounding operational knowledge without unreviewed
+prompt drift.
 
-## Why memory is supervised
+## Instructions vs. Memory vs. `searchCases`
 
-Unsupervised agent memory drifts quickly: one unusual case can write a bad
-heuristic that silently corrupts hundreds of later runs. Preprocess keeps every
-rule short, visible and gated by a person with operator access so institutional
-knowledge compounds without unreviewed prompt drift.
+| Feature                                    | Use when                                                                | Updated by                               |
+| ------------------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------- |
+| `instructions`                             | Core workflow rules versioned in git and reviewed in pull requests      | Engineers via code deploy                |
+| **Memory** (`memory_propose`)              | Short, recurring exceptions learned from live cases (up to 100 rules)   | Proposed by agent, accepted by operators |
+| [`searchCases`](/sdk/searching-past-cases) | Long-tail precedents across thousands of past cases looked up on demand | Automatic from completed cases           |
 
 <StateMachine label="Memory rule lifecycle">
   <State id="proposed" initial />
@@ -28,72 +30,58 @@ knowledge compounds without unreviewed prompt drift.
 
 ## How it works
 
-### Proposing rules during a case
+- **Proposing rules:** Every agent has the built-in `memory_propose` tool
+  automatically—no SDK config is needed. When the agent spots a reusable rule
+  (for example, after a reviewer explains a vendor exception), it calls
+  `memory_propose` with `text` (up to **500 characters**) and an optional
+  `reason`. Duplicate proposals on the same case are deduplicated, and eval runs
+  never record new proposals.
+- **Accepting or dismissing:** Proposals appear in the case's **Review** tab and
+  in operators' **Inbox**. Anyone with operator access to the agent—or an Owner
+  or Admin—can accept or dismiss them. Viewers, API keys, and MCP clients cannot
+  decide proposals.
+- **Applying to future runs:** Accepted rules are injected oldest-first into
+  every new case, rerun, and eval run for that agent. Deleting a case does not
+  remove rules accepted from it.
+- **100-rule cap:** Each agent can hold up to **100** rules (`accepted` plus
+  pending `proposed`). Once at the cap, new proposals are refused until someone
+  deletes an accepted rule or dismisses a proposal.
 
-Every agent automatically receives a built-in `propose_memory` platform tool—you
-don't need to declare anything in your agent code to enable it. When an agent
-notices a durable rule while working a case (for example, after a reviewer
-corrects a field or explains a vendor exception), it calls `propose_memory` with
-`text` (at most **500 characters**) and an optional `reason`.
+## Managing memories
 
-- **Deduplication:** Proposing the exact same trimmed text twice on the same
-  case returns `duplicate` and keeps one proposal.
-- **Eval isolation:** Eval runs never propose memory rules; calling
-  `propose_memory` during an eval run returns
-  `"not recorded: eval runs do not propose rules"`.
+<Tabs items={["App", "API", "MCP"]}>
+  <Tab value="App">
+    Review pending proposals in a case's **Review** tab (linked from your
+    **Inbox**), and view or delete accepted rules on the agent's **Memories**
+    page.
+  </Tab>
+  <Tab value="API">
+    <Configured
+      lang="sh"
+      code={`# List accepted or proposed rules
+curl "{api}/orgs/$PREPROCESS_ORG/agents/invoices/memories?status=accepted" \\
+  -H "Authorization: Bearer $PREPROCESS_API_KEY"
 
-### Accepting or dismissing proposals
+# List proposals from one case
 
-Proposals wait in the case's **Review** tab, which operators reach from the
-**Inbox**. A person with operator access to the agent—or an Owner or
-Admin—accepts or dismisses each proposal. Viewers can read rules but cannot
-decide them.
+curl "{api}/orgs/$PREPROCESS*ORG/cases/case*.../memories" \\ -H "Authorization:
+Bearer $PREPROCESS_API_KEY"
 
-### Entering later cases
+# Delete an accepted rule
 
-Every `accepted` rule is loaded oldest first (by `decidedAt`, then `id`) so
-existing rules keep a stable position in the prompt as new ones are added. The
-runtime injects them into the system prompt's `memory` section for:
+curl -X DELETE "{api}/orgs/$PREPROCESS*ORG/agents/invoices/memories/mem*..." \\
+-H "Authorization: Bearer $PREPROCESS_API_KEY"`} />
 
-- Every new case of that agent
-- Every rerun of an existing case (picking up rules accepted or deleted since
-  the previous run)
-- Every eval run of that agent
+    Accepting or dismissing proposals
+    (`POST /v1/orgs/{org}/cases/{id}/memories/{memory}/accept` or `/dismiss`)
+    requires a signed-in person's session—API keys cannot decide proposals.
 
-Deleting a case does not delete rules that were proposed on it and accepted.
+  </Tab>
+  <Tab value="MCP">
+    Use `list_agent_memories`, `list_case_memories`, and `delete_agent_memory`.
+    Accepting or dismissing proposals is restricted to people in the app.
+  </Tab>
+</Tabs>
 
-### Per-agent rule cap
-
-Each agent can hold at most **100** active rules (`MEMORY_CAP = 100`). Both
-`accepted` and still-`proposed` rules count toward this cap. Once an agent holds
-100 rules, further `propose_memory` calls are refused until someone deletes an
-accepted rule or dismisses a pending proposal.
-
-Deleting an accepted rule
-(`DELETE /v1/orgs/{org}/agents/{agent}/memories/{memory}`) removes it
-immediately from all future runs and reads, writes `agent.memory.deleted` to the
-audit log and keeps the row only until the organization's retention sweep purges
-it.
-
-## How to use it
-
-- **In the app:** Review pending proposals in a case's **Review** tab (linked
-  from the **Inbox**) and view or delete accepted rules on the agent's
-  **Memories** page.
-- **Via the API:**
-  - `GET /v1/orgs/{org}/agents/{agent}/memories?status=accepted` (or
-    `status=proposed`) lists rules and returns the current `cap`.
-  - `GET /v1/orgs/{org}/cases/{id}/memories` lists proposals created on one
-    case.
-  - `POST /v1/orgs/{org}/cases/{id}/memories/{memory}/accept` and `/dismiss`
-    decide a pending proposal.
-  - `DELETE /v1/orgs/{org}/agents/{agent}/memories/{memory}` deletes an accepted
-    rule.
-- **Via MCP:** Connected MCP clients can inspect rules with
-  `list_agent_memories` and `list_case_memories`, and remove stale accepted
-  rules with `delete_agent_memory`. Accepting or dismissing proposals is
-  intentionally restricted to people in the app or API and is not exposed as an
-  MCP tool.
-
-See [SDK memory](/sdk/memory) for a short summary alongside the rest of the
-agent SDK.
+See [SDK memory](/sdk/memory) and
+[Searching past cases](/sdk/searching-past-cases).

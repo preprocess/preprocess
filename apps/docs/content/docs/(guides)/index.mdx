@@ -11,11 +11,10 @@ description: Build, deploy and supervise agents that work cases.
     </>
   }
 >
-  An agent on Preprocess is a TypeScript module. It declares its instructions,
-  its model, the tools it may call, and the shape of the answers it produces for
-  each case. You deploy it with the CLI. Preprocess runs it on Cloudflare
-  Workers, and your team supervises its cases in the app: they review answers,
-  approve what needs approval, and teach it rules it will follow next time.
+  Write an agent in TypeScript with its instructions, tools, and output schema,
+  then deploy it with the CLI. Preprocess runs every case and gives your team a
+  workspace to review answers, approve actions, and teach the agent rules for
+  next time.
 </Hero>
 
 <ArtCards>
@@ -98,7 +97,7 @@ export default agent({
   </Step>
   <Step
     title="Deploy"
-    description="Preprocess bundles the module and runs it as a Worker."
+    description="Preprocess bundles the module and deploys an immutable version."
   >
 
 ```sh
