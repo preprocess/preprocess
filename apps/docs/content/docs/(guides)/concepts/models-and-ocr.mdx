@@ -1,129 +1,91 @@
 ---
 title: Models and OCR
 description:
-  The agent models, the decision model, document OCR and retired-model fallback.
+  Choose an agent model, bring your own OpenAI-compatible model endpoint,
+  classify large option lists with decide, and extract documents with OCR.
 ---
 
-Preprocess runs every agent on a fixed catalog of open-weight models, pairs them
-with a dedicated decision model for long option lists and provides document OCR
-as an API and pre-run step.
-
-## Why models are fixed
-
-Teams shouldn't have to manage provider accounts, map reasoning flags across
-vendors or debug silent model drift when a provider moves an unpinned alias.
-Preprocess pins every agent model to a specific serving route, gives every model
-the same tool-calling and reasoning contract and separates specialized tasks
-(picking from large option lists and reading PDFs) into fixed-purpose services
-built for those jobs.
+Preprocess gives every agent a curated catalog of open-weight models under one
+consistent tool-calling and reasoning contract, plus built-in support for
+large-catalog classification (`decide`), document OCR, and your own
+OpenAI-compatible model endpoints.
 
 ## Agent models
 
-An agent declares its `model` (and optional `reasoning` level: `low`, `medium`
-or `high`, defaulting to `medium`) in code. Every agent model runs with a
-262,144-token context window, 8,192 max output tokens and reasoning enabled.
+Declare `model` and `reasoning` (`low`, `medium` default, or `high`) in
+`agent()`. Every catalog model has a 262,144-token context window, 8,192 max
+output tokens, and reasoning enabled.
 
-| Model ID                   | Provider              | Upstream model                              | Notes                                                                          |
-| -------------------------- | --------------------- | ------------------------------------------- | ------------------------------------------------------------------------------ |
-| `deepseek-v4.1-flash`      | Baseten               | `deepseek-ai/DeepSeek-V4.1-Flash-1017`      | Default model when none is set                                                 |
-| `deepseek-v4.1-flash-fast` | Baseten               | `deepseek-ai/DeepSeek-V4.1-Flash-1017-Fast` | Faster Baseten capacity; falls back to base capacity if Fast capacity is short |
-| `kimi-k3.1-pro`            | Baseten               | `moonshotai/Kimi-K3.1-Pro`                  | Heavier reasoning model on Baseten                                             |
-| `qwen3.8-27b`              | Cloudflare Workers AI | `@cf/qwen/qwen3.8-27b`                      | Served through the account's Workers AI binding                                |
+| Model ID                   | When to pick it                                                             |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `deepseek-v4.1-flash`      | Default. Strong general accuracy at low token cost for most workflows       |
+| `deepseek-v4.1-flash-fast` | Lower-latency tier of DeepSeek V4.1 Flash when fast turnaround matters      |
+| `kimi-k3.1-pro`            | Harder multi-step reasoning, dense documents, or complex tool orchestration |
+| `qwen3.8-27b`              | Lighter extraction and routing jobs                                         |
 
-On `qwen3.8-27b`, Preprocess maps the SDK's `high` reasoning setting to Workers
-AI's `xhigh` reasoning effort automatically.
+If lower-latency capacity for `deepseek-v4.1-flash-fast` is temporarily short,
+the turn falls back to standard capacity and bills at the standard
+`deepseek-v4.1-flash` rate.
 
-On self-hosted installs, each model resolves in a strict order: an
-organization-registered endpoint if present, then the model's entry in
-`MODEL_ENDPOINTS`, then the default provider (`BASETEN_API_KEY`,
-`MISTRAL_API_KEY` or the Cloudflare `AI` binding), then `MODEL_SERVICE_URL` for
-local development or test stubs. If none of those is configured, the call fails
-with `model_unavailable`.
+**Retired models:** Older deployments that name `inkling-2-mini` or
+`inkling-2-small` automatically route to `deepseek-v4.1-flash` without needing a
+redeploy.
 
-### Retired-model fallback
+Self-hosted installs configure their own model providers or private serving
+endpoints; see
+[Self-hosting on Cloudflare](/deploy-and-operate/self-hosting#pointing-at-model-and-ocr-endpoints).
 
-Deployments built against older SDKs can still reference retired model IDs.
-Instead of breaking running agents, Preprocess maps retired names to their
-replacement when loading deployments, resolving effective settings and running
-evals:
+## Organization models
 
-- `inkling-2-mini` → `deepseek-v4.1-flash`
-- `inkling-2-small` → `deepseek-v4.1-flash`
+Owners and Admins can register models your organization serves itself—such as a
+trained checkpoint—using any OpenAI-compatible endpoint
+(`POST /v1/orgs/{org}/models/endpoints` with `model: "org:<slug>"`).
 
-New deploys with the current SDK validate `model` against the active four-model
-catalog, or an organization model.
+Once registered, use `"org:<slug>"` anywhere you can use a catalog model: in
+`agent({ model })`, as an agent override or org default, in
+`preprocess evals run --model`, and in the allowed-models guardrail. Calls to
+your own endpoint carry no Preprocess model charge (case fees, `decide`, and OCR
+still apply). An organization model cannot be deleted while a live deployment,
+setting, or active eval run references it (`model_in_use`).
 
-### Organization models
+## Choosing from large option lists (`decide`)
 
-An Owner or Admin can register a model the organization serves itself, such as a
-trained checkpoint, by its OpenAI-compatible endpoint
-(`POST /v1/orgs/{org}/models/endpoints` with `model: "org:<slug>"`). Agents then
-name it like a catalog model: in code (`model: "org:invoices-v2"`), as an
-agent's model setting or the organization default, in an eval run's `models` to
-compare it with the current model, and in the allowed-models guardrail. A model
-the organization hasn't registered is refused with `unknown_model`.
+When a schema field has hundreds or thousands of options—such as a chart of
+accounts or vendor directory—stuffing every option into the prompt wastes
+context and lowers accuracy.
 
-Model calls to your own endpoint carry no model charge, since your endpoint
-bills you. That holds for an organization model, with or without a `baseModel`,
-and on a self-hosted install for a catalog model you serve from your own URL.
-Case fees, `decide` and OCR are billed as usual. An organization model can't be
-deleted while a live deployment, an agent setting, the organization default or
-an unfinished eval run still names it (`model_in_use`).
+The built-in `decide` tool scores the field's full option list outside the
+agent's context window (automatically chunking lists over 255 options) and
+returns the top pick (or top `keep` candidates with probabilities) so the agent
+can write the chosen answer with `schema_answer`.
 
-## The `decide` tool (`groundhog-1`)
+## Document OCR
 
-When an output schema field has hundreds or thousands of valid options (such as
-a chart of accounts or vendor directory), loading every option into the agent's
-prompt wastes context and hurts accuracy. Preprocess gives the agent a built-in
-`decide` tool backed by `groundhog-1`
-(`decision-models/baseten-groundhog-latest` on Baseten's System One
-`/v1/systemone` API).
+OCR converts PDFs and page images into per-page Markdown—and optionally labeled
+bounding-box blocks normalized to `0–1000`.
 
-When the agent calls `decide` for a schema field:
-
-1. The runtime loads the field's full option list on the platform side—the
-   options never enter the agent's context window.
-2. It sends the prompt, case context (input and current answers) and options to
-   `groundhog-1` as a choice question.
-3. Each single request handles up to 255 options. If the list is longer,
-   Preprocess splits it into chunks of 255, ranks them in parallel, keeps the
-   top `max(keep, 8)` survivors from each chunk and repeats until one request
-   holds all survivors.
-4. `decide` returns the top `keep` picks (default `1`) with probabilities. The
-   agent then writes the chosen answer with `schema_answer`.
-
-## Document OCR (`mistral-ocr-4-1`)
-
-OCR turns PDFs and page images into per-page Markdown—and optionally labeled
-bounding-box blocks normalized to a `0–1000` coordinate space—using
-`mistral-ocr-4-1` on Mistral's global API (`https://api.mistral.ai/v1/ocr`).
-
-- **Supported types:** `application/pdf`, `image/png`, `image/jpeg` and
+- **Supported types:** `application/pdf`, `image/png`, `image/jpeg`,
   `image/webp`.
-- **Limits:** Up to **50 MB** and **1,000 pages** per request, with a 300-second
-  upstream timeout. Files over 50 MB return `413 file_too_large`; unsupported
-  media types return `415 unsupported_file`.
-- **Two ways to run it:** Set `ocr: true` on an agent so Preprocess runs OCR on
-  uploaded case files before the agent loop starts, or call
-  `POST /v1/orgs/{org}/ocr` directly on an uploaded file ID (pass
-  `grounding: true` to include block bounding boxes).
+- **Limits:** Up to **50 MB** and **1,000 pages** per file (300-second timeout).
+  Oversized files return `413 file_too_large`; unsupported types return
+  `415 unsupported_file`.
+- **Two ways to use it:**
+  - Set `ocr: true` on `agent()` to run OCR on attached files automatically
+    before the first model turn.
+  - Call `POST /v1/orgs/{org}/ocr` directly on an uploaded file ID (pass
+    `grounding: true` for bounding boxes).
 
-OCR is not exposed as a built-in tool inside the agent loop. Running it before
-the case starts keeps page extraction deterministic and recorded once in run
-capture.
+Running OCR before the case loop keeps extraction deterministic and recorded
+once per case.
 
 <Callout title="Coming soon">
-  Hosted fine-tuning runs (`POST /v1/orgs/{org}/training/runs`, `/agents/{agent}
-  /retrain` and `/training/tinker/*`) and hosted trained-model serving are not
-  yet live and return `501 coming_soon`. Run capture, human review events,
-  datasets and evals are live today so your organization can accumulate training
-  data from its first case.
+  Hosted fine-tuning runs and hosted trained-model serving are not live yet
+  (training endpoints currently return `501 coming_soon`). Run capture, review
+  events, datasets, and evals work today so you can collect training data from
+  your first case.
 </Callout>
 
-## How to use it
-
-Declare the agent's model, reasoning level and pre-run OCR in your agent
-definition:
+## Example
 
 ```ts
 import { agent, tool } from "@preprocess/sdk";
@@ -145,5 +107,4 @@ export default agent({
 });
 ```
 
-See the [SDK reference](/sdk) for the full `agent()` option set and the
-[OCR API reference](/api/ocr) for direct file OCR calls.
+See the [SDK reference](/sdk) and [OCR API reference](/api/ocr).

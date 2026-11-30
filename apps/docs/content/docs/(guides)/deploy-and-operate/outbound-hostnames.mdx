@@ -56,13 +56,13 @@ These hosts are whatever you set, so they don't appear above:
   organization's settings.
 - **Remote MCP servers** registered in each organization, and their OAuth
   sign-in and token endpoints.
-- **Hosts agent code reaches** with `fetch()`, from its Dynamic Worker or
+- **Hosts agent code reaches** with `fetch()`, from tool/schema code or a
   sandbox, as allowed by the organization's network rules.
 
 <Callout title="MCP traffic is outside the network guardrail">
-  Calls to MCP servers leave from the API Worker, which adds the organization's
-  token, not from agent code. The network guardrail's allow and block lists
-  don't apply to them. Control which agents can use a server with MCP server
-  grants, and control the hosts themselves with your own egress rules. See
-  [Security and data handling](/deploy-and-operate/security-and-data-handling).
+  Calls to MCP servers leave from the platform's MCP proxy rather than from
+  agent code, so the network guardrail's allow and block lists do not apply to
+  them. Control which agents can reach a server with MCP grants, and control the
+  hosts themselves with your own egress rules. See [Security and data
+  handling](/deploy-and-operate/security-and-data-handling).
 </Callout>

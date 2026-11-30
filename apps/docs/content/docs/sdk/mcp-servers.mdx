@@ -1,36 +1,27 @@
 ---
 title: MCP servers
 description:
-  Call organization-registered MCP servers from your agent tools without ever
+  Call organization-registered MCP servers from your agent tools without
   handling connection tokens in code.
 ---
 
-`mcp` declares the registered organization MCP servers your agent's tools can
-call through `ctx.mcp(server)`. Preprocess proxies every MCP request on the
-platform side and attaches the organization's connection token automatically, so
-credentials never enter your agent's bundle or Dynamic Worker.
+`mcp` declares the registered organization MCP servers your tools can call via
+`ctx.mcp(server)`. Preprocess proxies each request and attaches the
+organization's OAuth token or headers automatically, so credentials never enter
+your agent code.
 
-## Why MCP calls proxy through Preprocess
+Just like `secrets`, declaring an MCP server that an Admin has not granted to
+the agent holds the deployment in `waiting` and opens a guardrail request until
+approved.
 
-Many third-party integrations use OAuth tokens or org-scoped API credentials
-that rotate centrally. Proxying MCP calls through Preprocess gives you two
-guarantees:
+## Calling an MCP server
 
-- **Zero token exposure.** Your agent code never sees, stores, or refreshes the
-  MCP server's connection token—only the server slug (`"crm"`, `"erp"`).
-- **Guardrail enforcement.** Just like `secrets`, declaring an MCP server slug
-  that an Admin has not granted to the agent holds the deployment in `waiting`
-  and opens a guardrail request until approved.
+List server slugs in `agent({ mcp: [...] })`, then call `ctx.mcp(slug)` inside
+any tool's `run` function:
 
-## How `ctx.mcp(server)` works
-
-List the server slugs in `agent({ mcp: [...] })`, then call `ctx.mcp(slug)`
-inside any tool's `run` function:
-
-- `ctx.mcp(slug).listTools()` returns the remote server's available tools with
-  their names, descriptions, and input schemas.
-- `ctx.mcp(slug).call(tool, args)` invokes a remote tool and returns its result,
-  automatically tagging the call with the current `case.id`.
+- `ctx.mcp(slug).listTools()` returns the remote server's tools, descriptions,
+  and input schemas.
+- `ctx.mcp(slug).call(tool, args)` calls a remote tool and returns its result.
 
 ```ts
 import { agent, tool } from "@preprocess/sdk";
@@ -49,14 +40,14 @@ export default agent({
 });
 ```
 
-Wrapping remote MCP calls inside your own `tool()` definitions lets you narrow
-inputs with Zod, attach `sideEffects: true` or `approval` gates to destructive
-CRM/ERP writes, and shape the response before returning it to the model.
+Wrapping remote MCP calls inside your own `tool()` definitions lets you validate
+inputs with Zod, attach `sideEffects: true` or `approval` gates to writes, and
+trim the response before returning it to the model.
 
 ## Related
 
+- [Secrets and MCP connections](/concepts/secrets-and-mcp): registering servers,
+  OAuth vs. static headers, and grants.
 - [Tools](/sdk/tools): adding `sideEffects` and `approval` around MCP writes.
-- [MCP](/mcp): connecting external MCP clients (like Claude Code or Cursor) _to_
-  your Preprocess organization.
-- [Deployments](/concepts/deployments#waiting-deployments-vs-failed-deploys):
-  how ungranted MCP servers hold a deployment in `waiting`.
+- [Connect via MCP](/mcp): connecting external MCP clients (like Claude Code or
+  Cursor) _to_ Preprocess.

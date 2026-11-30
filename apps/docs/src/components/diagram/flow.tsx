@@ -79,6 +79,28 @@ function naturalWidth(item: Item) {
   return item.icon ? Math.max(width, MIN_WITH_ICON) : width;
 }
 
+// How many lines a label wraps to at a width, breaking between words.
+function lineCount(text: string, size: number, space: number, weight?: 500) {
+  let lines = 1;
+  let line = 0;
+  for (const word of text.split(/\s+/)) {
+    const width = textWidth(line ? ` ${word}` : word, size, { weight });
+    if (line && line + width > space) {
+      lines += 1;
+      line = textWidth(word, size, { weight });
+    } else line += width;
+  }
+  return lines;
+}
+
+// A system card narrower than its labels grows to fit their wrapped lines.
+function systemHeight(item: Item, width: number) {
+  const space = width - 24 - (item.icon && width >= MIN_WITH_ICON ? ICON : 0);
+  const title = lineCount(item.title, 13, space, 500) * 18;
+  const detail = item.detail ? lineCount(item.detail, 12, space) * 16 : 0;
+  return Math.max(heights.system, title + detail + 20);
+}
+
 // Cards in a column share its width; actor and end pills keep their own.
 const isCard = (item: Item) => item.kind === "system" || item.kind === "step";
 
@@ -161,10 +183,9 @@ function layoutFlow(items: Item[], edges: EdgeProps[], space: number): Layout {
   let widths = Array.from({ length: columns }, (_, col) => {
     const inColumn = items.filter((item) => item.col === col);
     const cards = inColumn.filter(isCard);
+    const pills = inColumn.filter((item) => item.kind !== "actor");
     const sized =
-      cards.length > 0
-        ? cards
-        : inColumn.filter((item) => item.kind !== "actor");
+      cards.length > 0 ? cards : pills.length > 0 ? pills : inColumn;
     return Math.max(0, ...sized.map((item) => natural.get(item.id)!));
   });
 
@@ -221,10 +242,13 @@ function layoutFlow(items: Item[], edges: EdgeProps[], space: number): Layout {
       Math.min(natural.get(item.id)!, Math.max(limit, widths[item.col])),
     );
   }
-  const height = (item: Item) =>
-    width.get(item.id)! < natural.get(item.id)! && item.kind !== "system"
-      ? 56
-      : heights[item.kind];
+  const height = (item: Item) => {
+    const fits = width.get(item.id)! >= natural.get(item.id)!;
+    if (fits) return heights[item.kind];
+    return item.kind === "system"
+      ? systemHeight(item, width.get(item.id)!)
+      : 56;
+  };
   const rowHeights = Array.from({ length: rows }, (_, row) =>
     Math.max(0, ...items.filter((item) => item.row === row).map(height)),
   );
@@ -315,9 +339,9 @@ function layoutFlow(items: Item[], edges: EdgeProps[], space: number): Layout {
       if (edge.label)
         layout.labels.push({
           text: edge.label,
-          x: (points[0][0] + center(rb)) / 2,
+          x: points[0][0] + (forward ? 8 : -8),
           y: middle(ra) - 12,
-          anchor: "center",
+          anchor: forward ? "left" : "right",
         });
     }
     layout.edges.push({ points });
