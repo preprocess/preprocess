@@ -3,8 +3,6 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import type { ServerMessage } from "@preprocess/sync/protocol";
 
 import { currentScenario } from "../../scenarios/current-scenario";
-import { liveCaseDirectory } from "../agent-cases/case-api";
-import type { CaseDirectory } from "../agent-cases/live-cases";
 import { orgApi } from "../auth/client";
 import type { InboxItem } from "../inbox/notification";
 import type { HomeBase, HomeData, SetupCard } from "./home-types";
@@ -39,18 +37,9 @@ export type LiveHomePage = {
   readonly base: HomeBase;
   /** The first sync frames; null when the tab already holds its rows. */
   readonly seed: readonly ServerMessage[] | null;
-  /** The groups inbox items name. */
-  readonly directory: CaseDirectory;
   /** When the loader ran, so the server render and hydration agree. */
   readonly now: number;
 };
-
-export const caseDirectoryQuery = (organizationId: string) => ({
-  queryKey: ["case-directory", organizationId],
-  queryFn: () => liveCaseDirectory(),
-  staleTime: Number.POSITIVE_INFINITY,
-  meta: { notices: ["directory"] as const },
-});
 
 /**
  * What Home's seed asks for: each renders on first paint. Cases give the

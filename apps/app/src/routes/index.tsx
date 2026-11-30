@@ -1,12 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import {
-  liveCaseDirectory,
-  liveSyncSeed,
-} from "../features/agent-cases/case-api";
+import { liveSyncSeed } from "../features/agent-cases/case-api";
 import { safeRedirect } from "../features/auth/safe-redirect";
 import {
-  caseDirectoryQuery,
   HOME_SYNCED,
   homeBaseQuery,
   landsOnInbox,
@@ -56,14 +52,11 @@ export const Route = createFileRoute("/")({
       ? openSyncConnection(organizationId)
       : null;
     const held = HOME_SYNCED.every((entity) => connection?.holds(entity));
-    const [base, seed, directory] = await Promise.all([
+    const [base, seed] = await Promise.all([
       organizationId
         ? queryClient.ensureQueryData(homeBaseQuery(organizationId))
         : liveHomeBase(),
       held ? null : liveSyncSeed({ data: HOME_SYNCED }),
-      organizationId
-        ? queryClient.ensureQueryData(caseDirectoryQuery(organizationId))
-        : liveCaseDirectory(),
     ]);
     // Only on arrival (the document load, as after sign-in): Home in the
     // sidebar still opens home.
@@ -76,7 +69,7 @@ export const Route = createFileRoute("/")({
           billing.billingUsageQuery(organizationId),
         );
       });
-    const live: LiveHomePage = { base, seed, directory, now: Date.now() };
+    const live: LiveHomePage = { base, seed, now: Date.now() };
     return { seeded: null, live };
   },
   pendingComponent: PendingHome,

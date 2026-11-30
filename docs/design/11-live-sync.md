@@ -179,7 +179,7 @@ so it shows no spinner or skeleton; an update changes rows in place.
 | `roles` | The API, `directory` notices |
 | `deployed` | The API (any agent of the organization, not only those the person sees) |
 | `members` | The API, `settings:members`, `settings:groups`, `settings:billing` |
-| Waiting items | Synced inbox, oldest first |
+| Waiting items | Synced inbox, oldest first; group names from the API (`groups`), `settings:groups` and `directory` notices |
 | Billing tiles and cards | `/billing` queries, `settings:billing` (Owners) |
 | `setup` (first-run setup) | The API: `deployments`, `agents`, `settings:members` (invitations), `settings:groups` and `settings:sso` notices |
 | `setup.firstCase` | Synced cases: the first agent's first production case |
@@ -187,7 +187,9 @@ so it shows no spinner or skeleton; an update changes rows in place.
 The API's part is `GET /v1/orgs/{org}/home?omit=synced`: the public
 response, with `cases`, `today` and `activity` null, agents' `hours` empty,
 and the two cards left out, so the API runs none of the case queries the rows
-replace; `setup.firstCase` is null there too. `deploys` is today's deploy count on its own. Without `omit` the
+replace; `setup.firstCase` is null there too. It adds `groups` (id, slug and
+name), which name the groups inbox items wait on, so Home reads no case
+directory. `deploys` is today's deploy count on its own. Without `omit` the
 endpoint answers as before.
 
 `setup.cli` (the person signed in with `preprocess login`) has no notice:
@@ -196,9 +198,10 @@ that follows. Billing usage and the credit balance change as cases run, with
 no notice either, so Home refreshes them in the background once they are
 30 s old; the tiles keep their last values meanwhile.
 
-A document load of Home asks the API for six things at once, the Workers
-limit: the root loader's organization list and `/billing` (after the
-session), and Home's `home?omit=synced`, seed, `/groups` and `/members`.
+A document load of Home asks the API for four things at once, after the
+session: the root loader's organization list and `/billing/required`, and
+Home's `home?omit=synced` and seed, the slowest. Fewer calls at once also
+means fewer API isolates started cold for one page.
 
 **Client API** (`apps/app/src/features/home`), for pages that build on
 Home. `HomePage` still takes `{ load: HomeLoad, firstName }`, and `HomeData`

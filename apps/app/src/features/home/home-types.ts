@@ -131,6 +131,13 @@ export type SetupStepKey =
 /**
  * GET /home?omit=synced: Home less what live sync rows give. `cases`,
  * `today` and `activity` are null and agents' hours empty; `deploys` is
- * today's deploy count.
+ * today's deploy count, and `groups` names the groups inbox items wait on.
  */
-export type HomeBase = HomeData & { readonly deploys: number | null };
+export type HomeBase = HomeData & {
+  readonly deploys: number | null;
+  readonly groups?: readonly {
+    readonly id: string;
+    readonly slug: string;
+    readonly name: string;
+  }[];
+};

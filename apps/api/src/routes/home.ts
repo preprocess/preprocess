@@ -231,6 +231,13 @@ const Home = z
       description:
         "Deployments in the last 24 hours, as today.deploys; Developers, Owners and Admins",
     }),
+    groups: z
+      .array(z.object({ id: z.string(), slug: z.string(), name: z.string() }))
+      .optional()
+      .openapi({
+        description:
+          "The organization's groups by name, which name the groups inbox items wait on; only with omit=synced",
+      }),
     today: z
       .object({
         running: z.number().int(),
@@ -1007,6 +1014,12 @@ export const homeRoutes = new OpenAPIHono<{
                 }
               : null,
           members,
+          groups: synced
+            ? await tx
+                .select({ id: groups.id, slug: groups.slug, name: groups.name })
+                .from(groups)
+                .orderBy(asc(groups.name))
+            : undefined,
         };
       });
       const [signedIn] = await cliLogin;

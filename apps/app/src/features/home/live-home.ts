@@ -17,12 +17,7 @@ import {
 } from "../../lib/sync/connection";
 import { useOrganizationId } from "../auth/auth-context";
 import { syncedItem, toItem } from "../inbox/inbox-items";
-import {
-  caseDirectoryQuery,
-  homeBaseQuery,
-  type HomeLoad,
-  type LiveHomePage,
-} from "./home-api";
+import { homeBaseQuery, type HomeLoad, type LiveHomePage } from "./home-api";
 import { homeFromRows } from "./home-rows";
 
 // Today's windows move with the clock, not only with the rows.
@@ -35,6 +30,8 @@ function useNow(start: number) {
   }, []);
   return now;
 }
+
+const NO_GROUPS: NonNullable<LiveHomePage["base"]["groups"]> = [];
 
 /**
  * Home's data, as HomePage takes it. Null until the tab or the seed has
@@ -51,13 +48,8 @@ export function useLiveHome(page: LiveHomePage): HomeLoad | null {
     initialData: browser ? page.base : undefined,
     enabled: browser,
   }).data;
-  const directory = useQuery({
-    ...caseDirectoryQuery(organizationId),
-    initialData: browser ? page.directory : undefined,
-    enabled: browser,
-  }).data;
   const base = (browser && cached) || page.base;
-  const { groups } = (browser && directory) || page.directory;
+  const groups = base.groups ?? NO_GROUPS;
   const { seed } = page;
   const connection = useMemo(
     () => syncConnection(organizationId, seed),

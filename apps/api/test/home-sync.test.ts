@@ -234,6 +234,20 @@ describe("Home from synced rows", () => {
     },
   );
 
+  it("names the organization's groups only with omit=synced", async () => {
+    const who = people.operator!;
+    const { server, base } = await both(who);
+    const listed = await get<{ id: string; slug: string; name: string }[]>(
+      who,
+      "/groups",
+    );
+    expect(listed.length).toBeGreaterThan(0);
+    expect(base.groups).toEqual(
+      listed.map(({ id, slug, name }) => ({ id, slug, name })),
+    );
+    expect(server).not.toHaveProperty("groups");
+  });
+
   it("counts and lists only the agents the person may see", async () => {
     const { browser, rows } = await both(people.operator!);
     expect(rows.cases.some((c) => c.agentId === hiddenAgent)).toBe(false);
