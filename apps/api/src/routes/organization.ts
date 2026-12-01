@@ -4,6 +4,7 @@
 
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { withOrg } from "@preprocess/db/client";
+import type { Tx } from "@preprocess/db/client";
 import { groupMembers, groups } from "@preprocess/db/schema/access";
 import { member, user } from "@preprocess/db/schema/auth";
 import { asc, eq } from "drizzle-orm";
@@ -58,6 +59,40 @@ const PlanSchema = z
   })
   .openapi("Plan");
 
+// GET /members' rows, by name, with each member's groups by name; the sync
+// seed's case directory reads the same.
+export const listMembers = async (tx: Tx) => {
+  const members = await tx
+    .select({
+      userId: member.userId,
+      role: member.role,
+      joinedAt: member.createdAt,
+      name: user.name,
+      email: user.email,
+    })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .orderBy(asc(user.name));
+  const memberships = await tx
+    .select({
+      userId: groupMembers.userId,
+      id: groups.id,
+      slug: groups.slug,
+      name: groups.name,
+    })
+    .from(groupMembers)
+    .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+    .orderBy(asc(groups.name));
+  return members.map((m) => ({
+    ...m,
+    role: m.role as "owner" | "admin" | "member",
+    joinedAt: m.joinedAt.toISOString(),
+    groups: memberships
+      .filter((g) => g.userId === m.userId)
+      .map(({ id, slug, name }) => ({ id, slug, name })),
+  }));
+};
+
 export const organizationRoutes = new OpenAPIHono<{
   Bindings: Env;
   Variables: OrgVariables;
@@ -76,44 +111,8 @@ export const organizationRoutes = new OpenAPIHono<{
       },
     }),
     async (c) => {
-      const { members, memberships } = await withOrg(
-        c.env,
-        c.var.org,
-        async (tx) => ({
-          members: await tx
-            .select({
-              userId: member.userId,
-              role: member.role,
-              joinedAt: member.createdAt,
-              name: user.name,
-              email: user.email,
-            })
-            .from(member)
-            .innerJoin(user, eq(user.id, member.userId))
-            .orderBy(asc(user.name)),
-          memberships: await tx
-            .select({
-              userId: groupMembers.userId,
-              id: groups.id,
-              slug: groups.slug,
-              name: groups.name,
-            })
-            .from(groupMembers)
-            .innerJoin(groups, eq(groups.id, groupMembers.groupId))
-            .orderBy(asc(groups.name)),
-        }),
-      );
-      return c.json(
-        members.map((m) => ({
-          ...m,
-          role: m.role as "owner" | "admin" | "member",
-          joinedAt: m.joinedAt.toISOString(),
-          groups: memberships
-            .filter((g) => g.userId === m.userId)
-            .map(({ id, slug, name }) => ({ id, slug, name })),
-        })),
-        200,
-      );
+      const members = await withOrg(c.env, c.var.org, listMembers);
+      return c.json(members, 200);
     },
   )
   .openapi(

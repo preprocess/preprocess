@@ -21,7 +21,12 @@ import type {
   WriteResult,
 } from "./case-room-state";
 import { staleAfterWrite } from "../../lib/data-changed";
-import { orgAgent, type OrgAgentDetail } from "../agents/list-org-agents";
+import {
+  type ApiAgent,
+  type ApiDeployment,
+  orgAgent,
+  type OrgAgentDetail,
+} from "../agents/list-org-agents";
 
 /**
  * The case list and the case room from /v1, as server functions. The data
@@ -738,6 +743,37 @@ const syncSeedText = createServerFn({ method: "GET" })
       ).frames,
     ),
   );
+
+type CasesPageInput = { need: readonly SyncEntity[]; agent: string | null };
+
+/**
+ * A case list's reads in one API call: the first sync frames for `need`
+ * (none when the tab holds current rows), the person's case access, the
+ * people and groups cases name, and with `agent`, that agent and its
+ * production deployment (null when there's no such agent).
+ */
+export const liveCasesPage = async ({ data }: { data: CasesPageInput }) =>
+  JSON.parse(await casesPageText({ data })) as {
+    frames: ServerMessage[] | null;
+    access: CaseAccess;
+    directory: Awaited<ReturnType<typeof liveCaseDirectory>>;
+    agent?: (ApiAgent & { production: ApiDeployment | null }) | null;
+  };
+
+// As JSON text, since an approval's payload is any JSON.
+const casesPageText = createServerFn({ method: "GET" })
+  .validator((input: CasesPageInput) => input)
+  .handler(async ({ data: { need, agent } }): Promise<string> => {
+    const { activeOrgRequest } = await server();
+    const response = await activeOrgRequest(
+      `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}&with=access,directory${agent === null ? "" : `&agent=${encodeURIComponent(agent)}`}`,
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`GET /sync/seed: ${response.status}`);
+    }
+    return response.text();
+  });
 
 export const liveCaseDirectory = createServerFn({ method: "GET" }).handler(
   async () => {

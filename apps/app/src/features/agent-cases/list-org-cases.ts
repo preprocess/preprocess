@@ -19,6 +19,7 @@ import {
   type CaseAccess,
   type CaseRights,
   liveCaseDirectory,
+  liveCasesPage,
   liveSyncSeed,
 } from "./case-api";
 import { getCaseFiles, getCaseRoom } from "./case-room-data";
@@ -39,8 +40,12 @@ import {
   getOrgAgent,
   listOrgAgents,
   type OrgAgentDetail,
+  toOrgAgentDetail,
 } from "../agents/list-org-agents";
-import { syncReady } from "../../lib/sync/connection";
+import { activeOrganization } from "../../lib/active-organization";
+import { pageFolds } from "../../lib/page-folds";
+import { openSyncConnection, syncReady } from "../../lib/sync/connection";
+import { toOrgAgent as syncedOrgAgent } from "../agents/live-agents";
 import { currentScenario } from "../../scenarios/current-scenario";
 import type { ScenarioState } from "../../scenarios/scenarios";
 
@@ -394,11 +399,6 @@ export function getCaseAccess(): Promise<CaseAccess> {
 export const seededCaseTable = (): readonly Case[] | null =>
   live() ? null : seededCases();
 
-/**
- * What the case list needs besides the cases: the person's case access, and
- * with `agentSlug`, the agent itself. None of it depends on the search, so
- * a view or filter change runs no loader.
- */
 /** Live cases' people and groups, loaded with the page so rows don't wait. */
 const caseDirectory = () => (live() ? liveCaseDirectory() : null);
 
@@ -406,7 +406,14 @@ const caseDirectory = () => (live() ? liveCaseDirectory() : null);
 const syncSeed = () =>
   live() && !syncReady() ? liveSyncSeed({ data: ["case"] }) : null;
 
+/**
+ * What the case list needs besides the cases: the person's case access, and
+ * with `agentSlug`, the agent itself. None of it depends on the search, so
+ * a view or filter change runs no loader. With the page folds on
+ * (lib/page-folds.ts), live, it reads them in one API call instead.
+ */
 export async function loadCasesPage(agentSlug: string | null = null) {
+  if (live() && (await pageFolds())) return foldedCasesPage(agentSlug);
   const [agent, access, directory, seed] = await Promise.all([
     agentSlug ? getCaseAgent(agentSlug) : null,
     getCaseAccess(),
@@ -414,6 +421,55 @@ export async function loadCasesPage(agentSlug: string | null = null) {
     syncSeed(),
   ]);
   return { agent, access, directory, seed, seeded: seededCaseTable() };
+}
+
+/** An agent from the tab's synced rows, or null when they don't hold it. */
+function syncedAgent(slug: string): OrgAgentDetail | null {
+  const organizationId = activeOrganization();
+  const row = organizationId
+    ? openSyncConnection(organizationId)
+        ?.agents.rows()
+        .find((agent) => agent.slug === slug)
+    : undefined;
+  return row ? syncedOrgAgent(row) : null;
+}
+
+/**
+ * The live case list's reads in one API call: the person's case access, the
+ * people and groups cases name, with `agentSlug` the agent, and the first
+ * sync frames. A navigation in a tab that holds synced rows, and the agent's
+ * row with `agentSlug`, doesn't wait for that call: the page paints from the
+ * tab's rows, and access and the directory follow as promises.
+ */
+async function foldedCasesPage(agentSlug: string | null) {
+  const agent = agentSlug === null ? null : syncedAgent(agentSlug);
+  if (syncReady() && (agentSlug === null || agent)) {
+    const page = liveCasesPage({ data: { need: [], agent: null } });
+    const access = page.then((read) => read.access);
+    const directory = page.then((read) => read.directory);
+    // Their failures show where the page reads them, not as unhandled ones.
+    access.catch(() => undefined);
+    directory.catch(() => undefined);
+    return { agent, access, directory, seed: null, seeded: null };
+  }
+  const page = await liveCasesPage({
+    data: { need: syncReady() ? [] : ["case"], agent: agentSlug },
+  });
+  return {
+    agent:
+      agentSlug === null
+        ? null
+        : caseAgent(
+            agentSlug,
+            page.agent
+              ? toOrgAgentDetail(page.agent, page.agent.production)
+              : null,
+          ),
+    access: page.access,
+    directory: page.directory,
+    seed: page.frames,
+    seeded: null,
+  };
 }
 
 /**
