@@ -30,38 +30,74 @@ type BetterAuthSession = {
   };
 } | null;
 
+const toSession = (body: BetterAuthSession): Session | null => {
+  if (!body) return null;
+  const {
+    id,
+    name,
+    firstName,
+    lastName,
+    email,
+    emailVerified,
+    image,
+    emailNotifications,
+  } = body.user;
+  return {
+    sessionId: body.session.id,
+    user: {
+      id,
+      name,
+      firstName: firstName ?? null,
+      lastName: lastName ?? null,
+      email,
+      emailVerified,
+      image: image ?? null,
+      emailNotifications: emailNotifications ?? true,
+    },
+    organizationId: body.session.activeOrganizationId ?? null,
+  };
+};
+
 /** The signed-in person and their active organization, or null. */
 export const loadSession = createServerFn({ method: "GET" }).handler(
   async (): Promise<Session | null> => {
     const { authSession } = await import("../../server/api.server");
-    const body = await authSession<BetterAuthSession>();
-    if (!body) return null;
-    const {
-      id,
-      name,
-      firstName,
-      lastName,
-      email,
-      emailVerified,
-      image,
-      emailNotifications,
-    } = body.user;
-    return {
-      sessionId: body.session.id,
-      user: {
-        id,
-        name,
-        firstName: firstName ?? null,
-        lastName: lastName ?? null,
-        email,
-        emailVerified,
-        image: image ?? null,
-        emailNotifications: emailNotifications ?? true,
-      },
-      organizationId: body.session.activeOrganizationId ?? null,
-    };
+    return toSession(await authSession<BetterAuthSession>());
   },
 );
+
+/**
+ * Everything the root route reads for a document, in one API call: the
+ * session, the person's organizations, and the checkout an Owner must start a
+ * plan at first when `redirect` (the page being opened) is given.
+ */
+export const loadDocument = createServerFn({ method: "GET" })
+  .validator((redirect: string | null) => redirect)
+  .handler(
+    async ({
+      data: redirect,
+    }): Promise<{
+      session: Session | null;
+      organizations: UserOrganization[];
+      checkout: string | null;
+    }> => {
+      const { apiDocument } = await import("../../server/api.server");
+      const body = await apiDocument<{
+        session: BetterAuthSession;
+        organizations: UserOrganization[];
+        checkout: string | null;
+      }>(
+        redirect === null
+          ? "/v1/me/document"
+          : `/v1/me/document?redirect=${encodeURIComponent(redirect)}`,
+      );
+      return {
+        session: toSession(body.session),
+        organizations: body.organizations,
+        checkout: body.checkout,
+      };
+    },
+  );
 
 /** Whether a person still has to enter their first and last name. */
 export const needsName = (user: SessionUser) =>
@@ -107,18 +143,6 @@ export const loadInvitationPreview = createServerFn({ method: "GET" })
     return response.json<InvitationPreview>();
   });
 
-export const loadOrganizations = createServerFn({ method: "GET" }).handler(
-  async (): Promise<UserOrganization[]> => {
-    const { apiJson } = await import("../../server/api.server");
-    const organizations = await apiJson<{ id: string; name: string }[]>(
-      "/api/auth/organization/list",
-    );
-    return organizations
-      .map(({ id, name }) => ({ id, name }))
-      .sort((left, right) => left.name.localeCompare(right.name));
-  },
-);
-
 /** Makes an organization the session's active one. */
 export const activateOrganization = createServerFn({ method: "POST" })
   .validator((input: { organizationId: string }) => input)
@@ -130,6 +154,19 @@ export const activateOrganization = createServerFn({ method: "POST" })
     });
     return { organizationId: data.organizationId };
   });
+
+/** The person's organizations, by name. */
+export const loadOrganizations = createServerFn({ method: "GET" }).handler(
+  async (): Promise<UserOrganization[]> => {
+    const { apiJson } = await import("../../server/api.server");
+    const organizations = await apiJson<{ id: string; name: string }[]>(
+      "/api/auth/organization/list",
+    );
+    return organizations
+      .map(({ id, name }) => ({ id, name }))
+      .sort((left, right) => left.name.localeCompare(right.name));
+  },
+);
 
 export type DeviceCode = {
   state: "pending" | "approved" | "denied" | "invalid" | "expired" | "used";
