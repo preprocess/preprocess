@@ -1,4 +1,4 @@
-import { initLogs, routeOf, trafficOf } from "@preprocess/logs";
+import { initLogs, isolateRequest, routeOf, trafficOf } from "@preprocess/logs";
 import type { ProductProperties } from "@preprocess/logs";
 import { ModelError } from "@preprocess/models/client";
 import { evlog, type EvlogVariables } from "evlog/hono";
@@ -87,10 +87,12 @@ app.use(async (c, next) => {
 });
 app.use(evlog());
 app.use(async (c, next) => {
+  const request = isolateRequest();
   await next();
   c.get("log").set({
     route: routeTemplate(c),
     traffic: trafficOf(c.req.path, c.req.header("user-agent") ?? null),
+    isolateRequest: request,
   });
 });
 app.use("*", cors());
