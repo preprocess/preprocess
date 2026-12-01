@@ -7,30 +7,29 @@ import {
   patchCasesSearch,
   type CasesSearchParams,
 } from "../../features/agent-cases/case-inbox-search";
+import { casesPageNotices } from "../../features/agent-cases/case-list-notices";
 import { loadCasesPage } from "../../features/agent-cases/list-org-cases";
-import { useSettled } from "../../lib/use-settled";
+import { useStartAgents } from "../../features/agents/live-agents";
 
 export const Route = createFileRoute("/cases/")({
   // Live, the cases are synced rows; the case access and directory the
-  // loader adds reload when grants, groups or the agents change.
+  // loader adds reload when grants, groups or the agents change, or with
+  // the page folds on, when grants or groups do (casesPageNotices).
   staticData: {
     ownsHeader: true,
-    notices: () => ["directory", "settings:groups", "agents"],
+    notices: ({ loaderData }) => casesPageNotices(loaderData),
   },
   validateSearch: (search: Record<string, unknown>): CasesSearchParams =>
     casesSearchForUrl(parseCasesSearch(search)),
-  loader: async () => {
-    const { access, directory, seed, seeded } = await loadCasesPage();
-    return { access, directory, seed, seeded };
-  },
+  loader: () => loadCasesPage(),
   component: CasesIndexPage,
 });
 
 function CasesIndexPage() {
-  const { access, directory, seed, seeded } = Route.useLoaderData();
+  const page = Route.useLoaderData();
   const search = parseCasesSearch(Route.useSearch());
   const navigate = Route.useNavigate();
-  const startAgents = useSettled(access)?.startAgents ?? [];
+  const startAgents = useStartAgents(page, page.seed);
 
   return (
     <CaseInbox
@@ -40,9 +39,9 @@ function CasesIndexPage() {
           replace: meta?.replace ?? true,
         });
       }}
-      directory={directory}
-      seed={seed}
-      seeded={seeded}
+      directory={page.directory}
+      seed={page.seed}
+      seeded={page.seeded}
       search={search}
       startAgents={startAgents}
     />
