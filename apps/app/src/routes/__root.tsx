@@ -23,7 +23,6 @@ import { AuthProvider } from "../features/auth/auth-context";
 import { safeRedirect } from "../features/auth/safe-redirect";
 import {
   activateOrganization,
-  loadDocument,
   loadOrganizations,
   loadSession,
   needsName,
@@ -38,6 +37,7 @@ import { setActiveOrganization } from "../lib/active-organization";
 import { onDataChanged } from "../lib/data-changed";
 import { queryClient } from "../lib/query-client";
 import { useSyncNotices } from "../lib/sync/notice";
+import { loadRequiredCheckout } from "../features/organizations/billing";
 import { OrganizationsProvider } from "../features/organizations/organizations-context";
 import { SettingsEmptyArtScope } from "../features/settings/kit";
 import { isOnboardingPath } from "../server/onboarding-path";
@@ -99,8 +99,6 @@ export const Route = createRootRoute({
     const unknownPath = isUnknownPath(matches);
     if (typeof document !== "undefined") return { unknownPath };
     if (isPublicAuthPath(location.pathname)) return { unknownPath };
-    // Only the session, which child loaders reuse: the loader's slower reads
-    // run alongside theirs.
     const session = await loadSession();
     if (!session || session.organizationId) return { unknownPath };
     const [first] = await loadOrganizations();
@@ -126,14 +124,7 @@ export const Route = createRootRoute({
 
     // Every gate passes the page the person was going to along as `redirect`.
     const redirectTo = `${location.pathname}${location.searchStr}`;
-    // The root's one API read for a document. Checkout is looked up for the
-    // page being opened, except on the name and onboarding steps, which come
-    // first.
-    const onboardingStep =
-      location.pathname === NAME_PATH || isOnboardingPath(location.pathname);
-    const { session, organizations, checkout } = await loadDocument({
-      data: onboardingStep ? null : redirectTo,
-    });
+    const session = await loadSession();
     if (!session) {
       // A path no route matches is a 404 page for everyone, not sign-in.
       if (context.unknownPath) return signedOut;
@@ -152,7 +143,18 @@ export const Route = createRootRoute({
     }
     if (onName && !needsName(session.user)) throw redirect({ to: "/" });
 
+    // Every read past the session runs at once: each one is a round trip to
+    // the API, and in a row they held the document back for about a second.
     const onOnboarding = isOnboardingPath(location.pathname);
+    const organizationId = session.organizationId;
+    const [organizations, checkout] = await Promise.all([
+      loadOrganizations(),
+      // Once cards are required, an Owner whose organization has no plan yet
+      // goes to checkout to start Free (spec 16a), and comes back here.
+      organizationId && !onName && !onOnboarding
+        ? loadRequiredCheckout({ data: redirectTo })
+        : null,
+    ]);
 
     if (!onName && !session.organizationId && !onOnboarding) {
       throw redirect({
@@ -169,8 +171,6 @@ export const Route = createRootRoute({
         ),
       });
     }
-    // Once cards are required, an Owner whose organization has no plan yet
-    // goes to checkout to start Free (spec 16a), and comes back here.
     if (checkout) throw redirect({ href: checkout });
 
     return {
