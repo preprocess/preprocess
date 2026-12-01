@@ -8,6 +8,7 @@ import {
   type CasesSearchParams,
 } from "../../features/agent-cases/case-inbox-search";
 import { loadCasesPage } from "../../features/agent-cases/list-org-cases";
+import { useSettled } from "../../lib/use-settled";
 
 export const Route = createFileRoute("/cases/")({
   // Live, the cases are synced rows; the case access and directory the
@@ -29,6 +30,7 @@ function CasesIndexPage() {
   const { access, directory, seed, seeded } = Route.useLoaderData();
   const search = parseCasesSearch(Route.useSearch());
   const navigate = Route.useNavigate();
+  const startAgents = useSettled(access)?.startAgents ?? [];
 
   return (
     <CaseInbox
@@ -42,7 +44,7 @@ function CasesIndexPage() {
       seed={seed}
       seeded={seeded}
       search={search}
-      startAgents={access.startAgents}
+      startAgents={startAgents}
     />
   );
 }

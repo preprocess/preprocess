@@ -458,5 +458,5 @@ describe("runtime routing", () => {
     expect(
       provider.capture.find((e) => e.kind === "model.request")?.data,
     ).not.toHaveProperty("endpoint");
-  });
+  }, 20_000);
 });

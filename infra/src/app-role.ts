@@ -4,10 +4,10 @@
 // bypass row-level security and fails before any Worker uses it if it can.
 // It also fails when the server can't take both Hyperdrive pools at their
 // limits (connections.ts). Both Hyperdrive origins come from its output, so
-// neither config changes before it passes. It connects on 5432 itself and,
-// on stages that use PgBouncer (connections.ts), hands Hyperdrive both
-// origins on 6432. The limits are part of the input, so changing them runs
-// the check again. So is `output`: a stage's stored
+// neither config changes before it passes. It connects on 5432 itself and
+// hands Hyperdrive both origins on PgBouncer's 6432 (connections.ts). The
+// limits are part of the input, so changing them runs the check again. So is
+// `output`: a stage's stored
 // result from before the output named both origins is a bare origin, so
 // bumping it runs the action once more and stores the current shape.
 
@@ -96,11 +96,12 @@ export const GrantAppRole = Action(
     admin: PostgresOrigin;
     app: PostgresOrigin;
     connectionLimits: ConnectionLimits;
-    pgBouncer: boolean;
     output: 2;
   }) => {
-    const port = (origin: PostgresOrigin) =>
-      input.pgBouncer ? { ...origin, port: PGBOUNCER_PORT } : origin;
+    const port = (origin: PostgresOrigin) => ({
+      ...origin,
+      port: PGBOUNCER_PORT,
+    });
     return Effect.tryPromise({
       try: () => grant(input.admin, input.app, input.connectionLimits),
       catch: (error) =>

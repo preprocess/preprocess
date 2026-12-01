@@ -48,6 +48,7 @@ import {
   limitChange,
   setSpendingLimit,
   toMicro,
+  requireLimitOwner,
   trackLimitChange,
 } from "./spending.ts";
 
@@ -402,6 +403,8 @@ const decide = async (
       .update(guardrailRequests)
       .set({ status, decidedBy, decidedAt })
       .where(eq(guardrailRequests.id, id));
+    if (approve && request.change.kind === "spending_limit")
+      requireLimitOwner(vars.caller);
     const limitBefore =
       approve && request.change.kind === "spending_limit"
         ? await spendingLimit(tx)
@@ -756,7 +759,8 @@ export const guardrailRoutes = new OpenAPIHono<{
       method: "post",
       path: "/guardrail-requests/{id}/approve",
       tags: ["Guardrails"],
-      summary: "Approve a request and apply its change (Owner or Admin)",
+      summary:
+        "Approve a request and apply its change (Owner or Admin; a spending limit request, Owner only)",
       request: { params: RequestParam },
       responses: { 200: json(GuardrailRequest, "The approved request") },
     }),

@@ -14,11 +14,8 @@ import { Cron } from "croner";
 import { DurableObject } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 
-import { ApiError, createCase } from "./cases.ts";
 import type { Manifest } from "./deploy.ts";
-import { liveDeployments } from "./deploy.ts";
 import type { Env } from "./env.ts";
-import { effectiveSettings } from "./settings.ts";
 
 export type Schedule = NonNullable<Manifest["schedules"]>[number];
 
@@ -139,6 +136,10 @@ export class Scheduler extends DurableObject<Env> {
   // For a preview: whether its deployment is still live, and which of its
   // schedules the agent's settings let run on previews.
   private async previewState(plan: Plan, previewId: string) {
+    const [{ liveDeployments }, { effectiveSettings }] = await Promise.all([
+      import("./deploy.ts"),
+      import("./settings.ts"),
+    ]);
     return withOrg(this.env, orgId(plan.organizationId), async (tx) => {
       const live = (await liveDeployments(tx, plan.agentId)).some(
         (d) => d.id === previewId,
@@ -176,6 +177,7 @@ export class Scheduler extends DurableObject<Env> {
       await this.ctx.storage.deleteAll();
       return;
     }
+    const { ApiError, createCase } = await import("./cases.ts");
     for (const schedule of due) {
       const run = runs[schedule.name]!;
       if (!previews || previews[schedule.name]?.previews) {

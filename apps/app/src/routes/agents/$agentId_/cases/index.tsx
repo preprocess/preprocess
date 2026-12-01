@@ -9,6 +9,7 @@ import {
   type CasesSearchParams,
 } from "../../../../features/agent-cases/case-inbox-search";
 import { loadCasesPage } from "../../../../features/agent-cases/list-org-cases";
+import { useSettled } from "../../../../lib/use-settled";
 
 // Not nested under /agents/$agentId: seeded cases name agents the API
 // doesn't have, so this page loads its agent through loadCasesPage.
@@ -36,6 +37,7 @@ function AgentCasesPage() {
   const { agent, access, directory, seed, seeded } = Route.useLoaderData();
   const search = parseCasesSearch(Route.useSearch());
   const navigate = Route.useNavigate();
+  const startAgents = useSettled(access)?.startAgents ?? [];
 
   return (
     <CaseInbox
@@ -50,7 +52,7 @@ function AgentCasesPage() {
       seed={seed}
       seeded={seeded}
       search={{ ...search, agent: [agent.id] }}
-      startAgents={access.startAgents}
+      startAgents={startAgents}
     />
   );
 }

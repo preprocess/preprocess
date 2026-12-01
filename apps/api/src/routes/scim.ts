@@ -326,7 +326,7 @@ const issue = (
             eq(scimManagedCredential.connectionRecordId, connection.id),
             eq(scimManagedCredential.status, "active"),
           ),
-        )
+        ).orderBy(asc(scimManagedCredential.createdAt))
       : [];
     const now = Date.now();
     const current = active.filter((t) => live(t, now));

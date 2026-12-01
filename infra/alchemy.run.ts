@@ -45,7 +45,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import { GrantAppRole } from "./src/app-role.ts";
-import { originConnectionLimits, usesPgBouncer } from "./src/connections.ts";
+import { originConnectionLimits } from "./src/connections.ts";
 import {
   roleOrigin,
   schemaDigest,
@@ -60,6 +60,7 @@ import {
   apiSecrets,
   billingSecrets,
   billingOrgs,
+  flagOrgs,
   billingVars,
   githubSecrets,
   githubVars,
@@ -385,6 +386,10 @@ export default Alchemy.Stack(
         // Where the app links to docs: the stage's own docs domain, else the
         // public docs, so the app never waits on the docs Worker's URL.
         DOCS_URL: docsDomain ? `https://${docsDomain}` : publicDocsUrl,
+        // Flags on for test organizations only (stages.ts); never on a
+        // self-hosted install.
+        ...(region &&
+          flagOrgs[stage] && { FLAG_ORGS: JSON.stringify(flagOrgs[stage]) }),
         // Our status page; a self-hosted install links none (spec 16).
         ...(!selfHost && { STATUS_URL: publicStatusUrl }),
         // Shows the Google button; the API holds the secret.
@@ -455,7 +460,6 @@ export default Alchemy.Stack(
             admin: role.origin,
             app: appRole.origin,
             connectionLimits: originConnectionLimits,
-            pgBouncer: usesPgBouncer(stage),
             output: 2,
           });
           return {
