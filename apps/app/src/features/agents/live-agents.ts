@@ -5,8 +5,8 @@
 import type { ServerMessage, SyncAgent } from "@preprocess/sync/protocol";
 import { useMemo } from "react";
 
-import { useSyncedRows } from "../../lib/sync/collection";
-import { seedRows, syncConnection } from "../../lib/sync/connection";
+import { useSyncedRows } from "../../lib/sync/synced-rows";
+import { seedRows, useSyncConnection } from "../../lib/sync/connection";
 import { useIdleSyncConnection } from "../../lib/sync/notice";
 import { useOrganizationId } from "../auth/auth-context";
 import type { OrgAgentDetail } from "./list-org-agents";
@@ -38,10 +38,7 @@ export function useOrgAgents(
   seed: readonly ServerMessage[] | null,
 ): readonly OrgAgentDetail[] {
   const organizationId = useOrganizationId();
-  const connection = useMemo(
-    () => syncConnection(organizationId, seed),
-    [organizationId, seed],
-  );
+  const connection = useSyncConnection(organizationId, seed);
   const agentSeed = useMemo(() => seedRows(seed, "agent"), [seed]);
   const rows = useSyncedRows(connection?.agents ?? null, agentSeed);
   return useMemo(
