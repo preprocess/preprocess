@@ -224,15 +224,10 @@ export function OrbitArt({
               orbit === i ? [{ angle, j }] : [],
             );
             return (
-              <motion.g
-                animate={reduced ? undefined : { rotate: 360 }}
+              <g
+                className="home-orbit-spin"
                 key={r}
-                style={origin}
-                transition={{
-                  repeat: Infinity,
-                  ease: "linear",
-                  duration: REVOLUTION[i],
-                }}
+                style={{ ...origin, animationDuration: `${REVOLUTION[i]}s` }}
               >
                 <motion.g
                   animate={{ rotate: 0, opacity: 1 }}
@@ -268,7 +263,7 @@ export function OrbitArt({
                     );
                   })}
                 </motion.g>
-              </motion.g>
+              </g>
             );
           })
         : null}
