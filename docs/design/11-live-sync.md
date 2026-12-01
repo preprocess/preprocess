@@ -309,6 +309,21 @@ webhooks (`settings:billing`), and Better Auth's members, invitations,
 organization, API keys, group memberships and directory (SCIM) groups
 (`auth.ts`, `AUTH_NOTICES` by audit action).
 
+**The writer's own tab.** A successful write from a browser tab, which names
+its origin in `x-preprocess-origin`, waits for the kinds its notice announces
+and names them in `x-preprocess-changed` (space-separated); writes without an
+origin (the SDK, the CLI) don't wait. The app refreshes those kinds in the
+writing tab at once, through the same subscriptions, after the code that made
+the write has run: what that code already refetched, or set from the answer,
+since the answer came is left alone (`apps/app/src/lib/data-changed.ts`). The
+origin is the tab's random id; the write's notice carries it back as `origin`,
+only on the writer's own connections, and that tab skips it. The writer's
+other tabs and everyone else hear the notice as before, and a notice without
+an origin (a reconnect, a poke with no write behind it) is never skipped.
+Server functions that write take `staleAfterWrite`, which forwards the id and
+hands the kinds back. Better Auth's writes name no kinds and their notices
+carry no origin, so the writer hears them like everyone else.
+
 **In the app** (`apps/app/src/lib/sync/notice.ts`). The root opens the
 org's sync socket on every page and runs one integration; pages opt in with
 one line where their data is read. A subscription to `agents` or `settings`

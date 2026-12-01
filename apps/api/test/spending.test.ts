@@ -1,5 +1,5 @@
 // The spending-limit guardrail (spec 5, design doc 04): none by default, set
-// only by an Owner or Admin, counted per calendar month in UTC, and enforced
+// only by the Owner, counted per calendar month in UTC, and enforced
 // with 402 spending_limit_reached at case creation, rerun and OCR.
 
 import { orgId, withOrg } from "@preprocess/db/client";
@@ -42,6 +42,7 @@ const environment: Env = testEnv({
 let owner: Client;
 let ownerId: string;
 let member: Client;
+let admin: Client;
 let keyed: Client;
 let org: string;
 const agentId = newId("agent");
@@ -73,6 +74,7 @@ beforeAll(async () => {
   ownerId = ana.userId;
   org = await createOrganization(owner, "Spendco");
   member = (await addMember(owner, org, "Max")).client;
+  admin = (await addMember(owner, org, "Ada", "admin")).client;
   // An organization API key acts as Admin and may start any agent's cases.
   const key = await owner.call<{ key: string }>("/api/auth/api-key/create", {
     body: { name: "ci", organizationId: org },
@@ -138,8 +140,17 @@ describe("spending limit", () => {
     expect((await startCase()).status).toBe(202);
   });
 
-  it("is set only by Owners and Admins", async () => {
-    expect((await setLimit(member, 1)).status).toBe(403);
+  it("is set only by the Owner, and read by Admins too", async () => {
+    for (const client of [admin, keyed, member]) {
+      const refused = await setLimit(client, 1);
+      expect(refused.status).toBe(403);
+      expect(refused.body).toEqual({
+        error: "Only the organization's Owner can change the spending limit.",
+      });
+    }
+    const read = await admin.call<Spending>(`/v1/orgs/${org}/spending`);
+    expect(read.status).toBe(200);
+    expect(read.body.limitUsd).toBeNull();
   });
 
   it("refuses new cases, reruns and OCR with 402 once reached", async () => {
@@ -236,6 +247,35 @@ describe("spending limit", () => {
       "Elsewhere",
     );
     expect((await owner.call(`/v1/orgs/${other}/spending`)).status).toBe(403);
+  });
+});
+
+describe("a spending limit request", () => {
+  it("is approved only by the Owner", async () => {
+    const boss = await signUp("Requester", environment);
+    const reqOrg = await createOrganization(boss.client, "Requestco");
+    const deputy = (await addMember(boss.client, reqOrg, "Deputy", "admin"))
+      .client;
+    const requests = `/v1/orgs/${reqOrg}/guardrail-requests`;
+    const limitOf = async () =>
+      (await boss.client.call<Spending>(`/v1/orgs/${reqOrg}/spending`)).body
+        .limitUsd;
+    const filed = await deputy.call<{ id: string }>(requests, {
+      body: { change: { kind: "spending_limit", limitUsd: 5 } },
+    });
+    expect(filed.status).toBe(201);
+    const approve = (client: Client) =>
+      client.call(`${requests}/${filed.body.id}/approve`, { method: "POST" });
+
+    const refused = await approve(deputy);
+    expect(refused.status).toBe(403);
+    expect(refused.body).toEqual({
+      error: "Only the organization's Owner can change the spending limit.",
+    });
+    expect(await limitOf()).toBeNull();
+
+    expect((await approve(boss.client)).status).toBe(200);
+    expect(await limitOf()).toBe(5);
   });
 });
 

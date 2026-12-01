@@ -191,6 +191,6 @@ export function isEditable(status: RoomStatus): boolean {
 
 export const HALT_REASONS: Record<string, string> = {
   spending_limit_reached:
-    "This organization reached the monthly spending limit an Admin set.",
+    "This organization reached the monthly spending limit its Owner set.",
   credit_exhausted: "This organization ran out of credit.",
 };

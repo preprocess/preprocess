@@ -30,74 +30,38 @@ type BetterAuthSession = {
   };
 } | null;
 
-const toSession = (body: BetterAuthSession): Session | null => {
-  if (!body) return null;
-  const {
-    id,
-    name,
-    firstName,
-    lastName,
-    email,
-    emailVerified,
-    image,
-    emailNotifications,
-  } = body.user;
-  return {
-    sessionId: body.session.id,
-    user: {
-      id,
-      name,
-      firstName: firstName ?? null,
-      lastName: lastName ?? null,
-      email,
-      emailVerified,
-      image: image ?? null,
-      emailNotifications: emailNotifications ?? true,
-    },
-    organizationId: body.session.activeOrganizationId ?? null,
-  };
-};
-
 /** The signed-in person and their active organization, or null. */
 export const loadSession = createServerFn({ method: "GET" }).handler(
   async (): Promise<Session | null> => {
     const { authSession } = await import("../../server/api.server");
-    return toSession(await authSession<BetterAuthSession>());
+    const body = await authSession<BetterAuthSession>();
+    if (!body) return null;
+    const {
+      id,
+      name,
+      firstName,
+      lastName,
+      email,
+      emailVerified,
+      image,
+      emailNotifications,
+    } = body.user;
+    return {
+      sessionId: body.session.id,
+      user: {
+        id,
+        name,
+        firstName: firstName ?? null,
+        lastName: lastName ?? null,
+        email,
+        emailVerified,
+        image: image ?? null,
+        emailNotifications: emailNotifications ?? true,
+      },
+      organizationId: body.session.activeOrganizationId ?? null,
+    };
   },
 );
-
-/**
- * Everything the root route reads for a document, in one API call: the
- * session, the person's organizations, and the checkout an Owner must start a
- * plan at first when `redirect` (the page being opened) is given.
- */
-export const loadDocument = createServerFn({ method: "GET" })
-  .validator((redirect: string | null) => redirect)
-  .handler(
-    async ({
-      data: redirect,
-    }): Promise<{
-      session: Session | null;
-      organizations: UserOrganization[];
-      checkout: string | null;
-    }> => {
-      const { apiDocument } = await import("../../server/api.server");
-      const body = await apiDocument<{
-        session: BetterAuthSession;
-        organizations: UserOrganization[];
-        checkout: string | null;
-      }>(
-        redirect === null
-          ? "/v1/me/document"
-          : `/v1/me/document?redirect=${encodeURIComponent(redirect)}`,
-      );
-      return {
-        session: toSession(body.session),
-        organizations: body.organizations,
-        checkout: body.checkout,
-      };
-    },
-  );
 
 /** Whether a person still has to enter their first and last name. */
 export const needsName = (user: SessionUser) =>
@@ -143,19 +107,6 @@ export const loadInvitationPreview = createServerFn({ method: "GET" })
     return response.json<InvitationPreview>();
   });
 
-/** Makes an organization the session's active one. */
-export const activateOrganization = createServerFn({ method: "POST" })
-  .validator((input: { organizationId: string }) => input)
-  .handler(async ({ data }) => {
-    const { apiJson } = await import("../../server/api.server");
-    await apiJson("/api/auth/organization/set-active", {
-      method: "POST",
-      body: JSON.stringify({ organizationId: data.organizationId }),
-    });
-    return { organizationId: data.organizationId };
-  });
-
-/** The person's organizations, by name. */
 export const loadOrganizations = createServerFn({ method: "GET" }).handler(
   async (): Promise<UserOrganization[]> => {
     const { apiJson } = await import("../../server/api.server");
@@ -167,6 +118,18 @@ export const loadOrganizations = createServerFn({ method: "GET" }).handler(
       .sort((left, right) => left.name.localeCompare(right.name));
   },
 );
+
+/** Makes an organization the session's active one. */
+export const activateOrganization = createServerFn({ method: "POST" })
+  .validator((input: { organizationId: string }) => input)
+  .handler(async ({ data }) => {
+    const { apiJson } = await import("../../server/api.server");
+    await apiJson("/api/auth/organization/set-active", {
+      method: "POST",
+      body: JSON.stringify({ organizationId: data.organizationId }),
+    });
+    return { organizationId: data.organizationId };
+  });
 
 export type DeviceCode = {
   state: "pending" | "approved" | "denied" | "invalid" | "expired" | "used";
