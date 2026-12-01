@@ -19,6 +19,7 @@ import {
   type CaseAccess,
   type CaseRights,
   liveCaseDirectory,
+  liveAgentsPage,
   liveCasesPage,
   liveSyncSeed,
 } from "./case-api";
@@ -474,11 +475,17 @@ async function foldedCasesPage(agentSlug: string | null) {
 
 /**
  * The agents list: live, the person's case rights and the first sync frames
- * (the agents are synced rows, so the page needs no agents read); seeded, the
- * seeded agents.
+ * in one API call (the agents are synced rows, so the page needs no agents
+ * read); seeded, the seeded agents.
  */
 export async function loadAgentsPage() {
   if (live()) {
+    if (await pageFolds()) {
+      const page = await liveAgentsPage({
+        data: syncReady() ? [] : ["agent"],
+      });
+      return { rights: page.rights, seed: page.frames, seeded: null };
+    }
     const [rights, seed] = await Promise.all([
       liveCaseRights(),
       syncReady() ? null : liveSyncSeed({ data: ["agent"] }),

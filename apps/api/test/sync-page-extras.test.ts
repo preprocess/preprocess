@@ -31,6 +31,7 @@ type Page = {
   frames: ServerMessage[] | null;
   agent?: object | null;
   access?: { canAssign: boolean; startAgents: string[] };
+  rights?: { canAssign: boolean; operates: "all" | string[] };
   directory?: {
     groups: { id: string; slug: string; name: string }[];
     members: {
@@ -141,24 +142,22 @@ const get = async <T>(who: Client, path: string) => {
 const page = (who: Client, query: string) =>
   get<Page>(who, `/sync/seed?entities=case,agent,inbox&${query}`);
 
-// Case access as the app worked it out before (case-api.ts, caseRights and
-// caseAccess), from the endpoints the extra stands in for.
-const fromEndpoints = async (who: Client) => {
-  const [session, members, groupList, agentList] = await Promise.all([
+// Case rights and access as the app worked them out before (case-api.ts,
+// caseRights and caseAccess), from the endpoints the extras stand in for.
+const rightsFromEndpoints = async (who: Client) => {
+  const [session, members, groupList] = await Promise.all([
     who.call<{ user: { id: string } }>("/api/auth/get-session"),
     get<{ userId: string; role: string; groups: { id: string }[] }[]>(
       who,
       "/members",
     ),
     get<{ id: string; isDevelopers: boolean }[]>(who, "/groups"),
-    get<{ slug: string; archived: boolean }[]>(who, "/agents"),
   ]);
-  const open = agentList.filter((a) => !a.archived).map((a) => a.slug);
   const me = members.find((m) => m.userId === session.body.user.id)!;
   const canAssign = me.role === "owner" || me.role === "admin";
   const mine = new Set(me.groups.map((g) => g.id));
   if (canAssign || groupList.some((g) => g.isDevelopers && mine.has(g.id)))
-    return { canAssign, startAgents: open };
+    return { canAssign, operates: "all" as const };
   const grants = (
     await Promise.all(
       [...mine].map((id) =>
@@ -172,9 +171,20 @@ const fromEndpoints = async (who: Client) => {
   const operates = grants
     .filter((g) => g.access === "operator")
     .map((g) => g.agentSlug);
+  return { canAssign, operates: [...new Set(operates)].sort() };
+};
+
+const fromEndpoints = async (who: Client) => {
+  const [{ canAssign, operates }, agentList] = await Promise.all([
+    rightsFromEndpoints(who),
+    get<{ slug: string; archived: boolean }[]>(who, "/agents"),
+  ]);
+  const open = agentList.filter((a) => !a.archived).map((a) => a.slug);
   return {
     canAssign,
-    startAgents: open.filter((slug) => operates.includes(slug)),
+    startAgents: open.filter(
+      (slug) => operates === "all" || operates.includes(slug),
+    ),
   };
 };
 
@@ -192,6 +202,22 @@ describe("the sync seed's page extras", () => {
       const { access } = await page(who, "need=case&with=access");
       expect(access).toEqual({ canAssign, startAgents });
       expect(access).toEqual(await fromEndpoints(who));
+    },
+  );
+
+  it.each([
+    ["owner", true, "all"],
+    ["developer", false, "all"],
+    ["operator", false, ["retired", "visible"]],
+    ["viewer", false, []],
+    ["ungranted", false, []],
+  ] as const)(
+    "gives the %s the case rights the endpoints give",
+    async (role, canAssign, operates) => {
+      const who = people[role]!;
+      const { rights } = await page(who, "need=agent&with=rights");
+      expect(rights).toEqual({ canAssign, operates });
+      expect(rights).toEqual(await rightsFromEndpoints(who));
     },
   );
 
