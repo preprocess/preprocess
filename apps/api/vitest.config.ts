@@ -193,6 +193,7 @@ export default defineConfig({
   },
   test: {
     globalSetup: ["./test/global-setup.ts"],
+    setupFiles: ["./test/load-app.ts"],
     deps: {
       optimizer: {
         ssr: {
