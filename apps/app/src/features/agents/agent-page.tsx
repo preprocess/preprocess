@@ -37,6 +37,7 @@ import {
 import type { AgentAccessLevel } from "./agent-seed";
 import { shortDeploymentId } from "./agent-store";
 import type { AgentDeploymentSummary, OrgAgentDetail } from "./list-org-agents";
+import { useLiveAgent } from "./live-agents";
 import {
   AgentSectionCrumb,
   AgentSectionNav,
@@ -79,6 +80,7 @@ export function AgentPage({
   anchors?: readonly SectionAnchor[];
   children: ReactNode;
 }>) {
+  const live = useLiveAgent(agent);
   return (
     <div
       className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
@@ -119,7 +121,7 @@ export function AgentPage({
                   <Link params={{ agentId: agent.id }} to="/agents/$agentId" />
                 }
               >
-                {agent.name}
+                {live.name}
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator>/</BreadcrumbSeparator>
@@ -214,7 +216,8 @@ export function DeploymentStatus({
 }
 
 /** The agent's name and production branch, with its ID top right. */
-export function AgentOverview({ agent }: Readonly<{ agent: OrgAgentDetail }>) {
+export function AgentOverview(props: Readonly<{ agent: OrgAgentDetail }>) {
+  const agent = useLiveAgent(props.agent);
   const production = agent.production;
   return (
     <>

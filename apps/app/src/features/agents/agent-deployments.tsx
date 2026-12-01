@@ -37,6 +37,7 @@ import { useCanAdminister, useCanDeploy } from "../settings/use-role";
 import { DeploymentStatus } from "./agent-page";
 import { shortDeploymentId } from "./agent-store";
 import type { OrgAgentDetail } from "./list-org-agents";
+import { useLiveAgent } from "./live-agents";
 
 type WaitingFor = {
   secrets?: string[];
@@ -103,6 +104,7 @@ const grants = (request: GuardrailRequest, change: Change) => {
 };
 
 export function AgentDeployments({ agent }: { agent: OrgAgentDetail }) {
+  const live = useLiveAgent(agent);
   const organizationId = useOrganizationId();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -147,11 +149,11 @@ export function AgentDeployments({ agent }: { agent: OrgAgentDetail }) {
   };
 
   const rows = deployments.data ?? [];
-  const current = agent.productionDeploymentId;
+  const current = live.productionDeploymentId;
 
   return (
     <SettingsSection
-      description={`Every push deploys: ${agent.productionBranch} to production, other branches to previews. Promoting an earlier production deployment rolls back to it.${canPromote ? "" : " Owners, Admins and the Developers group can promote."}`}
+      description={`Every push deploys: ${live.productionBranch} to production, other branches to previews. Promoting an earlier production deployment rolls back to it.${canPromote ? "" : " Owners, Admins and the Developers group can promote."}`}
       title="Deployments"
     >
       {deployments.isError ? (
