@@ -18,7 +18,7 @@ import path from "node:path";
 // machines: main's API was at p90 139 ms when this landed. The budget only
 // ratchets down: when startup gets cheaper (PLAT-177's zod deferral), re-run
 // this on the runner and set it to the new p90 plus about 20 ms.
-const BUDGET_MS = 160;
+const BUDGET_MS = 125;
 const RUNS = 10;
 
 // The app deploys its built server (infra/alchemy.run.ts). Its vite build
