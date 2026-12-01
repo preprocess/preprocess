@@ -8,11 +8,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
-import { useSyncedRows } from "../../lib/sync/collection";
+import { useSyncedRows } from "../../lib/sync/synced-rows";
 import {
   seedHolds,
   seedRows,
-  syncConnection,
+  useSyncConnection,
   useSyncStatus,
 } from "../../lib/sync/connection";
 import { useOrganizationId } from "../auth/auth-context";
@@ -51,10 +51,7 @@ export function useLiveHome(page: LiveHomePage): HomeLoad | null {
   const base = (browser && cached) || page.base;
   const groups = base.groups ?? NO_GROUPS;
   const { seed } = page;
-  const connection = useMemo(
-    () => syncConnection(organizationId, seed),
-    [organizationId, seed],
-  );
+  const connection = useSyncConnection(organizationId, seed);
   // Each entity comes from the tab once it holds it, else from this page's
   // seed: the tab may hold only what another page's seed carried.
   const pick = <T extends { id: string }>(

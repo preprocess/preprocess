@@ -28,7 +28,7 @@ import {
   SSO_TEST_COOKIE,
   SSO_TEST_DONE,
   ssoEntityId,
-  withAuth,
+  withSsoAuth,
 } from "../auth.ts";
 import { trackEvent } from "../analytics.ts";
 import type { SsoTest } from "../auth.ts";
@@ -954,7 +954,7 @@ export const ssoRoutes = new OpenAPIHono<{
           input.protocol === "oidc" ? [new URL(input.issuer).origin] : [],
       };
       let created = false;
-      await withAuth(c.env, request, async (auth, tx) => {
+      await withSsoAuth(c.env, request, async (auth, tx) => {
         const [existing] = await tx
           .select()
           .from(ssoProvider)
@@ -1150,7 +1150,7 @@ export const ssoRoutes = new OpenAPIHono<{
     }),
     async (c) => {
       await requireEditor(c.env, c.var);
-      await withAuth(c.env, c.var.request, async (auth, tx) => {
+      await withSsoAuth(c.env, c.var.request, async (auth, tx) => {
         const [existing] = await tx
           .select()
           .from(ssoProvider)
@@ -1188,7 +1188,7 @@ export const ssoRoutes = new OpenAPIHono<{
       const tester = await requireEditor(c.env, c.var);
       const testId = crypto.randomUUID();
       const request = { ...c.var.request };
-      const started = await withAuth(c.env, request, async (auth, tx) => {
+      const started = await withSsoAuth(c.env, request, async (auth, tx) => {
         const [existing] = await tx
           .select()
           .from(ssoProvider)
