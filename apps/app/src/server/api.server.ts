@@ -68,11 +68,30 @@ type AuthSession = {
   user: { id: string };
 } | null;
 
+const SESSION_PATH = "/api/auth/get-session";
+
 /** Better Auth's session for the current request, or null when signed out. */
 export async function authSession<T extends AuthSession = AuthSession>() {
-  const { status, body } = await readOnce("/api/auth/get-session");
+  const { status, body } = await readOnce(SESSION_PATH);
   if (status !== 200) throw new Error(`GET /api/auth/get-session: ${status}`);
   return body as T;
+}
+
+/**
+ * GET /v1/me/document once per incoming request. Its session is what
+ * get-session answers, so this request's later session reads use it instead
+ * of asking again.
+ */
+export async function apiDocument<T extends { session: unknown }>(
+  path: string,
+) {
+  const { status, body } = await readOnce(path);
+  if (status !== 200) throw new Error(`GET /v1/me/document: ${status}`);
+  const document = body as T;
+  const memo = reads.get(getRequest());
+  if (memo && !memo.has(SESSION_PATH))
+    memo.set(SESSION_PATH, Promise.resolve({ status, body: document.session }));
+  return document;
 }
 
 /**
