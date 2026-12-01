@@ -10,7 +10,7 @@ import type { ChangeKind } from "@preprocess/sync/protocol";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { pokeSync } from "../src/sync/publish.ts";
-import { addMember, testEnv } from "./helpers.ts";
+import { addMember, Client, testEnv } from "./helpers.ts";
 import { createFixture, Tab, waitFor, type Fixture } from "./sync-harness.ts";
 
 let f: Fixture;
@@ -127,6 +127,68 @@ describe("change notices", () => {
     expect(a).toEqual([`evaluations:${f.agents.beta}`]);
     // The Member's groups have no grant on beta.
     expect(m).toEqual([]);
+  });
+
+  it("tell the writer what changed, and name its tab only to its own connections", async () => {
+    const tab = Object.assign(
+      new Client(testEnv(), { "x-preprocess-origin": "tab-1" }),
+      { cookie: f.owner.cookie },
+    );
+    const done = settle(f, [owner, admin]);
+    const from = [owner.frames.length, admin.frames.length];
+    const put = await tab.call(`/v1/orgs/${f.org}/secrets/TAB_TOKEN`, {
+      method: "PUT",
+      body: { value: "x" },
+    });
+    expect(put.status).toBe(200);
+    expect(put.headers.get("x-preprocess-changed")).toBe("settings:secrets");
+    await done();
+    const [o, a] = [owner, admin].map((t, i) =>
+      t.frames
+        .slice(from[i])
+        .filter(
+          (frame) =>
+            frame.t === "changed" && !frame.kinds.includes("directory"),
+        ),
+    );
+    // The owner's tabs hear which tab wrote; another person never does.
+    expect(o).toEqual([
+      { t: "changed", kinds: ["settings:secrets"], origin: "tab-1" },
+    ]);
+    expect(a).toEqual([{ t: "changed", kinds: ["settings:secrets"] }]);
+  });
+
+  it("name no tab, and return no kinds, for a write without one, a malformed one, or a failed write", async () => {
+    const odd = Object.assign(
+      new Client(testEnv(), { "x-preprocess-origin": "not a tab id!" }),
+      { cookie: f.owner.cookie },
+    );
+    const done = settle(f, [owner]);
+    const from = owner.frames.length;
+    const put = await odd.call(`/v1/orgs/${f.org}/secrets/ODD_ORIGIN`, {
+      method: "PUT",
+      body: { value: "x" },
+    });
+    expect(put.status).toBe(200);
+    expect(put.headers.get("x-preprocess-changed")).toBeNull();
+    const plain = await f.owner.call(`/v1/orgs/${f.org}/secrets/PLAIN`, {
+      method: "PUT",
+      body: { value: "x" },
+    });
+    expect(plain.status).toBe(200);
+    expect(plain.headers.get("x-preprocess-changed")).toBeNull();
+    const refused = await f.member.call(`/v1/orgs/${f.org}/secrets/NOPE`, {
+      method: "PUT",
+      body: { value: "x" },
+    });
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get("x-preprocess-changed")).toBeNull();
+    await done();
+    const changed = owner.frames
+      .slice(from)
+      .filter((frame) => frame.t === "changed");
+    expect(changed.length).toBeGreaterThan(0);
+    for (const frame of changed) expect(frame).not.toHaveProperty("origin");
   });
 
   it("drop kinds the protocol doesn't define", async () => {

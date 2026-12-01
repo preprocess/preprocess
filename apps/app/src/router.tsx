@@ -10,8 +10,8 @@ export function getRouter() {
     routeTree,
     defaultErrorComponent: RouteError,
     scrollRestoration: true,
-    // Revisiting a page within 15 s reuses its loader data; any write the
-    // browser makes marks it stale first (lib/data-changed.ts).
+    // Revisiting a page within 15 s reuses its loader data; a write the
+    // browser makes refreshes what it changed (lib/data-changed.ts).
     defaultStaleTime: 15_000,
     // Resting on or focusing a link for 50 ms loads its page, so even a quick
     // click finds it on the way; that data serves the click for 30 s.
