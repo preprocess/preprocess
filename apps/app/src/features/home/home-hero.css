@@ -54,8 +54,20 @@
   }
 }
 
+/* The lit orbits turn on the compositor, never on a frame callback. */
+.home-orbit-spin {
+  animation: home-orbit-spin linear infinite;
+}
+
+@keyframes home-orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .home-orbit-rest {
+  .home-orbit-rest,
+  .home-orbit-spin {
     animation: none;
   }
 }
