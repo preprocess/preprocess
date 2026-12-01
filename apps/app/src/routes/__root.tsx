@@ -189,6 +189,9 @@ export const Route = createRootRoute({
 });
 
 let navigationStarted: number | null = null;
+// The surfaces this page load has shown: a navigation to one of them again is
+// warm, and the first is cold.
+const shownSurfaces = new Set<string>();
 
 function RootComponent() {
   const { session, organizations, sidebarOpen, monitoring } =
@@ -217,14 +220,21 @@ function RootComponent() {
       }),
     [router],
   );
+  // The route id is unset while a navigation is pending, so the timing waits
+  // for the route to resolve.
   useEffect(() => {
-    const surface = routeId && surfaceOf(routeId);
-    if (surface) captureProductEvent("feature_viewed", { surface });
-    if (surface && navigationStarted !== null)
-      captureProductEvent("page_navigated", {
-        surface,
-        ms: Math.round(performance.now() - navigationStarted),
-      });
+    if (!routeId) return;
+    const surface = surfaceOf(routeId);
+    if (surface) {
+      captureProductEvent("feature_viewed", { surface });
+      if (navigationStarted !== null)
+        captureProductEvent("page_navigated", {
+          surface,
+          ms: Math.round(performance.now() - navigationStarted),
+          kind: shownSurfaces.has(surface) ? "warm" : "cold",
+        });
+      shownSurfaces.add(surface);
+    }
     navigationStarted = null;
   }, [routeId, pathname]);
   useSyncNotices(organizationId, queryClient);

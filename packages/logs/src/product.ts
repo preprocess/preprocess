@@ -446,8 +446,9 @@ export const PRODUCT_EVENTS = {
   // (features/monitoring).
   feature_viewed: { surface: SURFACES },
   // How long a client navigation to a main surface took, from the click to
-  // the page rendering with its route data (PRE-197).
-  page_navigated: { surface: SURFACES, ms: COUNT },
+  // the page rendering with its route data (PRE-197). Cold is the first time
+  // this page load shows the surface, warm any later time.
+  page_navigated: { surface: SURFACES, ms: COUNT, kind: ["cold", "warm"] },
   // The home page's cards and tiles (PRE-178): which card was used or
   // dismissed, at which place in the row, and which page preview was opened.
   home_card_clicked: { card: HOME_CARDS, position: COUNT },
