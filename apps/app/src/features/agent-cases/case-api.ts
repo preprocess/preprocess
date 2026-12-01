@@ -294,6 +294,29 @@ export async function liveCaseRoom(caseId: string): Promise<CaseRoomState> {
   return JSON.parse(await caseRoomJson({ data: caseId })) as CaseRoomState;
 }
 
+const caseWorkJson = createServerFn({ method: "GET" })
+  .validator((caseId: string) => caseId)
+  .handler(async ({ data: caseId }): Promise<string> => {
+    const [room, files] = await Promise.all([
+      caseRoom(caseId),
+      caseFiles(caseId),
+    ]);
+    return JSON.stringify({ room, files });
+  });
+
+/**
+ * The room's work and the case's files in one call: what an open room reads
+ * again on a `cases:<agent>` notice, its own writes' included.
+ */
+export async function liveCaseWork(
+  caseId: string,
+): Promise<{ room: CaseRoomState; files: CaseFile[] }> {
+  return JSON.parse(await caseWorkJson({ data: caseId })) as {
+    room: CaseRoomState;
+    files: CaseFile[];
+  };
+}
+
 /** Changes an answer: edit it, confirm it, or accept the agent's suggestion. */
 export const liveAnswerWrite = createServerFn({ method: "POST" })
   .middleware([staleAfterWrite])

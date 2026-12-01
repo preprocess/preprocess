@@ -152,6 +152,7 @@ export type SyncDelete = { readonly entity: SyncEntity; readonly id: string };
  */
 export const AGENT_AREAS = [
   "agents",
+  "cases",
   "deployments",
   "evaluations",
   "memories",

@@ -12,7 +12,7 @@ import { useCaseRuns } from "../observability/observability-api";
 import { BUILDER_ROLES } from "../settings/settings-nav";
 import { useSettingsRole } from "../settings/use-role";
 
-import type { RoomMessage } from "./case-room-state";
+import type { CaseRoomState, RoomMessage } from "./case-room-state";
 import { groupName } from "./case-room-review";
 import { CaseWorkSkeleton } from "./case-room-skeleton";
 import { useCaseWork, useCaseWorkPending } from "./case-work-context";
@@ -48,8 +48,14 @@ type Logs =
   | { kind: "failed" }
   | { kind: "ready"; logs: readonly Log[] };
 
-/** The case's run logs from the API (design doc 09), newest first. */
-function CaseRunLogs({ caseId }: Readonly<{ caseId: string }>) {
+/**
+ * The case's run logs from the API (design doc 09), newest first. Read again
+ * whenever the room's work is, keeping the shown logs meanwhile.
+ */
+function CaseRunLogs({
+  caseId,
+  room,
+}: Readonly<{ caseId: string; room: CaseRoomState }>) {
   const organizationId = useOrganizationId();
   const [state, setState] = useState<Logs>({ kind: "loading" });
   useEffect(() => {
@@ -67,7 +73,7 @@ function CaseRunLogs({ caseId }: Readonly<{ caseId: string }>) {
     return () => {
       current = false;
     };
-  }, [organizationId, caseId]);
+  }, [organizationId, caseId, room]);
   return (
     <section className="flex flex-col gap-3">
       <span
@@ -165,7 +171,7 @@ export function CaseRoomRun() {
             </li>
           ))}
         </ol>
-        {live && caseId ? <CaseRunLogs caseId={caseId} /> : null}
+        {live && caseId ? <CaseRunLogs caseId={caseId} room={room} /> : null}
       </div>
     </ScrollArea>
   );

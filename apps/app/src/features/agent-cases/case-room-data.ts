@@ -6,6 +6,7 @@ import {
   liveCaseCommand,
   liveCaseFiles,
   liveCaseRoom,
+  liveCaseWork,
   liveCompleteCase,
   liveMemoryDecision,
   livePostMessage,
@@ -25,6 +26,16 @@ const live = () => currentScenario()["case-work"] === "live";
 
 export function getCaseRoom(agentId: string, caseId: string) {
   return live() ? liveCaseRoom(caseId) : seed.getCaseRoom(agentId, caseId);
+}
+
+/** The room's work and the case's files, read again while the room is open. */
+export async function getCaseWork(agentId: string, caseId: string) {
+  if (live()) return liveCaseWork(caseId);
+  const [room, files] = await Promise.all([
+    seed.getCaseRoom(agentId, caseId),
+    seed.getCaseFiles(agentId, caseId),
+  ]);
+  return { room, files };
 }
 
 export function getCaseFiles(agentId: string, caseId: string) {
