@@ -9,32 +9,26 @@ import type { LogRecord } from "@preprocess/logs";
 import type { SandboxEvent } from "@preprocess/sandbox";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
-import { searchCases, type SearchRequest } from "./case-search.ts";
-import { recordCaseEvent } from "./cases.ts";
+import type { SearchRequest } from "./case-search.ts";
 import { pokeSync } from "./sync/publish.ts";
-import { secretsVersion, secretValues, type DeploymentRef } from "./deploy.ts";
+import type { DeploymentRef } from "./deploy.ts";
 import type { CaseEvent } from "./cases.ts";
 import type { Env, SandboxLayerResult } from "./env.ts";
-import { deploymentLayer, layerBuilt } from "./sandbox-layers.ts";
-import { recordEvalEvent } from "./evals.ts";
 import type { EvalEvent } from "./evals.ts";
-import { sendLogs } from "./logs.ts";
-import { registeredEndpoints } from "./model-endpoints.ts";
-import { proposeMemory, type MemoryProposal } from "./memories.ts";
-import { ocrFile } from "./ocr.ts";
-import { recordSandboxEvent, sandboxMaxSize, sizeAllowed } from "./sandbox.ts";
-import { creditStop } from "./billing.ts";
-import { spendGate, type SpendVerdict } from "./spend.ts";
+import type { MemoryProposal } from "./memories.ts";
+import type { SpendVerdict } from "./spend.ts";
 import type { SandboxSize } from "@preprocess/sdk/protocol";
 
 export class Platform extends WorkerEntrypoint<Env> {
   async caseEvent(event: CaseEvent) {
+    const { recordCaseEvent } = await import("./cases.ts");
     await recordCaseEvent(this.env, event);
     await pokeSync(this.env, event.organizationId, [`cases:${event.agentId}`]);
   }
 
   // An eval case settling (design doc 09); it never reaches the case index.
   async evalEvent(event: EvalEvent) {
+    const { recordEvalEvent } = await import("./evals.ts");
     await recordEvalEvent(this.env, event);
     if (event.status !== "running")
       await pokeSync(this.env, event.organizationId, [
@@ -45,6 +39,7 @@ export class Platform extends WorkerEntrypoint<Env> {
   // The agent's memory_propose tool (spec 10). The answer goes back to the
   // agent as the tool's result.
   async proposeMemory(proposal: MemoryProposal) {
+    const { proposeMemory } = await import("./memories.ts");
     const result = await proposeMemory(this.env, proposal);
     if (result.result === "proposed")
       await pokeSync(this.env, proposal.organizationId, [
@@ -56,7 +51,8 @@ export class Platform extends WorkerEntrypoint<Env> {
 
   // The agent's search_cases tool (spec 10); the runtime passes the agent
   // and deployment from its own record, never from agent code.
-  searchCases(request: SearchRequest) {
+  async searchCases(request: SearchRequest) {
+    const { searchCases } = await import("./case-search.ts");
     return searchCases(this.env, request);
   }
 
@@ -64,6 +60,10 @@ export class Platform extends WorkerEntrypoint<Env> {
   // halts the case with the returned reason when it is not "ok".
   async spendGate(organizationId: string): Promise<SpendVerdict> {
     const org = orgId(organizationId);
+    const [{ spendGate }, { creditStop }] = await Promise.all([
+      import("./spend.ts"),
+      import("./billing.ts"),
+    ]);
     const verdict = await withOrg(this.env, org, (tx) => spendGate(tx));
     if (verdict !== "ok") return verdict;
     // The credit stop (PRE-96): metered calls stop once Free or Team has no
@@ -76,7 +76,8 @@ export class Platform extends WorkerEntrypoint<Env> {
 
   // A sandbox's start, wake, heartbeat, sleep, destroy or crash (spec 16a),
   // timed by the sandbox's Durable Object.
-  sandboxEvent(event: SandboxEvent) {
+  async sandboxEvent(event: SandboxEvent) {
+    const { recordSandboxEvent } = await import("./sandbox.ts");
     return recordSandboxEvent(this.env, event);
   }
 
@@ -87,6 +88,7 @@ export class Platform extends WorkerEntrypoint<Env> {
     organizationId: string,
     size: SandboxSize,
   ): Promise<SpendVerdict | "sandbox_size_not_allowed"> {
+    const { sandboxMaxSize, sizeAllowed } = await import("./sandbox.ts");
     const cap = await withOrg(this.env, orgId(organizationId), sandboxMaxSize);
     if (!sizeAllowed(cap, size)) return "sandbox_size_not_allowed";
     return this.spendGate(organizationId);
@@ -94,7 +96,8 @@ export class Platform extends WorkerEntrypoint<Env> {
 
   // Custom environments (spec 3): the layer a deployment's row names, and a
   // build's result for the row.
-  sandboxLayer(deployment: DeploymentRef) {
+  async sandboxLayer(deployment: DeploymentRef) {
+    const { deploymentLayer } = await import("./sandbox-layers.ts");
     return deploymentLayer(this.env, deployment);
   }
 
@@ -104,6 +107,7 @@ export class Platform extends WorkerEntrypoint<Env> {
     deployment: DeploymentRef;
     result: SandboxLayerResult;
   }) {
+    const { layerBuilt } = await import("./sandbox-layers.ts");
     const result = await layerBuilt(this.env, built);
     const { organizationId, agentId } = built.deployment;
     await pokeSync(this.env, organizationId, [
@@ -114,11 +118,13 @@ export class Platform extends WorkerEntrypoint<Env> {
   }
 
   // Run-log records from the runtime and the Tail Worker (design doc 09).
-  logs(records: LogRecord[]) {
+  async logs(records: LogRecord[]) {
+    const { sendLogs } = await import("./logs.ts");
     return sendLogs(this.env, records);
   }
 
   async ocrFile(file: { organizationId: string; fileId: string }) {
+    const { ocrFile } = await import("./ocr.ts");
     const result = await ocrFile(
       this.env,
       orgId(file.organizationId),
@@ -133,19 +139,22 @@ export class Platform extends WorkerEntrypoint<Env> {
 
   // Asked on every call into agent code: a new version loads a fresh isolate,
   // so a rotated or revoked secret takes effect on the next call.
-  secretsVersion(deployment: DeploymentRef) {
+  async secretsVersion(deployment: DeploymentRef) {
+    const { secretsVersion } = await import("./deploy.ts");
     return secretsVersion(this.env, deployment);
   }
 
   // At case start: the organization's registered model endpoints with their
   // keys (design doc 10), which the runtime holds in memory only, never in
   // its storage, capture or logs.
-  modelEndpoints(organizationId: string) {
+  async modelEndpoints(organizationId: string) {
+    const { registeredEndpoints } = await import("./model-endpoints.ts");
     return registeredEndpoints(this.env, organizationId);
   }
 
   // Only while an isolate loads; the values go straight into its env.
-  secretValues(deployment: DeploymentRef) {
+  async secretValues(deployment: DeploymentRef) {
+    const { secretValues } = await import("./deploy.ts");
     return secretValues(this.env, deployment);
   }
 }

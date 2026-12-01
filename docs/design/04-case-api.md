@@ -63,7 +63,7 @@ Errors use one shape (`{ error: { code, message, details? } }`):
 | 409 | `idempotency_in_progress` | Same key is being processed by a concurrent request |
 | 422 | `idempotency_mismatch` | Same key, different fingerprint |
 | 429 | `rate_limited` | Per-organization rate limit, with `Retry-After` |
-| 402 | `spending_limit_reached` | The organization has reached the spending limit an Admin set. Cloud and self-hosted |
+| 402 | `spending_limit_reached` | The organization has reached the spending limit its Owner set. Cloud and self-hosted |
 | 402 | `credit_exhausted` | Our cloud only: the organization's Autumn credit has run out. Never returned by self-hosted installs |
 
 ## Idempotency
@@ -108,7 +108,7 @@ sequenceDiagram
 - **Backstop:** if the post-commit Queue send fails, a cron every minute re-enqueues cases that have been `queued` with an undrained outbox row for more than a minute.
 - OCR before the run happens inside the DO before the first model call, through the OCR API; the case stays `running`.
 - **Two separate stops on spend.** Both are checked at case creation and before each metered model, OCR or `decide` call, through one function, `spendGate(org)`, which returns `ok`, `spending_limit_reached` or `credit_exhausted`:
-  - **Spending limit** (a guardrail, cloud and self-hosted). Optional, none by default; an Admin may set one. It covers a calendar month in UTC. Spend is only metered use of our hosted service: calls a self-hosted install sends to its own serving URLs never count, so an install using only its own URLs never reaches the limit. The month's spend is the organization's metered cost rolled up from doc 01's `costMicroUsd`. Code cannot raise it; lowering it is a tightening and needs no approval.
+  - **Spending limit** (a guardrail, cloud and self-hosted). Optional, none by default; only the Owner may set one. It covers a calendar month in UTC. Spend is only metered use of our hosted service: calls a self-hosted install sends to its own serving URLs never count, so an install using only its own URLs never reaches the limit. The month's spend is the organization's metered cost rolled up from doc 01's `costMicroUsd`. Code cannot raise it; lowering it is a tightening and needs no approval.
   - **Credit** (our cloud only). Autumn watches spend against the organization's credit; `getPlan(org)` reports whether credit remains. Self-hosted installs have no credit and never stop for it.
   - Either stop refuses new cases with 402 (every source, schedules included; a refused schedule fire is recorded on the schedule, not retried) and halts running cases at their next metered call instead of starting it.
   - **Halted cases** get status `halted` with `haltReason`, shown in the inbox to Owners and Admins. They do not restart on their own when credit is added or the limit raised; an operator restarts each with Rerun, which runs the gate again first. A halt fires no webhook.
@@ -175,7 +175,7 @@ Operators of the agent and the Developers group (session), and any API key of th
 - Case input is files, plain text, or both; no input schema.
 - Schedules don't run on previews unless configured to; a pause survives deploys until unpaused.
 - On our cloud, Autumn's credit stop refuses new cases and halts running ones.
-- The spending-limits guardrail stays: optional, no limit by default, set by an Admin, on our cloud and self-hosted. It is a separate stop from credit.
+- The spending-limits guardrail stays: optional, no limit by default, set by the Owner, on our cloud and self-hosted. It is a separate stop from credit.
 - Cases can be assigned through the API or by an Admin; never by agent code.
 - Halted cases: status `halted` with a reason, restarted only by Rerun. The spending limit covers a calendar month in UTC and counts only metered use of our hosted service.
 - A halted case does not fire `case.failed`; callers see it on the status URL.

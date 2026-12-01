@@ -20,6 +20,7 @@ import {
   usageRecords,
   usageReports,
 } from "@preprocess/db/schema/billing";
+import { cases } from "@preprocess/db/schema/cases";
 import { deployments, sandboxLayers } from "@preprocess/db/schema/deployments";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -713,6 +714,19 @@ describe("credits", () => {
       code: "credit_exhausted",
       message: "Credit balance is empty. An Owner can add credits in Billing.",
     });
+    // The refusal wins over what the case's own reads find, and nothing
+    // commits.
+    const unknown = await empty.keyed.call<{ error: { code: string } }>(
+      `/v1/orgs/${empty.org}/cases`,
+      { body: { agent: "missing", text: "no credits left" } },
+    );
+    expect(unknown.status).toBe(402);
+    expect(unknown.body.error.code).toBe("credit_exhausted");
+    expect(
+      await withOrg(environment, orgId(empty.org), (tx) =>
+        tx.select({ id: cases.id }).from(cases),
+      ),
+    ).toEqual([]);
     const gate = new Platform({} as ExecutionContext, environment);
     expect(await gate.spendGate(empty.org)).toBe("credit_exhausted");
 

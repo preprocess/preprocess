@@ -16,6 +16,8 @@ declare global {
       DOCS_URL?: string;
       /** Our status page; set only on our own stages (spec 16). */
       STATUS_URL?: string;
+      /** App flags' test organizations, as JSON (server/flags.ts). */
+      FLAG_ORGS?: string;
     }
   }
 }

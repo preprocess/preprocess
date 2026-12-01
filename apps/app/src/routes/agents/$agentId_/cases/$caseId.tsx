@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -73,7 +72,6 @@ function AgentCasePage() {
   } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
   const router = useRouter();
-  const queryClient = useQueryClient();
   const { organizationId } = useAuth();
   const { agentId, caseId } = caseRef;
   const work = useRoomWork(agent.agentId, agentId, caseId, roomPromise, files);
@@ -89,13 +87,11 @@ function AgentCasePage() {
     await router.invalidate();
     return value;
   };
-  // The room's own writes reread only its work; other pages read theirs
-  // again when next shown.
+  // The room's own writes reread only its work: the `cases:<agent>` kind
+  // their answers name starts the reread, which the action waits for.
   const refreshWork = async <T,>(result: Promise<T>) => {
     const value = await result;
-    router.clearCache();
-    void queryClient.invalidateQueries({ refetchType: "none" });
-    await work.reload();
+    await work.settle();
     return value;
   };
   const setStatus = orgCaseStatusSetter();
@@ -198,9 +194,9 @@ type Reread = {
 
 /**
  * The room's work and files: the loader's first, then each reread, which a
- * `cases:<agent>` notice or the room's own write starts (`reload`). Rereads
- * run one at a time; one asked for while another runs starts after it, so it
- * sees every write before it. A failed reread keeps the shown work. A newer
+ * `cases:<agent>` notice starts, from another tab or this one's own write.
+ * Rereads run one at a time; one asked for while another runs starts after
+ * it, so it sees every write before it. A failed reread keeps the shown work. A newer
  * loader read (another case, or a write elsewhere on the page) wins once it
  * settles.
  */
@@ -247,6 +243,12 @@ function useRoomWork(
   useSyncNotice(useOrganizationId(), [`cases:${noticeAgent}`], () => {
     void reload();
   });
+  // The reread a write's own notice started, or a new one when it named none
+  // (a seeded write, or one that changed nothing).
+  const settle = useCallback(
+    () => reads.current.queued ?? reads.current.running ?? reload(),
+    [reload],
+  );
   const shown =
     reread?.caseId === caseId &&
     (reread.promise === promise || !settledReads.has(promise))
@@ -255,6 +257,6 @@ function useRoomWork(
   return {
     room: shown?.room ?? loaded,
     files: shown?.files ?? files,
-    reload,
+    settle,
   };
 }

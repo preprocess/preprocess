@@ -19,7 +19,6 @@ import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 
 import { trackEvent } from "./analytics.ts";
-import { deploy } from "./deploy.ts";
 import type { BuildResult, Env } from "./env.ts";
 import { commitArchive, withRepositoryToken } from "./github.ts";
 import { pokeSync } from "./sync/publish.ts";
@@ -194,6 +193,7 @@ const runBuild = async (env: Env, ref: BuildRef, signal: AbortSignal) => {
     return;
   }
   try {
+    const { deploy } = await import("./deploy.ts");
     const deployment = await deploy(
       env,
       orgId(ref.organizationId),

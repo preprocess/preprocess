@@ -81,6 +81,9 @@ type Conn = {
 
 type Attachment = { conn: string };
 
+/** The browser tab a write came from, and its person. */
+export type WriteOrigin = { tab: string; userId: string };
+
 type StoredRow = {
   entity: string;
   id: string;
@@ -297,14 +300,19 @@ export class OrgSync extends DurableObject<Env> {
 
   /**
    * The API, after a commit that may have changed synced rows or access, and
-   * with what else it changed (change notices).
+   * with what else it changed (change notices) and the browser tab whose
+   * write it was, if any.
    */
-  async poke(org: string, kinds: readonly string[] = []): Promise<boolean> {
+  async poke(
+    org: string,
+    kinds: readonly string[] = [],
+    origin?: WriteOrigin,
+  ): Promise<boolean> {
     if (!this.#claim(org)) return false;
     if (this.ctx.getWebSockets().length > 0)
       await this.#serial(async () => {
         await this.#pullAndSend();
-        if (kinds.length) await this.#notify([...new Set(kinds)]);
+        if (kinds.length) await this.#notify([...new Set(kinds)], origin);
       });
     return true;
   }
@@ -313,8 +321,11 @@ export class OrgSync extends DurableObject<Env> {
   // agents it may see (already rechecked by the pull), and only for agents
   // of this organization; settings kinds by its person's role, read now.
   // When Postgres can't answer, nobody hears anything (fail closed); a lost
-  // notice only delays a refresh.
-  async #notify(kinds: readonly string[]) {
+  // notice only delays a refresh. One poke is one write, so its notice names
+  // the write's tab, which already refreshed what it changed, to the
+  // writer's own connections; nobody else learns a tab's id, so nobody else
+  // can make that tab skip a notice.
+  async #notify(kinds: readonly string[], origin?: WriteOrigin) {
     const sockets = this.#sockets().filter((s) => s.conn.ready);
     if (!sockets.length) return;
     const named = [
@@ -357,7 +368,12 @@ export class OrgSync extends DurableObject<Env> {
             kind === "directory" ||
             known.agents.has(kind.slice(kind.indexOf(":") + 1))),
       );
-      if (heard.length) this.#send(ws, { t: "changed", kinds: heard });
+      if (heard.length)
+        this.#send(ws, {
+          t: "changed",
+          kinds: heard,
+          ...(origin?.userId === conn.userId ? { origin: origin.tab } : {}),
+        });
     }
   }
 

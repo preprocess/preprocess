@@ -809,8 +809,8 @@ export function CaseInbox({
   startAgents: readonly string[];
   /** Seeded dev scenarios' cases; null reads the organization's live cases. */
   seeded: readonly Case[] | null;
-  /** The route's people and groups for live cases. */
-  directory: CaseDirectory | null;
+  /** The route's people and groups for live cases, or its deferred read. */
+  directory: CaseDirectory | Promise<CaseDirectory> | null;
   /** The route's first sync frames for live cases. */
   seed: readonly ServerMessage[] | null;
   search: CasesInboxSearch;
