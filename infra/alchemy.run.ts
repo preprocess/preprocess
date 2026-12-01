@@ -45,7 +45,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import { GrantAppRole } from "./src/app-role.ts";
-import { originConnectionLimits, usesPgBouncer } from "./src/connections.ts";
+import { originConnectionLimits } from "./src/connections.ts";
 import {
   roleOrigin,
   schemaDigest,
@@ -455,7 +455,6 @@ export default Alchemy.Stack(
             admin: role.origin,
             app: appRole.origin,
             connectionLimits: originConnectionLimits,
-            pgBouncer: usesPgBouncer(stage),
             output: 2,
           });
           return {

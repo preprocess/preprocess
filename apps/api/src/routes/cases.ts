@@ -612,6 +612,7 @@ export const caseRoutes = new OpenAPIHono<{
           ip: c.var.request.ip,
         },
         headers["idempotency-key"],
+        (promise) => c.executionCtx.waitUntil(promise),
       );
       c.header("Location", accepted.statusUrl);
       if (replayed) c.header("Idempotent-Replayed", "true");
