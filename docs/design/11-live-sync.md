@@ -110,7 +110,7 @@ call, under the same access rules, and the frames stay the DO's own. A tab
 that holds its rows sends an empty `need=` and gets the extras alone, and
 `agent=<slug>` adds that agent as `GET /agents/{agent}` gives it, with its
 production deployment (null where that answers 404). The case list
-(`/cases`, an agent's Cases) and `/agents` each make this one call
+(`/cases`, an agent's Cases), `/agents` and `/inbox` each make this one call
 (`page-extras.ts`). A
 sync object that can't answer gives null frames, as a seed too large to
 carry does, so the page still gets its extras.

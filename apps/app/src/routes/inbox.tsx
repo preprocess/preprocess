@@ -4,6 +4,7 @@ import type { ServerMessage } from "@preprocess/sync/protocol";
 import type { Case } from "../features/agent-cases/case";
 import {
   liveCaseDirectory,
+  liveInboxPage,
   liveSyncSeed,
 } from "../features/agent-cases/case-api";
 import type { CaseDirectory } from "../features/agent-cases/live-cases";
@@ -18,6 +19,7 @@ import {
   type InboxItem,
   type InboxSearch,
 } from "../features/inbox/notification";
+import { pageFolds } from "../lib/page-folds";
 import { syncReady } from "../lib/sync/connection";
 import { currentScenario } from "../scenarios/current-scenario";
 
@@ -31,7 +33,18 @@ export const Route = createFileRoute("/inbox")({
   loader: async () => {
     const scenario = currentScenario().inbox;
     if (scenario === "live") {
-      // The first sync frames, unless this tab already holds current rows.
+      // The first sync frames, unless this tab already holds current rows,
+      // and the directory, in one API call when the page folds are on.
+      if (await pageFolds()) {
+        const page = await liveInboxPage({
+          data: syncReady() ? [] : ["inbox"],
+        });
+        return {
+          live: true as const,
+          seed: page.frames,
+          directory: page.directory,
+        };
+      }
       const [seed, directory] = await Promise.all([
         syncReady() ? null : liveSyncSeed({ data: ["inbox"] }),
         liveCaseDirectory(),
