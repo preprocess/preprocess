@@ -9,7 +9,7 @@ import { useMemo } from "react";
 
 import { useSyncedRows } from "../../lib/sync/synced-rows";
 import { seedRows, useSyncConnection } from "../../lib/sync/connection";
-import { liveCaseDirectory } from "../agent-cases/case-api";
+import { caseDirectoryQuery } from "../agent-cases/case-directory";
 import { toCase, type CaseDirectory } from "../agent-cases/live-cases";
 import { useOrganizationId } from "../auth/auth-context";
 import { inboxCaseKey, type InboxCases } from "./inbox";
@@ -41,12 +41,9 @@ export function useLiveInbox(
   const pending = useMarking(organizationId);
   useSettledMarks(organizationId, rows, pending);
   const people = useQuery({
-    queryKey: ["case-directory", organizationId],
-    queryFn: () => liveCaseDirectory(),
+    ...caseDirectoryQuery(organizationId),
     initialData: directory ?? undefined,
     enabled: connection !== null,
-    staleTime: Number.POSITIVE_INFINITY,
-    meta: { notices: ["directory"] },
   });
   const names = people.data;
   const items = useMemo(

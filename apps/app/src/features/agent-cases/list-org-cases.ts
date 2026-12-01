@@ -18,11 +18,11 @@ import {
   type AssigneeCandidate,
   type CaseAccess,
   type CaseRights,
-  liveCaseDirectory,
   liveAgentsPage,
   liveCasesPage,
   liveSyncSeed,
 } from "./case-api";
+import { loadCaseDirectory } from "./case-directory";
 import { getCaseFiles, getCaseRoom } from "./case-room-data";
 import {
   AWAITING_NONE,
@@ -401,7 +401,7 @@ export const seededCaseTable = (): readonly Case[] | null =>
   live() ? null : seededCases();
 
 /** Live cases' people and groups, loaded with the page so rows don't wait. */
-const caseDirectory = () => (live() ? liveCaseDirectory() : null);
+const caseDirectory = () => (live() ? loadCaseDirectory() : null);
 
 /** The first sync frames, unless this tab already holds current rows. */
 const syncSeed = () =>

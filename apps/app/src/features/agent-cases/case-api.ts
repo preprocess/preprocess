@@ -722,13 +722,49 @@ export const liveCaseRoomPage = createServerFn({ method: "GET" })
  * the rows (design doc 11, Seeding): only `need`, what this page shows; the
  * socket brings the other entities the tab keeps after paint. Null when what
  * it needs is too much to carry, or when the sync object can't answer: the
- * socket brings it then.
+ * socket brings it then. In the browser, loaders that ask together (a page
+ * and the destinations the shell preloads) share one request for every
+ * entity any of them needs.
  */
-export const liveSyncSeed = async ({
+export const liveSyncSeed = ({
   data: need,
 }: {
   data: readonly SyncEntity[];
-}): Promise<ServerMessage[] | null> =>
+}): Promise<ServerMessage[] | null> => {
+  if (typeof window === "undefined") return fetchSyncSeed(need);
+  if (
+    seedBatch &&
+    (!seedBatch.sent || need.every((e) => seedBatch!.need.has(e)))
+  ) {
+    for (const entity of need) seedBatch.need.add(entity);
+    return seedBatch.frames;
+  }
+  const batch: SeedBatch = {
+    need: new Set(need),
+    sent: false,
+    frames: new Promise((resolve) => setTimeout(resolve))
+      .then(() => {
+        batch.sent = true;
+        return fetchSyncSeed([...batch.need]);
+      })
+      .finally(() => {
+        if (seedBatch === batch) seedBatch = null;
+      }),
+  };
+  seedBatch = batch;
+  return batch.frames;
+};
+
+type SeedBatch = {
+  readonly need: Set<SyncEntity>;
+  sent: boolean;
+  readonly frames: Promise<ServerMessage[] | null>;
+};
+
+// The browser's seed request still open to more entities, or in flight.
+let seedBatch: SeedBatch | null = null;
+
+const fetchSyncSeed = async (need: readonly SyncEntity[]) =>
   JSON.parse(await syncSeedText({ data: need })) as ServerMessage[] | null;
 
 // As JSON text, since an approval's payload is any JSON.

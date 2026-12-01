@@ -46,6 +46,8 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import { useInboxUnread } from "../features/inbox/inbox-reads";
 import { SidebarNoticeStack } from "../features/notices/notice-stack";
+import { useSyncStatus } from "../lib/sync/connection";
+import { useIdleSyncConnection } from "../lib/sync/notice";
 import { useOrganizations } from "../features/organizations/organizations-context";
 import type { UserOrganization } from "../features/organizations/user-organization";
 import { AppCommandMenu, AppCommandSearchTrigger } from "./app-command-menu";
@@ -75,25 +77,31 @@ const PRIMARY_DESTINATIONS: readonly NavItem["to"][] = [
 ];
 
 /**
- * Loads the main destinations' code and data once the page is idle, so the
- * first click on each lands at once. The router keeps that data for the next
- * visit and refreshes it in the background when it has gone stale.
+ * Loads the main destinations' code and data once the tab's sync socket, which
+ * opens when the page is idle, is live, so the first click on each lands at
+ * once. Their rows are in the tab by then, so the preloads ask for no seed;
+ * a socket that isn't live within a few seconds doesn't hold them back. The
+ * router keeps that data for the next visit and refreshes it in the
+ * background when it has gone stale.
  */
-function usePreloadWhenIdle(destinations: readonly NavItem["to"][]) {
+function usePreloadWhenSynced(destinations: readonly NavItem["to"][]) {
   const router = useRouter();
+  const connection = useIdleSyncConnection(useAuth().organizationId ?? null);
+  const { status } = useSyncStatus(connection, "case");
+  const [late, setLate] = useState(false);
   useEffect(() => {
-    const preload = () => {
-      for (const to of destinations)
-        void router.preloadRoute({ to }).catch(() => undefined);
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(preload, { timeout: 3000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = window.setTimeout(preload, 1000);
+    const id = window.setTimeout(() => setLate(true), PRELOAD_LATEST_MS);
     return () => window.clearTimeout(id);
-  }, [router, destinations]);
+  }, []);
+  const ready = late || status === "live";
+  useEffect(() => {
+    if (!ready) return;
+    for (const to of destinations)
+      void router.preloadRoute({ to }).catch(() => undefined);
+  }, [router, destinations, ready]);
 }
+
+const PRELOAD_LATEST_MS = 5000;
 
 function isCurrent(pathname: string, to: string) {
   return pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
@@ -318,7 +326,7 @@ function ProductSidebar({
     },
   });
   const unread = useInboxUnread(useAuth().organizationId ?? null, seed);
-  usePreloadWhenIdle(PRIMARY_DESTINATIONS);
+  usePreloadWhenSynced(PRIMARY_DESTINATIONS);
   const [createOpen, setCreateOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const nav: readonly NavItem[] = [
