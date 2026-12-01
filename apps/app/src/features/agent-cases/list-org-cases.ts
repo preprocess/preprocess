@@ -9,6 +9,7 @@ import {
   liveAssigneeCandidates,
   liveCase,
   liveCaseAccess,
+  liveCaseRights,
   liveCaseRoom,
   liveCaseRoomPage,
   liveSetAssignees,
@@ -479,10 +480,17 @@ async function foldedCasesPage(agentSlug: string | null) {
  */
 export async function loadAgentsPage() {
   if (live()) {
-    const page = await liveAgentsPage({
-      data: syncReady() ? [] : ["agent"],
-    });
-    return { rights: page.rights, seed: page.frames, seeded: null };
+    if (await pageFolds()) {
+      const page = await liveAgentsPage({
+        data: syncReady() ? [] : ["agent"],
+      });
+      return { rights: page.rights, seed: page.frames, seeded: null };
+    }
+    const [rights, seed] = await Promise.all([
+      liveCaseRights(),
+      syncReady() ? null : liveSyncSeed({ data: ["agent"] }),
+    ]);
+    return { rights, seed, seeded: null };
   }
   const rights: CaseRights = { canAssign: true, operates: [...SEED_AGENTS] };
   return { rights, seed: null, seeded: await listOrgAgents() };
