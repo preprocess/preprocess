@@ -22,6 +22,7 @@ export function useNotices() {
   const owner = useOwns();
   const billing = useQuery({
     queryKey: ["billing", organizationId],
+    meta: { notices: ["settings:billing"] },
     enabled: !seeded,
     queryFn: async () => {
       try {
@@ -36,6 +37,7 @@ export function useNotices() {
   // Self-hosted only: our cloud answers 404. Members never ask.
   const license = useQuery({
     queryKey: ["license-notice", organizationId],
+    meta: { notices: ["settings:license"] },
     enabled: !seeded && administers === true,
     retry: false,
     queryFn: async () => {
@@ -51,6 +53,7 @@ export function useNotices() {
   const syncState = currentScenario()["directory-sync"];
   const removedGroups = useQuery({
     queryKey: ["removed-groups", organizationId, syncState],
+    meta: { notices: ["settings:groups", "settings:directory-sync"] },
     enabled: syncState !== "live" || !seeded,
     retry: false,
     queryFn: async () =>

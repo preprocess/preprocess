@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 import { trackEvent } from "./analytics.ts";
 import { CREDITS } from "./billing.ts";
 import type { Env } from "./env.ts";
+import { pokeSync } from "./sync/publish.ts";
 
 // Svix's own default: a delivery older or newer than this is refused, so a
 // captured request can't be replayed later.
@@ -129,12 +130,13 @@ export const recordAutumnEvent = async (env: Env, event: AutumnEvent) => {
         .where(eq(autoReloadStates.organizationId, org)),
     );
     const credits = whole(data.quantity_granted ?? data.quantity);
-    if (known)
-      await trackEvent(env, "credits_topped_up", org, null, {
-        credits,
-        credits_bucket: amountBucket(credits),
-        source: "auto_reload",
-      });
+    if (!known) return;
+    await pokeSync(env, org, ["settings:billing"]);
+    await trackEvent(env, "credits_topped_up", org, null, {
+      credits,
+      credits_bucket: amountBucket(credits),
+      source: "auto_reload",
+    });
     return;
   }
   if (event.type !== "billing.auto_topup_failed") return;
@@ -171,17 +173,18 @@ export const recordAutumnEvent = async (env: Env, event: AutumnEvent) => {
       }),
   );
   const credits = whole(data.quantity);
-  if (known)
-    await trackEvent(env, "auto_reload_failed", org, null, {
-      cause:
-        "capReachedUntil" in change
-          ? "monthly_cap"
-          : change.failedReason === "card_declined"
-            ? "card_declined"
-            : "card",
-      credits,
-      credits_bucket: amountBucket(credits),
-    });
+  if (!known) return;
+  await pokeSync(env, org, ["settings:billing"]);
+  await trackEvent(env, "auto_reload_failed", org, null, {
+    cause:
+      "capReachedUntil" in change
+        ? "monthly_cap"
+        : change.failedReason === "card_declined"
+          ? "card_declined"
+          : "card",
+    credits,
+    credits_bucket: amountBucket(credits),
+  });
 };
 
 // A successful Retry or top-up resolves a failed reload.

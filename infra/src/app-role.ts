@@ -4,8 +4,10 @@
 // bypass row-level security and fails before any Worker uses it if it can.
 // It also fails when the server can't take both Hyperdrive pools at their
 // limits (connections.ts). Both Hyperdrive origins come from its output, so
-// neither config changes before it passes. The limits are part of the input,
-// so changing them runs the check again. So is `output`: a stage's stored
+// neither config changes before it passes. It connects on 5432 itself and,
+// on stages that use PgBouncer (connections.ts), hands Hyperdrive both
+// origins on 6432. The limits are part of the input, so changing them runs
+// the check again. So is `output`: a stage's stored
 // result from before the output named both origins is a bare origin, so
 // bumping it runs the action once more and stores the current shape.
 
@@ -16,7 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import pg from "pg";
 
-import { checkConnectionBudget } from "./connections.ts";
+import { checkConnectionBudget, PGBOUNCER_PORT } from "./connections.ts";
 import type { ConnectionLimits } from "./connections.ts";
 
 class GrantFailed extends Data.TaggedError("GrantFailed")<{
@@ -94,13 +96,17 @@ export const GrantAppRole = Action(
     admin: PostgresOrigin;
     app: PostgresOrigin;
     connectionLimits: ConnectionLimits;
+    pgBouncer: boolean;
     output: 2;
-  }) =>
-    Effect.tryPromise({
+  }) => {
+    const port = (origin: PostgresOrigin) =>
+      input.pgBouncer ? { ...origin, port: PGBOUNCER_PORT } : origin;
+    return Effect.tryPromise({
       try: () => grant(input.admin, input.app, input.connectionLimits),
       catch: (error) =>
         new GrantFailed({
           message: `Granting preprocess_app failed: ${error instanceof Error ? error.message : String(error)}`,
         }),
-    }).pipe(Effect.as({ app: input.app, system: input.admin })),
+    }).pipe(Effect.as({ app: port(input.app), system: port(input.admin) }));
+  },
 );

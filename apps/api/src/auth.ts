@@ -8,7 +8,7 @@
 // an error status rolls the transaction back.
 
 import { apiKey } from "@better-auth/api-key";
-import { sso } from "@better-auth/sso";
+import type { sso as ssoPlugin } from "@better-auth/sso";
 import { audit, startAuditChain } from "@preprocess/db/audit";
 import { auditEvents } from "@preprocess/db/schema/audit";
 import type { AuditInput } from "@preprocess/db/audit";
@@ -20,7 +20,7 @@ import { groupMembers, groups } from "@preprocess/db/schema/access";
 import * as authSchema from "@preprocess/db/schema/auth";
 import { ssoDomains as ssoDomainRows } from "@preprocess/db/schema/sso";
 import { runMode } from "@preprocess/runmode";
-import { betterAuth } from "better-auth";
+import { betterAuth } from "better-auth/minimal";
 import { generateRandomString } from "better-auth/crypto";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -323,6 +323,10 @@ const AUTH_NOTICES: Partial<Record<string, ChangeKind[]>> = {
   invitation: ["settings:members"],
   organization: ["settings:organization"],
   api_key: ["settings:api-keys"],
+  // A directory's or a sign-in's group memberships: groups and People.
+  group: ["settings:groups", "settings:members"],
+  // A directory's groups, made, renamed or removed.
+  scim: ["settings:groups", "settings:directory-sync"],
 };
 
 const pendingFor = (request: RequestContext) => {
@@ -348,7 +352,22 @@ const signUpMethod = (path: string) =>
         ? ("google" as const)
         : ("email" as const);
 
-export const createAuth = (env: Env, tx: SystemTx, request: RequestContext) => {
+// The SSO plugin brings the whole SAML stack (samlify, xmldom, xml-crypto,
+// fast-xml-parser), so a fresh isolate evaluates it only for a request that
+// reaches SSO: the plugin's own routes and the connection settings
+// (routes/sso.ts). Everywhere else it adds nothing: organization
+// provisioning and single logout are off, so its sign-out, social callback
+// and session hooks return at once, and it skips the origin check only on
+// its own SAML paths.
+export const loadSso = async () => (await import("@better-auth/sso")).sso;
+const SSO_ROUTE = /^\/api\/auth\/(?:sso\/|sign-in\/sso$)/;
+
+export const createAuth = (
+  env: Env,
+  tx: SystemTx,
+  request: RequestContext,
+  sso?: typeof ssoPlugin,
+) => {
   const record = (event: Omit<AuditInput, "ip" | "requestId">) => {
     const kinds = AUTH_NOTICES[event.action.split(".")[0]!];
     if (kinds && !request.ssoTest) {
@@ -1201,117 +1220,155 @@ export const createAuth = (env: Env, tx: SystemTx, request: RequestContext) => {
         interval: "5s",
       }),
       bearer(),
-      sso({
-        domainVerification: { enabled: true, tokenPrefix: SSO_TOKEN_PREFIX },
-        // Joining the organization is ours (provisionUser below), so it is
-        // audited and follows the connection's JIT switch.
-        organizationProvisioning: { disabled: true },
-        provisionUserOnEveryLogin: true,
-        saml: { requireTimestamps: true },
-        schema: {
-          ssoProvider: {
-            additionalFields: {
-              enforced: {
-                type: "boolean",
-                required: false,
-                defaultValue: false,
-                input: true,
+      ...(sso
+        ? [
+            sso({
+              domainVerification: {
+                enabled: true,
+                tokenPrefix: SSO_TOKEN_PREFIX,
               },
-              jit: {
-                type: "boolean",
-                required: false,
-                defaultValue: true,
-                input: true,
+              // Joining the organization is ours (provisionUser below), so it is
+              // audited and follows the connection's JIT switch.
+              organizationProvisioning: { disabled: true },
+              provisionUserOnEveryLogin: true,
+              saml: { requireTimestamps: true },
+              schema: {
+                ssoProvider: {
+                  additionalFields: {
+                    enforced: {
+                      type: "boolean",
+                      required: false,
+                      defaultValue: false,
+                      input: true,
+                    },
+                    jit: {
+                      type: "boolean",
+                      required: false,
+                      defaultValue: true,
+                      input: true,
+                    },
+                    metadataUrl: {
+                      type: "string",
+                      required: false,
+                      input: false,
+                    },
+                    metadataReadAt: {
+                      type: "date",
+                      required: false,
+                      input: false,
+                    },
+                    certificateExpiresAt: {
+                      type: "date",
+                      required: false,
+                      input: false,
+                    },
+                    defaultGroupId: {
+                      type: "string",
+                      required: false,
+                      input: false,
+                    },
+                    testId: { type: "string", required: false, input: false },
+                    testStartedBy: {
+                      type: "string",
+                      required: false,
+                      input: false,
+                    },
+                    testStartedAt: {
+                      type: "date",
+                      required: false,
+                      input: false,
+                    },
+                    lastTest: { type: "string", required: false, input: false },
+                  },
+                },
               },
-              metadataUrl: { type: "string", required: false, input: false },
-              metadataReadAt: { type: "date", required: false, input: false },
-              certificateExpiresAt: {
-                type: "date",
-                required: false,
-                input: false,
+              async provisionUser({ user, provider }) {
+                const connection = await ssoConnection(provider.providerId);
+                const organizationId = connection?.organizationId;
+                if (!organizationId || !connection.jit) return;
+                const [already] = await tx
+                  .select({ id: authSchema.member.id })
+                  .from(authSchema.member)
+                  .where(
+                    and(
+                      eq(authSchema.member.organizationId, organizationId),
+                      eq(authSchema.member.userId, user.id),
+                    ),
+                  );
+                // An invitation keeps its own role: the person accepts it.
+                if (
+                  already ||
+                  (await pendingInvitation(user.email, organizationId))
+                )
+                  return;
+                await tx.insert(authSchema.member).values({
+                  id: newId("member"),
+                  organizationId,
+                  userId: user.id,
+                  role: "member",
+                  createdAt: new Date(),
+                });
+                await record({
+                  organizationId,
+                  actorType: "platform",
+                  actorId: "platform:sso",
+                  action: "member.added",
+                  targetType: "user",
+                  targetId: user.id,
+                  data: {
+                    role: "member",
+                    via: "sso",
+                    provider: provider.providerId,
+                  },
+                });
+                later(
+                  productEvent(
+                    env,
+                    "member_joined",
+                    organizationId,
+                    user.id,
+                    {
+                      member_user_id: user.id,
+                      role: "member",
+                      via: "provisioned",
+                    },
+                    { $set: { role: "member" } },
+                  ),
+                  organizationId,
+                );
+                // A default group that has since been deleted adds nobody.
+                if (!connection.defaultGroupId) return;
+                const [group] = await tx
+                  .select({ id: groups.id, slug: groups.slug })
+                  .from(groups)
+                  .where(
+                    and(
+                      eq(groups.organizationId, organizationId),
+                      eq(groups.id, connection.defaultGroupId),
+                    ),
+                  );
+                if (!group) return;
+                await tx
+                  .insert(groupMembers)
+                  .values({
+                    organizationId,
+                    groupId: group.id,
+                    userId: user.id,
+                  })
+                  .onConflictDoNothing();
+                await record({
+                  organizationId,
+                  actorType: "platform",
+                  actorId: "platform:sso",
+                  action: "group.member.added",
+                  targetType: "group",
+                  targetId: group.id,
+                  data: { group: group.slug, user: user.id, via: "sso" },
+                });
               },
-              defaultGroupId: {
-                type: "string",
-                required: false,
-                input: false,
-              },
-              testId: { type: "string", required: false, input: false },
-              testStartedBy: { type: "string", required: false, input: false },
-              testStartedAt: { type: "date", required: false, input: false },
-              lastTest: { type: "string", required: false, input: false },
-            },
-          },
-        },
-        async provisionUser({ user, provider }) {
-          const connection = await ssoConnection(provider.providerId);
-          const organizationId = connection?.organizationId;
-          if (!organizationId || !connection.jit) return;
-          const [already] = await tx
-            .select({ id: authSchema.member.id })
-            .from(authSchema.member)
-            .where(
-              and(
-                eq(authSchema.member.organizationId, organizationId),
-                eq(authSchema.member.userId, user.id),
-              ),
-            );
-          // An invitation keeps its own role: the person accepts it.
-          if (already || (await pendingInvitation(user.email, organizationId)))
-            return;
-          await tx.insert(authSchema.member).values({
-            id: newId("member"),
-            organizationId,
-            userId: user.id,
-            role: "member",
-            createdAt: new Date(),
-          });
-          await record({
-            organizationId,
-            actorType: "platform",
-            actorId: "platform:sso",
-            action: "member.added",
-            targetType: "user",
-            targetId: user.id,
-            data: { role: "member", via: "sso", provider: provider.providerId },
-          });
-          later(
-            productEvent(
-              env,
-              "member_joined",
-              organizationId,
-              user.id,
-              { member_user_id: user.id, role: "member", via: "provisioned" },
-              { $set: { role: "member" } },
-            ),
-            organizationId,
-          );
-          // A default group that has since been deleted adds nobody.
-          if (!connection.defaultGroupId) return;
-          const [group] = await tx
-            .select({ id: groups.id, slug: groups.slug })
-            .from(groups)
-            .where(
-              and(
-                eq(groups.organizationId, organizationId),
-                eq(groups.id, connection.defaultGroupId),
-              ),
-            );
-          if (!group) return;
-          await tx
-            .insert(groupMembers)
-            .values({ organizationId, groupId: group.id, userId: user.id })
-            .onConflictDoNothing();
-          await record({
-            organizationId,
-            actorType: "platform",
-            actorId: "platform:sso",
-            action: "group.member.added",
-            targetType: "group",
-            targetId: group.id,
-            data: { group: group.slug, user: user.id, via: "sso" },
-          });
-        },
-      }),
+            }),
+          ]
+        : []),
       directory.plugin,
     ],
   });
@@ -1331,10 +1388,11 @@ export const withAuth = async <T>(
   env: Env,
   request: RequestContext,
   fn: (auth: Auth, tx: SystemTx) => Promise<T>,
+  sso?: typeof ssoPlugin,
 ): Promise<T> => {
   try {
     const result = await withoutOrg(env, "better-auth", async (tx) => {
-      const result = await fn(createAuth(env, tx, request), tx);
+      const result = await fn(createAuth(env, tx, request, sso), tx);
       if (result instanceof Response && result.status >= 400)
         throw new Rollback(result);
       return result;
@@ -1369,6 +1427,13 @@ export const withAuth = async <T>(
     throw error;
   }
 };
+
+// withAuth with the SSO plugin, for the connection settings (routes/sso.ts).
+export const withSsoAuth = async <T>(
+  env: Env,
+  request: RequestContext,
+  fn: (auth: Auth, tx: SystemTx) => Promise<T>,
+) => withAuth(env, request, fn, await loadSso());
 
 // Resolves the session outside a transaction: reading it is a few selects,
 // and refreshing it is a single update.
@@ -1473,8 +1538,9 @@ const runSsoTest = async (
         .catch(() => "")
     : "";
   // Throwing the answer out of the transaction is what rolls it back.
+  const sso = await loadSso();
   const answer = await withoutOrg(env, "better-auth", async (tx) => {
-    const response = await createAuth(env, tx, context).handler(request);
+    const response = await createAuth(env, tx, context, sso).handler(request);
     throw new TestAnswered(await testAnswer(env, response, test.email));
   }).catch((error: unknown) =>
     error instanceof TestAnswered
@@ -1573,7 +1639,8 @@ export const handleAuthRequest = async (env: Env, request: Request) => {
     );
     if (tested) return tested;
   }
-  return withAuth(env, context, async (auth, tx) => {
+  const run = SSO_ROUTE.test(pathname) ? withSsoAuth : withAuth;
+  return run(env, context, async (auth, tx) => {
     const session = await auth.api.getSession({ headers: request.headers });
     context.actorId = session?.user.id ?? null;
     const callback = /^\/api\/auth\/sso\/callback\/([^/]+)$/.exec(

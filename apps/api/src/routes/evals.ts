@@ -397,6 +397,7 @@ export const evalRoutes = new OpenAPIHono<{
             "The automatic suite cannot be deleted; lower its cap instead.",
           );
         await tx.delete(evalSuites).where(eq(evalSuites.id, id));
+        c.set("deletedFrom", suite.agentId);
         await audit(tx, {
           ...eventBase(c.var),
           action: "eval_suite.deleted",
