@@ -30,7 +30,7 @@ import type { SandboxSize } from "@preprocess/sdk/protocol";
 export class Platform extends WorkerEntrypoint<Env> {
   async caseEvent(event: CaseEvent) {
     await recordCaseEvent(this.env, event);
-    await pokeSync(this.env, event.organizationId);
+    await pokeSync(this.env, event.organizationId, [`cases:${event.agentId}`]);
   }
 
   // An eval case settling (design doc 09); it never reaches the case index.
@@ -49,6 +49,7 @@ export class Platform extends WorkerEntrypoint<Env> {
     if (result.result === "proposed")
       await pokeSync(this.env, proposal.organizationId, [
         `memories:${proposal.agentId}`,
+        `cases:${proposal.agentId}`,
       ]);
     return result;
   }

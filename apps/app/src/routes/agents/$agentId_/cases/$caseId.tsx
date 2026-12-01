@@ -1,5 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   AgentNotFound,
@@ -10,14 +11,19 @@ import {
   stringifyAgentCaseRef,
 } from "../../../../features/agent-cases/agent-case-ref";
 import { AgentCaseRoom } from "../../../../features/agent-cases/agent-case-room";
+import type { CaseFile } from "../../../../features/agent-cases/case-api";
 import type { CaseRoomState } from "../../../../features/agent-cases/case-room-state";
 import { rememberedCasesSearch } from "../../../../features/agent-cases/case-inbox-search";
 import {
   attachCaseFiles,
   caseWorkActions,
+  getCaseWork,
   openCaseFile,
 } from "../../../../features/agent-cases/case-room-data";
-import { useAuth } from "../../../../features/auth/auth-context";
+import {
+  useAuth,
+  useOrganizationId,
+} from "../../../../features/auth/auth-context";
 import { FLUE_LAB_INPUT_SAMPLES } from "../../../../features/agent-cases/flue-lab-input-samples";
 import { currentScenario } from "../../../../scenarios/current-scenario";
 import { useOrgCases } from "../../../../features/agent-cases/live-cases";
@@ -28,6 +34,7 @@ import {
   orgCaseStatusSetter,
   setCaseAssignees,
 } from "../../../../features/agent-cases/list-org-cases";
+import { useSyncNotice } from "../../../../lib/sync/notice";
 
 /** `view=review` opens the room on its Review view. */
 type CaseRoomSearch = { view?: "review" };
@@ -66,9 +73,11 @@ function AgentCasePage() {
   } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { organizationId } = useAuth();
   const { agentId, caseId } = caseRef;
-  const room = useSettledRoom(caseId, roomPromise);
+  const work = useRoomWork(agent.agentId, agentId, caseId, roomPromise, files);
+  const { room } = work;
   const item = cases.find((candidate) => candidate.id === caseId) ?? null;
   // Prev/next step through the list as it was last shown.
   const neighbors = useMemo(
@@ -78,6 +87,15 @@ function AgentCasePage() {
   const refresh = async <T,>(result: Promise<T>) => {
     const value = await result;
     await router.invalidate();
+    return value;
+  };
+  // The room's own writes reread only its work; other pages read theirs
+  // again when next shown.
+  const refreshWork = async <T,>(result: Promise<T>) => {
+    const value = await result;
+    router.clearCache();
+    void queryClient.invalidateQueries({ refetchType: "none" });
+    await work.reload();
     return value;
   };
   const setStatus = orgCaseStatusSetter();
@@ -95,11 +113,11 @@ function AgentCasePage() {
           : undefined
       }
       caseFiles={{
-        files,
+        files: work.files,
         open: (file) => openCaseFile(organizationId, agentId, caseId, file),
         attach:
           canWork && room && room.status !== "cancelled"
-            ? (picked) => refresh(attachCaseFiles(agentId, caseId, picked))
+            ? (picked) => refreshWork(attachCaseFiles(agentId, caseId, picked))
             : undefined,
       }}
       caseItem={item}
@@ -117,7 +135,7 @@ function AgentCasePage() {
         room
           ? {
               room,
-              actions: caseWorkActions(agentId, caseId, refresh, canWork),
+              actions: caseWorkActions(agentId, caseId, refreshWork, canWork),
             }
           : null
       }
@@ -168,4 +186,75 @@ function useSettledRoom(caseId: string, promise: Promise<CaseRoomState>) {
   if (!read) return null;
   if (read.error) throw read.error;
   return read.room ?? null;
+}
+
+type Reread = {
+  agentId: string;
+  caseId: string;
+  promise: Promise<CaseRoomState>;
+  room: CaseRoomState;
+  files: CaseFile[];
+};
+
+/**
+ * The room's work and files: the loader's first, then each reread, which a
+ * `cases:<agent>` notice or the room's own write starts (`reload`). Rereads
+ * run one at a time; one asked for while another runs starts after it, so it
+ * sees every write before it. A failed reread keeps the shown work. A newer
+ * loader read (another case, or a write elsewhere on the page) wins once it
+ * settles.
+ */
+function useRoomWork(
+  noticeAgent: string,
+  agentId: string,
+  caseId: string,
+  promise: Promise<CaseRoomState>,
+  files: CaseFile[],
+) {
+  const loaded = useSettledRoom(caseId, promise);
+  const [reread, setReread] = useState<Reread | null>(null);
+  const target = useRef({ agentId, caseId, promise });
+  useEffect(() => {
+    target.current = { agentId, caseId, promise };
+  }, [agentId, caseId, promise]);
+  const reads = useRef<{
+    running: Promise<void> | null;
+    queued: Promise<void> | null;
+  }>({ running: null, queued: null });
+  const reload = useCallback((): Promise<void> => {
+    const queue = reads.current;
+    if (queue.queued) return queue.queued;
+    const start = () => {
+      const read = target.current;
+      const run: Promise<void> = getCaseWork(read.agentId, read.caseId)
+        .then(
+          (work) => setReread({ ...read, ...work }),
+          () => undefined,
+        )
+        .finally(() => {
+          if (queue.running === run) queue.running = null;
+        });
+      queue.running = run;
+      return run;
+    };
+    if (!queue.running) return start();
+    queue.queued = queue.running.then(() => {
+      queue.queued = null;
+      return start();
+    });
+    return queue.queued;
+  }, []);
+  useSyncNotice(useOrganizationId(), [`cases:${noticeAgent}`], () => {
+    void reload();
+  });
+  const shown =
+    reread?.caseId === caseId &&
+    (reread.promise === promise || !settledReads.has(promise))
+      ? reread
+      : null;
+  return {
+    room: shown?.room ?? loaded,
+    files: shown?.files ?? files,
+    reload,
+  };
 }
