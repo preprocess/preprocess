@@ -14,11 +14,11 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-// Measured on the GitHub runner, which reads about 1.3x this repository's dev
-// machines: main's API was at p90 139 ms when this landed. The budget only
-// ratchets down: when startup gets cheaper (PLAT-177's zod deferral), re-run
-// this on the runner and set it to the new p90 plus about 20 ms.
-const BUDGET_MS = 160;
+// Measured on GitHub runners after #372 deferred zod/OpenAPI setup: the API's
+// p90 was 30-42 ms over six runs. The budget only ratchets down: when startup
+// gets cheaper, re-run this on the runner and set it to the new p90 plus about
+// 20 ms.
+const BUDGET_MS = 60;
 const RUNS = 10;
 
 // The app deploys its built server (infra/alchemy.run.ts). Its vite build
