@@ -12,6 +12,7 @@
     "build": "turbo run build",
     "check:boundaries": "node scripts/check-boundaries.ts",
     "check:migrations": "node scripts/check-migrations.ts",
+    "check:startup": "node scripts/check-startup.ts",
     "clean": "turbo run clean && rm -rf .turbo",
     "db:migrate": "pnpm --filter @preprocess/db migrate",
     "db:seed": "pnpm --filter @preprocess/db seed",
