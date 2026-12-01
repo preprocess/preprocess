@@ -1,8 +1,9 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-// A navigation that resolves within this long shows nothing.
-const SHOW_AFTER_MS = 120;
+// A navigation that resolves within the warm budget (content in 300 ms)
+// shows nothing.
+const SHOW_AFTER_MS = 300;
 const TRICKLE_MS = 200;
 // The bar fills, then fades; it leaves the tree once both are done.
 const FINISH_MS = 400;

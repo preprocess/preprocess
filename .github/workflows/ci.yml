@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+  # The merge queue's commit is the one that lands on main, so deploy.yml
+  # reuses this run instead of running CI again.
+  merge_group:
   push:
     branches:
       - main
@@ -28,7 +31,7 @@ jobs:
         with:
           # The migration check compares the branch with its base.
           # (A string, because a bare 0 is falsy in an expression.)
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          fetch-depth: ${{ github.event_name != 'push' && '0' || '1' }}
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -50,8 +53,12 @@ jobs:
       # Expand and contract (AGENTS.md): every migration must work with the
       # code already running when it is applied.
       - name: Check migrations
-        if: github.event_name == 'pull_request'
-        run: pnpm check:migrations "origin/${{ github.base_ref }}"
+        if:
+          github.event_name == 'pull_request' || github.event_name ==
+          'merge_group'
+        run:
+          pnpm check:migrations "${{ github.event.merge_group.base_sha ||
+          format('origin/{0}', github.base_ref) }}"
 
       - name: Build Workers
         run: pnpm build
@@ -60,6 +67,11 @@ jobs:
       # above leaves the development client in apps/app/dist/client.
       - name: Check the app's initial bundle size
         run: pnpm --filter @preprocess/app check:bundle
+
+      # Cloudflare refuses a Worker whose startup takes too much CPU, and only
+      # at deploy time (PLAT-178); this fails the pull request instead.
+      - name: Check the Workers' startup CPU
+        run: pnpm check:startup
 
   # The API's suite is most of the test time, so it runs in two halves beside
   # every other package's tests. The account runs at most 20 jobs at once
@@ -119,12 +131,14 @@ jobs:
         if: matrix.part == 'other packages'
         run: pnpm turbo run test --filter='!@preprocess/api'
 
-  # The required check keeps its name on pull requests: it passes only when
+  # The required check keeps its name on pull requests and merge groups: it passes only when
   # every part passed. Deploy and pushes to main read the parts' results
   # directly, so they don't spend a job slot on it.
   test:
     needs: tests
-    if: always() && github.event_name == 'pull_request'
+    if: >-
+      always() && (github.event_name == 'pull_request' || github.event_name ==
+      'merge_group')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

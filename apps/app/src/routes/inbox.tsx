@@ -2,7 +2,11 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import type { ServerMessage } from "@preprocess/sync/protocol";
 
 import type { Case } from "../features/agent-cases/case";
-import { liveInboxPage } from "../features/agent-cases/case-api";
+import {
+  liveCaseDirectory,
+  liveInboxPage,
+  liveSyncSeed,
+} from "../features/agent-cases/case-api";
 import type { CaseDirectory } from "../features/agent-cases/live-cases";
 import { useOrganizationId } from "../features/auth/auth-context";
 import { Inbox, inboxCaseKey, type InboxCases } from "../features/inbox/inbox";
@@ -15,6 +19,7 @@ import {
   type InboxItem,
   type InboxSearch,
 } from "../features/inbox/notification";
+import { pageFolds } from "../lib/page-folds";
 import { syncReady } from "../lib/sync/connection";
 import { currentScenario } from "../scenarios/current-scenario";
 
@@ -29,15 +34,22 @@ export const Route = createFileRoute("/inbox")({
     const scenario = currentScenario().inbox;
     if (scenario === "live") {
       // The first sync frames, unless this tab already holds current rows,
-      // and the directory, in one API call.
-      const page = await liveInboxPage({
-        data: syncReady() ? [] : ["inbox"],
-      });
-      return {
-        live: true as const,
-        seed: page.frames,
-        directory: page.directory,
-      };
+      // and the directory, in one API call when the page folds are on.
+      if (await pageFolds()) {
+        const page = await liveInboxPage({
+          data: syncReady() ? [] : ["inbox"],
+        });
+        return {
+          live: true as const,
+          seed: page.frames,
+          directory: page.directory,
+        };
+      }
+      const [seed, directory] = await Promise.all([
+        syncReady() ? null : liveSyncSeed({ data: ["inbox"] }),
+        liveCaseDirectory(),
+      ]);
+      return { live: true as const, seed, directory };
     }
     const page = await loadInboxPage(scenario);
     const cases: Record<string, Case> = {};

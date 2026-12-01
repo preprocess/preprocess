@@ -516,6 +516,11 @@ export const liveCaseAccess = createServerFn({ method: "GET" }).handler(() =>
   caseAccess(),
 );
 
+/** Case access without the agents, for pages that hold them as synced rows. */
+export const liveCaseRights = createServerFn({ method: "GET" }).handler(() =>
+  caseRights(),
+);
+
 /** Someone a case can be assigned to. */
 export type AssigneeCandidate = {
   readonly id: string;

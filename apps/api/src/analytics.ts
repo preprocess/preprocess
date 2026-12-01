@@ -17,10 +17,7 @@ import { runMode } from "@preprocess/runmode";
 import { isOrgModel } from "@preprocess/sdk/protocol";
 import { and, count, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 
-import { creditsRemaining } from "./billing.ts";
 import type { Env } from "./env.ts";
-import { getPlan } from "./plan.ts";
-import { countSeats } from "./seats.ts";
 
 // Product analytics (PRE-156, @preprocess/logs product.ts). Call these after
 // the action's transaction commits. Events go through the run-log queue,
@@ -169,6 +166,9 @@ const traits = async (
   org: string,
 ): Promise<Partial<OrganizationTraits> | null> => {
   const id = orgId(org);
+  const [{ getPlan }, { countSeats }, { creditsRemaining }] = await Promise.all(
+    [import("./plan.ts"), import("./seats.ts"), import("./billing.ts")],
+  );
   const [plan, counts, credits, [row]] = await Promise.all([
     getPlan(env, id),
     withOrg(env, id, async (tx) => {

@@ -135,10 +135,13 @@ export const createCase = async (
   input: CreateCase,
   by: Creator,
   idempotencyKey?: string,
+  waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<{ body: CaseAccepted; replayed: boolean }> => {
   // A plan must be started first; a payment past due for 7 days stops new
   // cases until it's paid; Free caps its monthly cases (spec 16a), and Free
-  // and Team need credits left (PRE-96).
+  // and Team need credits left (PRE-96). These read Autumn, so they run
+  // beside the transaction's first reads; a refusal still wins over any other
+  // outcome, and nothing commits before it is known.
   const timing: Record<string, number> = {};
   let lapped = Date.now();
   const lap = (step: string) => {
@@ -146,36 +149,42 @@ export const createCase = async (
     timing[step] = now - lapped;
     lapped = now;
   };
-  const [entitled, credits, customEnvironments] = await Promise.all([
+  const started = lapped;
+  const billing = Promise.all([
     entitlement(env, org, "cases"),
     creditStop(env, org),
     customImagesAllowed(env, org),
-  ]);
-  lap("billing");
-  if (entitled === "plan_required")
-    throw new ApiError(
-      402,
-      "plan_required",
-      "This organization has no plan yet. Its Owner can start one, Free included, in Billing.",
-    );
-  if (entitled === "past_due")
-    throw new ApiError(
-      402,
-      "payment_past_due",
-      "The last payment failed more than 7 days ago. An Owner can update the card in Billing.",
-    );
-  if (entitled === "used_up")
-    throw new ApiError(
-      402,
-      "credit_exhausted",
-      "This organization has used this month's cases on its plan. Upgrade to start more.",
-    );
-  if (credits === "used_up")
-    throw new ApiError(
-      402,
-      "credit_exhausted",
-      "Credit balance is empty. An Owner can add credits in Billing.",
-    );
+  ]).finally(() => {
+    timing.billing = Date.now() - started;
+  });
+  const allowed = async () => {
+    const [entitled, credits, customEnvironments] = await billing;
+    if (entitled === "plan_required")
+      throw new ApiError(
+        402,
+        "plan_required",
+        "This organization has no plan yet. Its Owner can start one, Free included, in Billing.",
+      );
+    if (entitled === "past_due")
+      throw new ApiError(
+        402,
+        "payment_past_due",
+        "The last payment failed more than 7 days ago. An Owner can update the card in Billing.",
+      );
+    if (entitled === "used_up")
+      throw new ApiError(
+        402,
+        "credit_exhausted",
+        "This organization has used this month's cases on its plan. Upgrade to start more.",
+      );
+    if (credits === "used_up")
+      throw new ApiError(
+        402,
+        "credit_exhausted",
+        "Credit balance is empty. An Owner can add credits in Billing.",
+      );
+    return customEnvironments;
+  };
   const created = await withOrg(env, org, async (tx) => {
     lap("connect");
     const now = new Date();
@@ -214,6 +223,7 @@ export const createCase = async (
             "idempotency_in_progress",
             "A request with this Idempotency-Key is still being processed.",
           );
+        await allowed();
         return {
           body: existing.responseBody as CaseAccepted,
           replayed: true as const,
@@ -266,6 +276,8 @@ export const createCase = async (
         "This agent has no production deployment. Promote one, or name a deployment.",
       );
     }
+    const customEnvironments = await allowed();
+    lap("wait");
     // Free pauses agents that run in a custom environment (PRE-96); they
     // resume when the plan allows custom environments again.
     if (deployment.layer && !customEnvironments)
@@ -365,38 +377,50 @@ export const createCase = async (
       deploymentId: deployment.id,
       test: deployment.environment === "preview",
     };
+  }).catch(async (error: unknown) => {
+    await allowed();
+    throw error;
   });
   lap("commit");
-  if (!created.replayed) {
-    await Promise.all([
-      drainOutbox(env, org, [{ id: created.outboxId, kind: "case.start" }]),
-      pokeSync(env, org),
-      trackEvent(
-        env,
-        "case_started",
-        org,
-        by.actorType === "person" ? by.createdBy : null,
-        {
-          case_id: created.body.id,
-          agent_id: created.agentId,
-          deployment_id: created.deploymentId,
-          source: by.source,
-          files: input.files.length,
-          test: created.test,
-        },
-      ),
-    ]);
-    lap("after");
+  const log = () =>
+    console.log(
+      JSON.stringify({
+        message: "cases: create timing",
+        organizationId: org,
+        caseId: created.body.id,
+        replayed: created.replayed,
+        ms: timing,
+      }),
+    );
+  if (created.replayed) {
+    log();
+    return { body: created.body, replayed: true };
   }
-  console.log(
-    JSON.stringify({
-      message: "cases: create timing",
-      organizationId: org,
-      caseId: created.body.id,
-      replayed: created.replayed,
-      ms: timing,
-    }),
-  );
+  // The start is already in the outbox, so the response doesn't wait for the
+  // send: a failed send is left for the sweeper.
+  const after = Promise.all([
+    drainOutbox(env, org, [{ id: created.outboxId, kind: "case.start" }]),
+    pokeSync(env, org),
+    trackEvent(
+      env,
+      "case_started",
+      org,
+      by.actorType === "person" ? by.createdBy : null,
+      {
+        case_id: created.body.id,
+        agent_id: created.agentId,
+        deployment_id: created.deploymentId,
+        source: by.source,
+        files: input.files.length,
+        test: created.test,
+      },
+    ),
+  ]).then(() => {
+    lap("after");
+    log();
+  });
+  if (waitUntil) waitUntil(after);
+  else await after;
   return { body: created.body, replayed: created.replayed };
 };
 

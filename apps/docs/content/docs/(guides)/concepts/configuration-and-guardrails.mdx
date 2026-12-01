@@ -64,7 +64,8 @@ recorded in the audit log.
   `medium`, `large`, or `null` for no cap).
 - **Monthly spending limit:** Optional USD cap per UTC calendar month across
   cases, evals, OCR, sandboxes, and case fees. Reaching the cap refuses new
-  metered calls and transitions active cases to `halted`.
+  metered calls and transitions active cases to `halted`. Only the Owner can
+  set, raise, or remove it.
 - **Allowed models:** Restricts which catalog or `org:<slug>` models agents may
   use (`null` allows all). Configure via
   `PUT /v1/orgs/{org}/guardrails/allowed-models` or the Models section of
@@ -88,6 +89,7 @@ When a developer or deployment needs more access than current guardrails allow:
    access also land in `waiting` and open the required requests automatically.
 2. An **Owner** or **Admin** approves or rejects the request. Approving applies
    the change immediately and transitions waiting live deployments to `ready`.
+   Only the Owner can approve a `spending_limit` request.
 3. Every create, withdraw, approve, and reject action is written to the audit
    log.
 
