@@ -1,7 +1,13 @@
 // Browser calls to the API, which the app serves on its own origin
 // (/api/auth/* for Better Auth, /v1/* for the rest).
 
-import { announceDataChanged } from "../../lib/data-changed";
+import {
+  CHANGED_HEADER,
+  changedKinds,
+  WRITE_ORIGIN_HEADER,
+} from "@preprocess/sync/protocol";
+
+import { announceChanges, tabOrigin } from "../../lib/data-changed";
 
 export class ApiError extends Error {
   constructor(
@@ -45,8 +51,10 @@ function errorFrom(body: unknown, status: number) {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}) {
+  const write = (init.method ?? "GET").toUpperCase() !== "GET";
   const headers = new Headers(init.headers);
   if (init.body) headers.set("content-type", "application/json");
+  if (write && tabOrigin) headers.set(WRITE_ORIGIN_HEADER, tabOrigin);
   const response = await fetch(path, {
     ...init,
     headers,
@@ -57,7 +65,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}) {
   if (!response.ok) {
     throw errorFrom(body, response.status);
   }
-  if ((init.method ?? "GET").toUpperCase() !== "GET") announceDataChanged();
+  if (write)
+    announceChanges(changedKinds(response.headers.get(CHANGED_HEADER)));
   return body as T;
 }
 

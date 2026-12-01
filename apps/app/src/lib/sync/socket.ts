@@ -14,6 +14,7 @@ import {
   type SyncInboxItem,
 } from "@preprocess/sync/protocol";
 
+import { tabOrigin } from "../data-changed";
 import { createSyncedCollection, type SyncedCollection } from "./collection";
 import { rowsOf, upgradeRefused, type SyncStatus } from "./connection";
 
@@ -77,7 +78,10 @@ export class SyncConnection {
           // Seeded rows are current, but the pipe isn't open yet.
           if (!this.#seeding) this.#set("live");
         },
-        changed: (kinds) => this.#notify(kinds),
+        // This tab's own write: it refreshed from the write's answer.
+        changed: (kinds, origin) => {
+          if (origin !== tabOrigin) this.#notify(kinds);
+        },
       },
       (message) => this.#ws?.send(JSON.stringify(message)),
       SYNC_ENTITIES,

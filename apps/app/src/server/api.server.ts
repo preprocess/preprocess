@@ -1,3 +1,9 @@
+import {
+  CHANGED_HEADER,
+  changedKinds,
+  WRITE_ORIGIN_HEADER,
+  type ChangeKind,
+} from "@preprocess/sync/protocol";
 import { getRequest } from "@tanstack/react-start/server";
 import { env } from "cloudflare:workers";
 
@@ -12,15 +18,27 @@ type Read = { status: number; body: unknown };
 // session and membership on every call.
 const reads = new WeakMap<Request, Map<string, Promise<Read>>>();
 
+// What this request's writes changed, by the API's answers, for
+// staleAfterWrite to hand back to the tab (lib/data-changed.ts).
+const changes = new WeakMap<Request, ChangeKind[]>();
+
+/** The kinds this request's writes changed so far. */
+export const writtenChanges = () => changes.get(getRequest()) ?? [];
+
 /**
  * Calls the API from a server function as the person making the current
  * request: their cookies, and this app's origin for Better Auth's CSRF check.
  */
 export async function apiRequest(path: string, init: RequestInit = {}) {
   const request = getRequest();
+  const write = (init.method ?? "GET").toUpperCase() !== "GET";
   // A write makes this request's earlier reads stale.
-  if ((init.method ?? "GET").toUpperCase() !== "GET") reads.delete(request);
+  if (write) reads.delete(request);
   const headers = new Headers(init.headers);
+  // The tab's origin, which staleAfterWrite sends, so the write's notice
+  // names that tab.
+  const origin = request.headers.get(WRITE_ORIGIN_HEADER);
+  if (write && origin) headers.set(WRITE_ORIGIN_HEADER, origin);
   const cookie = request.headers.get("cookie");
   if (cookie) headers.set("cookie", cookie);
   const userAgent = request.headers.get("user-agent");
@@ -28,9 +46,13 @@ export async function apiRequest(path: string, init: RequestInit = {}) {
   headers.set("origin", new URL(request.url).origin);
   if (typeof init.body === "string")
     headers.set("content-type", "application/json");
-  return env.API.fetch(
+  const response = await env.API.fetch(
     new Request(new URL(path, request.url), { ...init, headers }),
   );
+  const changed = changedKinds(response.headers.get(CHANGED_HEADER));
+  if (changed.length)
+    changes.set(request, [...(changes.get(request) ?? []), ...changed]);
+  return response;
 }
 
 export async function apiJson<T>(path: string, init?: RequestInit) {

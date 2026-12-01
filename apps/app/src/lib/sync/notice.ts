@@ -16,6 +16,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import { onDataChanged } from "../data-changed";
 import {
   openSyncConnection,
   syncConnection,
@@ -99,7 +100,10 @@ export function useIdleSyncConnection(
   return connection;
 }
 
-/** Calls `onChange` when a notice of one of `kinds` arrives. */
+/**
+ * Calls `onChange` when a notice of one of `kinds` arrives, or this tab's
+ * own write changes one.
+ */
 export function useSyncNotice(
   organizationId: string,
   kinds: readonly NoticeKind[],
@@ -107,21 +111,26 @@ export function useSyncNotice(
 ) {
   const latest = useRef({ kinds, onChange });
   latest.current = { kinds, onChange };
-  useEffect(
-    () =>
-      whenIdle(organizationId, (connection) =>
-        connection.onNotice((changed) => {
-          if (hears(latest.current.kinds, changed)) latest.current.onChange();
-        }),
-      ),
-    [organizationId],
-  );
+  useEffect(() => {
+    const heard = (changed: readonly ChangeKind[] | null) => {
+      if (hears(latest.current.kinds, changed)) latest.current.onChange();
+    };
+    const local = onDataChanged(({ kinds }) => heard(kinds));
+    const remote = whenIdle(organizationId, (connection) =>
+      connection.onNotice(heard),
+    );
+    return () => {
+      local();
+      remote();
+    };
+  }, [organizationId]);
 }
 
 /**
  * The root's integration: opens the organization's sync socket and, on each
- * notice, refetches the active queries and route loaders that subscribe to
- * it. Inactive queries are only marked stale.
+ * notice, and on each write this tab makes (lib/data-changed.ts), refetches
+ * the active queries and route loaders that subscribe to what changed.
+ * Inactive queries are only marked stale.
  */
 export function useSyncNotices(
   organizationId: string | null,
@@ -130,22 +139,54 @@ export function useSyncNotices(
   const router = useRouter();
   useEffect(() => {
     if (!organizationId) return;
-    return whenIdle(organizationId, (connection) =>
-      connection.onNotice((kinds) => {
-        void queryClient.invalidateQueries({
-          predicate: (query) => hears(query.meta?.notices, kinds),
-        });
-        const heard = (match: (typeof router.state.matches)[number]) =>
-          hears(
-            router.routesById[match.routeId]?.options.staticData?.notices?.(
-              match,
-            ),
-            kinds,
-          );
-        // invalidate() also reloads stale matches, so only when one hears.
-        if (router.state.matches.some(heard))
-          void router.invalidate({ filter: heard });
-      }),
+    type Match = (typeof router.state.matches)[number];
+    // `fresh`: already refetched or refetching since the change, so left be.
+    const refresh = (
+      kinds: readonly ChangeKind[] | null,
+      fresh: (key: unknown, loading: boolean, updatedAt: number) => boolean,
+    ) => {
+      void queryClient.invalidateQueries({
+        predicate: (query) =>
+          hears(query.meta?.notices, kinds) &&
+          !fresh(
+            query,
+            query.state.fetchStatus === "fetching",
+            query.state.dataUpdatedAt,
+          ),
+      });
+      const heard = (match: Match) =>
+        hears(
+          router.routesById[match.routeId]?.options.staticData?.notices?.(
+            match,
+          ),
+          kinds,
+        ) && !fresh(match.id, Boolean(match.isFetching), match.updatedAt);
+      // invalidate() also reloads stale matches, so only when one hears.
+      if (router.state.matches.some(heard))
+        void router.invalidate({ filter: heard });
+    };
+    // A write's own refresh waits for the code after it (a panel refetching
+    // its list, or setting it from the answer) and leaves what that did.
+    // What was already loading when the answer came may predate the write.
+    const local = onDataChanged(({ kinds, at }) => {
+      const loading = new Set<unknown>([
+        ...queryClient.getQueryCache().findAll({ fetchStatus: "fetching" }),
+        ...router.state.matches.flatMap((m) => (m.isFetching ? [m.id] : [])),
+      ]);
+      setTimeout(() =>
+        refresh(
+          kinds,
+          (key, busy, updatedAt) =>
+            !loading.has(key) && (busy || updatedAt >= at),
+        ),
+      );
+    });
+    const remote = whenIdle(organizationId, (connection) =>
+      connection.onNotice((kinds) => refresh(kinds, () => false)),
     );
+    return () => {
+      local();
+      remote();
+    };
   }, [organizationId, queryClient, router]);
 }

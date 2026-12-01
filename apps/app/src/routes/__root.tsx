@@ -34,7 +34,6 @@ import {
   startMonitoring,
 } from "../features/monitoring/posthog";
 import { setActiveOrganization } from "../lib/active-organization";
-import { onDataChanged } from "../lib/data-changed";
 import { queryClient } from "../lib/query-client";
 import { useSyncNotices } from "../lib/sync/notice";
 import { loadRequiredCheckout } from "../features/organizations/billing";
@@ -229,14 +228,6 @@ function RootComponent() {
     navigationStarted = null;
   }, [routeId, pathname]);
   useSyncNotices(organizationId, queryClient);
-  useEffect(
-    () =>
-      onDataChanged(() => {
-        void router.invalidate();
-        void queryClient.invalidateQueries();
-      }),
-    [router],
-  );
   // One shell for every product route, so navigating swaps only the page.
   const outlet =
     !session || isOnboardingPath(pathname) || pathname === DEVICE_PATH ? (

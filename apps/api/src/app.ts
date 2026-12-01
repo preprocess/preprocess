@@ -4,6 +4,11 @@ import { ModelError } from "@preprocess/models/client";
 import { evlog, type EvlogVariables } from "evlog/hono";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { runMode } from "@preprocess/runmode";
+import {
+  CHANGED_HEADER,
+  WRITE_ORIGIN_HEADER,
+  writeOrigin,
+} from "@preprocess/sync/protocol";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -183,12 +188,16 @@ orgApi.use(async (c, next) => {
 orgApi.use(orgRateLimit);
 // Any write may have changed synced rows or who may see them: the
 // organization's sync object pulls once the request is done, and sends the
-// change notices a successful write announces (design doc 11).
+// change notices a successful write announces (design doc 11). A write from
+// a browser tab, which names its origin, waits for those kinds and returns
+// them, so the tab refreshes them at once; its notice names the origin to
+// that person's tabs, and the writing tab skips it. Other writes don't wait.
 orgApi.use(async (c, next) => {
   await next();
   if (c.req.method === "GET" || c.req.method === "HEAD") return;
   const { env, executionCtx } = c;
-  const { org } = c.var;
+  const { org, caller } = c.var;
+  const tab = writeOrigin(c.req.header(WRITE_ORIGIN_HEADER));
   const notices = c.res.ok
     ? writeNotices(
         env,
@@ -207,7 +216,22 @@ orgApi.use(async (c, next) => {
         return [];
       })
     : Promise.resolve([]);
-  executionCtx.waitUntil(notices.then((kinds) => pokeSync(env, org, kinds)));
+  if (tab) {
+    const kinds = await notices;
+    if (kinds.length) c.header(CHANGED_HEADER, kinds.join(" "));
+  }
+  executionCtx.waitUntil(
+    notices.then((kinds) =>
+      pokeSync(
+        env,
+        org,
+        kinds,
+        tab && caller.type === "person"
+          ? { tab, userId: caller.userId }
+          : undefined,
+      ),
+    ),
+  );
 });
 orgApi.route("/", syncRoutes);
 orgApi.route("/", organizationRoutes);
