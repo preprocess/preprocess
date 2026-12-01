@@ -741,7 +741,7 @@ const syncSeedText = createServerFn({ method: "GET" })
 
 /**
  * A case list's reads in one API call: the first sync frames for `need`
- * (none when the tab holds current rows), the person's case access, the
+ * (none when the tab holds current rows), the person's case rights, the
  * people and groups cases name, and with `agent`, that agent and its
  * production deployment (null when there's no such agent).
  */
@@ -752,11 +752,11 @@ export const liveCasesPage = async ({
 }) =>
   JSON.parse(
     await syncPageText({
-      data: { need, extras: ["access", "directory"], agent },
+      data: { need, extras: ["rights", "directory"], agent },
     }),
   ) as {
     frames: ServerMessage[] | null;
-    access: CaseAccess;
+    rights: CaseRights;
     directory: Awaited<ReturnType<typeof liveCaseDirectory>>;
     agent?: (ApiAgent & { production: ApiDeployment | null }) | null;
   };

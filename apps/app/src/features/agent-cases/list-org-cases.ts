@@ -404,27 +404,26 @@ const syncSeed = () =>
   live() && !syncReady() ? liveSyncSeed({ data: ["case"] }) : null;
 
 /**
- * What the case list needs besides the cases: the person's case access, and
+ * What the case list needs besides the cases: the person's case rights, and
  * with `agentSlug`, the agent itself; live, also the people and groups cases
- * name and the first sync frames, all in one API call. None of it depends on
- * the search, so a view or filter change runs no loader.
+ * name and the first sync frames (cases and agents), all in one API call.
+ * None of it depends on the search, so a view or filter change runs no
+ * loader, and the agents the rights meet are synced rows, so no deploy or
+ * agent setting change does either.
  */
 export async function loadCasesPage(agentSlug: string | null = null) {
   if (!live()) {
-    const [agent, access] = await Promise.all([
-      agentSlug ? getCaseAgent(agentSlug) : null,
-      getCaseAccess(),
-    ]);
+    const rights: CaseRights = { canAssign: true, operates: "all" };
     return {
-      agent,
-      access,
+      agent: agentSlug ? await getCaseAgent(agentSlug) : null,
+      rights,
       directory: null,
       seed: null,
       seeded: seededCaseTable(),
     };
   }
   const page = await liveCasesPage({
-    data: { need: syncReady() ? [] : ["case"], agent: agentSlug },
+    data: { need: syncReady() ? [] : ["case", "agent"], agent: agentSlug },
   });
   return {
     agent:
@@ -436,7 +435,7 @@ export async function loadCasesPage(agentSlug: string | null = null) {
               ? toOrgAgentDetail(page.agent, page.agent.production)
               : null,
           ),
-    access: page.access,
+    rights: page.rights,
     directory: page.directory,
     seed: page.frames,
     seeded: null,

@@ -9,6 +9,7 @@ import { useSyncedRows } from "../../lib/sync/synced-rows";
 import { seedRows, useSyncConnection } from "../../lib/sync/connection";
 import { useIdleSyncConnection } from "../../lib/sync/notice";
 import { useOrganizationId } from "../auth/auth-context";
+import { startableAgents, type CaseRights } from "../agent-cases/case-api";
 import type { OrgAgentDetail } from "./list-org-agents";
 
 /** An agent row as the app's agent: addressed by slug. */
@@ -48,6 +49,35 @@ export function useOrgAgents(
         .map(toOrgAgent)
         .sort((a, b) => a.name.localeCompare(b.name)),
     [rows],
+  );
+}
+
+/**
+ * The agents, by slug, whose cases the person may start: `rights` met with
+ * the synced agents that aren't archived, so a deploy or an agent setting
+ * reloads nothing. `seeded` dev states meet their seeded agents instead and
+ * open no connection.
+ */
+export function useStartAgents(
+  rights: CaseRights,
+  seed: readonly ServerMessage[] | null,
+  seeded: readonly string[] | null,
+): readonly string[] {
+  const organizationId = useOrganizationId();
+  const connection = useSyncConnection(seeded ? null : organizationId, seed);
+  const agentSeed = useMemo(() => seedRows(seed, "agent"), [seed]);
+  const rows = useSyncedRows(connection?.agents ?? null, agentSeed);
+  return useMemo(
+    () =>
+      startableAgents(
+        rights,
+        seeded ??
+          rows
+            .filter((row) => !row.archived)
+            .map((row) => row.slug)
+            .sort(),
+      ),
+    [rights, seeded, rows],
   );
 }
 

@@ -10,23 +10,23 @@ import {
 import { loadCasesPage } from "../../features/agent-cases/list-org-cases";
 
 export const Route = createFileRoute("/cases/")({
-  // Live, the cases are synced rows; the case access and directory the
-  // loader adds reload when grants, groups or the agents change.
+  // Live, the cases and agents are synced rows; the case rights and
+  // directory the loader adds reload when grants or groups change.
   staticData: {
     ownsHeader: true,
-    notices: () => ["directory", "settings:groups", "agents"],
+    notices: () => ["directory", "settings:groups"],
   },
   validateSearch: (search: Record<string, unknown>): CasesSearchParams =>
     casesSearchForUrl(parseCasesSearch(search)),
   loader: async () => {
-    const { access, directory, seed, seeded } = await loadCasesPage();
-    return { access, directory, seed, seeded };
+    const { rights, directory, seed, seeded } = await loadCasesPage();
+    return { rights, directory, seed, seeded };
   },
   component: CasesIndexPage,
 });
 
 function CasesIndexPage() {
-  const { access, directory, seed, seeded } = Route.useLoaderData();
+  const { rights, directory, seed, seeded } = Route.useLoaderData();
   const search = parseCasesSearch(Route.useSearch());
   const navigate = Route.useNavigate();
 
@@ -42,7 +42,7 @@ function CasesIndexPage() {
       seed={seed}
       seeded={seeded}
       search={search}
-      startAgents={access.startAgents}
+      rights={rights}
     />
   );
 }

@@ -63,6 +63,7 @@ import { Toolbar, ToolbarButton } from "../../components/toolbar";
 import { useHotkeys } from "../../components/use-hotkeys";
 import { AgentPage } from "../agents/agent-page";
 import type { OrgAgentDetail } from "../agents/list-org-agents";
+import { useStartAgents } from "../agents/live-agents";
 import { SettingsSearchField } from "../settings/kit";
 import {
   awaitingPhrase,
@@ -94,6 +95,8 @@ import {
   caseListPage,
   type CaseListPage,
 } from "./list-org-cases";
+import type { CaseRights } from "./case-api";
+import { SEED_AGENTS } from "./case-seed";
 import { useOrgCases, type CaseDirectory } from "./live-cases";
 import type { ServerMessage } from "@preprocess/sync/protocol";
 
@@ -801,12 +804,12 @@ export function CaseInbox({
   search,
   onSearchChange,
   agent,
-  startAgents,
+  rights,
 }: Readonly<{
   /** Shows one agent's cases inside its page, under its Cases section. */
   agent?: OrgAgentDetail;
-  /** The agents the person may start cases for; the Add button shows for them. */
-  startAgents: readonly string[];
+  /** The person's case rights; the Add button shows for the agents they start. */
+  rights: CaseRights;
   /** Seeded dev scenarios' cases; null reads the organization's live cases. */
   seeded: readonly Case[] | null;
   /** The route's people and groups for live cases. */
@@ -824,6 +827,7 @@ export function CaseInbox({
     directory,
     seed,
   );
+  const startAgents = useStartAgents(rights, seed, seeded ? SEED_AGENTS : null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const [collapsed, toggleGroup] = useCollapsedGroups(search.group);
