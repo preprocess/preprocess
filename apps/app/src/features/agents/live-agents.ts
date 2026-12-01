@@ -9,7 +9,12 @@ import { useSyncedRows } from "../../lib/sync/synced-rows";
 import { seedRows, useSyncConnection } from "../../lib/sync/connection";
 import { useIdleSyncConnection } from "../../lib/sync/notice";
 import { useOrganizationId } from "../auth/auth-context";
-import { startableAgents, type CaseRights } from "../agent-cases/case-api";
+import {
+  startableAgents,
+  type CaseAccess,
+  type CaseRights,
+} from "../agent-cases/case-api";
+import { useSettled } from "../../lib/use-settled";
 import type { OrgAgentDetail } from "./list-org-agents";
 
 /** An agent row as the app's agent: addressed by slug. */
@@ -53,32 +58,36 @@ export function useOrgAgents(
 }
 
 /**
- * The agents, by slug, whose cases the person may start: `rights` met with
- * the synced agents that aren't archived, so a deploy or an agent setting
- * reloads nothing. `seeded` dev states meet their seeded agents instead and
- * open no connection.
+ * The agents, by slug, whose cases a case list lets the person start. With
+ * the page folds on, the loader hands over `rights`, met here with the
+ * synced agents that aren't archived, so a deploy or an agent setting
+ * reloads nothing; otherwise it hands over `access`, which lists them.
  */
 export function useStartAgents(
-  rights: CaseRights,
+  page:
+    | { readonly rights: CaseRights | Promise<CaseRights> }
+    | { readonly access: CaseAccess | Promise<CaseAccess> },
   seed: readonly ServerMessage[] | null,
-  seeded: readonly string[] | null,
 ): readonly string[] {
+  const folded = "rights" in page;
+  const settled = useSettled<CaseRights | CaseAccess>(
+    folded ? page.rights : page.access,
+  );
   const organizationId = useOrganizationId();
-  const connection = useSyncConnection(seeded ? null : organizationId, seed);
+  const connection = useSyncConnection(folded ? organizationId : null, seed);
   const agentSeed = useMemo(() => seedRows(seed, "agent"), [seed]);
   const rows = useSyncedRows(connection?.agents ?? null, agentSeed);
-  return useMemo(
-    () =>
-      startableAgents(
-        rights,
-        seeded ??
-          rows
-            .filter((row) => !row.archived)
-            .map((row) => row.slug)
-            .sort(),
-      ),
-    [rights, seeded, rows],
-  );
+  return useMemo(() => {
+    if (settled === null) return [];
+    if ("startAgents" in settled) return settled.startAgents;
+    return startableAgents(
+      settled,
+      rows
+        .filter((row) => !row.archived)
+        .map((row) => row.slug)
+        .sort(),
+    );
+  }, [settled, rows]);
 }
 
 /** The agent as its synced row has it now, else as the page loaded it. */

@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentScenario } from "../../scenarios/current-scenario";
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError, apiFetch, orgApi } from "../auth/client";
+import { billingQuery } from "../billing/billing-api";
 import { seededRemovedGroups } from "../settings/directory-sync-api";
 import type { RemovedGroup } from "../settings/directory-sync-seed";
 import type { License } from "../settings/license-seed";
 import { useAdministers, useOwns } from "../settings/use-role";
-import { buildNotices, seededNotices, type Billing } from "./notices";
+import { buildNotices, seededNotices } from "./notices";
 
 const DISMISSED = ["notice-dismissals"];
 
@@ -21,18 +22,8 @@ export function useNotices() {
   const administers = useAdministers();
   const owner = useOwns();
   const billing = useQuery({
-    queryKey: ["billing", organizationId],
-    meta: { notices: ["settings:billing"] },
+    ...billingQuery(organizationId),
     enabled: !seeded,
-    queryFn: async () => {
-      try {
-        return await orgApi<Billing>(organizationId, "/billing");
-      } catch (cause) {
-        // Billing is off here.
-        if (cause instanceof ApiError && cause.status === 404) return null;
-        throw cause;
-      }
-    },
   });
   // Self-hosted only: our cloud answers 404. Members never ask.
   const license = useQuery({

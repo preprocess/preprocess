@@ -42,7 +42,8 @@ export function useCanAdminister() {
  */
 export function useCanDeploy() {
   const canAdminister = useCanAdminister();
-  return canAdminister || useInDevelopersGroup(!canAdminister) === true;
+  const developer = useInDevelopersGroup(!canAdminister);
+  return canAdminister || developer === true;
 }
 
 /**

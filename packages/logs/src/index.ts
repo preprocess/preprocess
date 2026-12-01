@@ -125,6 +125,7 @@ export const toRecord = (event: WideEvent): LogRecord | null => {
     service: _service,
     environment: _environment,
     duration: _duration,
+    isolateRequest: _isolateRequest,
     durationMs,
     agentId,
     deploymentId,
@@ -203,6 +204,11 @@ export const initLogs = (
   });
 };
 
+// Requests this isolate has started, counting from 1, so a request's wide
+// event says whether it paid for a new isolate.
+let started = 0;
+export const isolateRequest = () => ++started;
+
 // A Worker's fetch with one wide event per request, for the Workers whose
 // routes are not Hono's (the app and docs). They keep no run log, so the
 // event only goes to PostHog, where configured.
@@ -220,6 +226,7 @@ export const withRequestEvents = <E extends PostHogEnv>(
     log.set({
       route: routeOf(pathname),
       traffic: trafficOf(pathname, request.headers.get("user-agent")),
+      isolateRequest: isolateRequest(),
     });
     return fetch(request, env, ctx);
   }).fetch;

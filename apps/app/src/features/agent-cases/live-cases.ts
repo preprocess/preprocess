@@ -23,6 +23,8 @@ import { SEEDED_LIST_OPTIONS, type CaseListOptions } from "./list-org-cases";
 
 export type CaseDirectory = Awaited<ReturnType<typeof liveCaseDirectory>>;
 
+const NO_DIRECTORY: CaseDirectory = { groups: [], members: [] };
+
 export type OrgCases = {
   readonly cases: readonly Case[];
   /** False until the first snapshot (and the people it names) arrived. */
@@ -65,12 +67,14 @@ export function toCase(
 
 /**
  * Every case the person may see; `seeded` replaces live sync in dev states.
- * `directory` is the route's copy of the people and groups, and `seed` the
- * route's first sync frames, so the page renders with its rows.
+ * `directory` is the route's copy of the people and groups, or the read
+ * the route deferred, and `seed` the route's first sync frames, so the page
+ * renders with its rows. Until the tab holds the people and groups, rows show
+ * without their names.
  */
 export function useOrgCases(
   seeded: readonly Case[] | null,
-  directory: CaseDirectory | null,
+  directory: CaseDirectory | Promise<CaseDirectory> | null,
   seed: readonly ServerMessage[] | null,
 ): OrgCases {
   const organizationId = useOrganizationId();
@@ -82,8 +86,10 @@ export function useOrgCases(
   const key = ["case-directory", organizationId];
   const people = useQuery({
     queryKey: key,
-    queryFn: () => liveCaseDirectory(),
-    initialData: directory ?? undefined,
+    queryFn: () =>
+      directory instanceof Promise ? directory : liveCaseDirectory(),
+    initialData:
+      directory instanceof Promise ? undefined : (directory ?? undefined),
     enabled: connection !== null,
     staleTime: Number.POSITIVE_INFINITY,
     meta: { notices: ["directory"] },
@@ -91,10 +97,12 @@ export function useOrgCases(
   const groups = people.data?.groups;
   const cases = useMemo(
     () =>
-      people.data
-        ? rows.map((row) => toCase(organizationId, row, people.data))
+      people.data || directory instanceof Promise
+        ? rows.map((row) =>
+            toCase(organizationId, row, people.data ?? NO_DIRECTORY),
+          )
         : [],
-    [rows, people.data, organizationId],
+    [rows, people.data, directory, organizationId],
   );
   const options = useMemo(
     () => ({ awaiting: groups?.map((g) => g.name) ?? [], assignment: [] }),

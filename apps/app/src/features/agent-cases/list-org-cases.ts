@@ -9,6 +9,7 @@ import {
   liveAssigneeCandidates,
   liveCase,
   liveCaseAccess,
+  liveCaseRights,
   liveCaseRoom,
   liveCaseRoomPage,
   liveSetAssignees,
@@ -42,7 +43,10 @@ import {
   type OrgAgentDetail,
   toOrgAgentDetail,
 } from "../agents/list-org-agents";
-import { syncReady } from "../../lib/sync/connection";
+import { activeOrganization } from "../../lib/active-organization";
+import { pageFolds } from "../../lib/page-folds";
+import { openSyncConnection, syncReady } from "../../lib/sync/connection";
+import { toOrgAgent as syncedOrgAgent } from "../agents/live-agents";
 import { currentScenario } from "../../scenarios/current-scenario";
 import type { ScenarioState } from "../../scenarios/scenarios";
 
@@ -404,23 +408,52 @@ const syncSeed = () =>
   live() && !syncReady() ? liveSyncSeed({ data: ["case"] }) : null;
 
 /**
- * What the case list needs besides the cases: the person's case rights, and
- * with `agentSlug`, the agent itself; live, also the people and groups cases
- * name and the first sync frames (cases and agents), all in one API call.
- * None of it depends on the search, so a view or filter change runs no
- * loader, and the agents the rights meet are synced rows, so no deploy or
- * agent setting change does either.
+ * What the case list needs besides the cases: the person's case access, and
+ * with `agentSlug`, the agent itself. None of it depends on the search, so
+ * a view or filter change runs no loader. With the page folds on
+ * (lib/page-folds.ts), live, it reads them in one API call instead.
  */
 export async function loadCasesPage(agentSlug: string | null = null) {
-  if (!live()) {
-    const rights: CaseRights = { canAssign: true, operates: "all" };
-    return {
-      agent: agentSlug ? await getCaseAgent(agentSlug) : null,
-      rights,
-      directory: null,
-      seed: null,
-      seeded: seededCaseTable(),
-    };
+  if (live() && (await pageFolds())) return foldedCasesPage(agentSlug);
+  const [agent, access, directory, seed] = await Promise.all([
+    agentSlug ? getCaseAgent(agentSlug) : null,
+    getCaseAccess(),
+    caseDirectory(),
+    syncSeed(),
+  ]);
+  return { agent, access, directory, seed, seeded: seededCaseTable() };
+}
+
+/** An agent from the tab's synced rows, or null when they don't hold it. */
+function syncedAgent(slug: string): OrgAgentDetail | null {
+  const organizationId = activeOrganization();
+  const row = organizationId
+    ? openSyncConnection(organizationId)
+        ?.agents.rows()
+        .find((agent) => agent.slug === slug)
+    : undefined;
+  return row ? syncedOrgAgent(row) : null;
+}
+
+/**
+ * The live case list's reads in one API call: the person's case rights, the
+ * people and groups cases name, with `agentSlug` the agent, and the first
+ * sync frames, agents' with cases'. A navigation in a tab that holds synced
+ * rows, and the agent's row with `agentSlug`, doesn't wait for that call:
+ * the page paints from the tab's rows, and rights and the directory follow
+ * as promises. The rights meet the synced agents (useStartAgents), so no
+ * agent notice reloads the page.
+ */
+async function foldedCasesPage(agentSlug: string | null) {
+  const agent = agentSlug === null ? null : syncedAgent(agentSlug);
+  if (syncReady() && (agentSlug === null || agent)) {
+    const page = liveCasesPage({ data: { need: [], agent: null } });
+    const rights = page.then((read) => read.rights);
+    const directory = page.then((read) => read.directory);
+    // Their failures show where the page reads them, not as unhandled ones.
+    rights.catch(() => undefined);
+    directory.catch(() => undefined);
+    return { agent, rights, directory, seed: null, seeded: null };
   }
   const page = await liveCasesPage({
     data: { need: syncReady() ? [] : ["case", "agent"], agent: agentSlug },
@@ -449,10 +482,17 @@ export async function loadCasesPage(agentSlug: string | null = null) {
  */
 export async function loadAgentsPage() {
   if (live()) {
-    const page = await liveAgentsPage({
-      data: syncReady() ? [] : ["agent"],
-    });
-    return { rights: page.rights, seed: page.frames, seeded: null };
+    if (await pageFolds()) {
+      const page = await liveAgentsPage({
+        data: syncReady() ? [] : ["agent"],
+      });
+      return { rights: page.rights, seed: page.frames, seeded: null };
+    }
+    const [rights, seed] = await Promise.all([
+      liveCaseRights(),
+      syncReady() ? null : liveSyncSeed({ data: ["agent"] }),
+    ]);
+    return { rights, seed, seeded: null };
   }
   const rights: CaseRights = { canAssign: true, operates: [...SEED_AGENTS] };
   return { rights, seed: null, seeded: await listOrgAgents() };

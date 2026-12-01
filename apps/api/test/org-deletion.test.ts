@@ -123,6 +123,8 @@ const seed = async (name: string): Promise<Seeded> => {
   await runInDurableObject(nightly, async (_: unknown, state) => {
     const runs =
       (await state.storage.get<Record<string, { next: string }>>("runs"))!;
+    for (const run of Object.values(runs))
+      run.next = "2100-01-01T00:00:00.000Z";
     runs["nightly-reconcile"]!.next = "2026-11-20T07:00:00.000Z";
     await state.storage.put("runs", runs);
     await state.storage.setAlarm(Date.parse("2100-01-01T00:00:00.000Z"));

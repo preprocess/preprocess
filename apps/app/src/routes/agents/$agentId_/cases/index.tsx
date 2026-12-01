@@ -8,34 +8,37 @@ import {
   patchCasesSearch,
   type CasesSearchParams,
 } from "../../../../features/agent-cases/case-inbox-search";
+import { casesPageNotices } from "../../../../features/agent-cases/case-list-notices";
 import { loadCasesPage } from "../../../../features/agent-cases/list-org-cases";
+import { useStartAgents } from "../../../../features/agents/live-agents";
 
 // Not nested under /agents/$agentId: seeded cases name agents the API
 // doesn't have, so this page loads its agent through loadCasesPage.
 export const Route = createFileRoute("/agents/$agentId_/cases/")({
-  // Live, the cases and agents are synced rows; the case rights and
-  // directory the loader adds reload when grants or groups change.
+  // Live, the cases are synced rows; the case access and directory the
+  // loader adds reload when grants, groups or the agents change, or with
+  // the page folds on, when grants or groups do (casesPageNotices).
   staticData: {
     ownsHeader: true,
-    notices: () => ["directory", "settings:groups"],
+    notices: ({ loaderData }) => casesPageNotices(loaderData),
   },
   validateSearch: (search: Record<string, unknown>): CasesSearchParams =>
     casesSearchForUrl(parseCasesSearch(search)),
   loader: async ({ params }) => {
-    const { agent, rights, directory, seed, seeded } = await loadCasesPage(
-      params.agentId,
-    );
+    const { agent, ...page } = await loadCasesPage(params.agentId);
     if (!agent) throw notFound();
-    return { agent, rights, directory, seed, seeded };
+    return { ...page, agent };
   },
   component: AgentCasesPage,
   notFoundComponent: AgentNotFound,
 });
 
 function AgentCasesPage() {
-  const { agent, rights, directory, seed, seeded } = Route.useLoaderData();
+  const page = Route.useLoaderData();
+  const { agent } = page;
   const search = parseCasesSearch(Route.useSearch());
   const navigate = Route.useNavigate();
+  const startAgents = useStartAgents(page, page.seed);
 
   return (
     <CaseInbox
@@ -46,11 +49,11 @@ function AgentCasesPage() {
           replace: meta?.replace ?? true,
         });
       }}
-      directory={directory}
-      seed={seed}
-      seeded={seeded}
+      directory={page.directory}
+      seed={page.seed}
+      seeded={page.seeded}
       search={{ ...search, agent: [agent.id] }}
-      rights={rights}
+      startAgents={startAgents}
     />
   );
 }
