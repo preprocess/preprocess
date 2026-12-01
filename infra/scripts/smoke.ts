@@ -2,6 +2,9 @@
 // usable on any stage). OUTPUTS is the JSON scripts/stage.ts printed.
 //
 // 1. The API answers its health check and the app serves its sign-in page.
+//    A stage with its own app host (src/stages.ts stageAppDomains) must be
+//    served there, not on workers.dev: staging runs on production's zone so
+//    it takes the same custom domain and zone routes (PRE-205).
 // 2. Auth round trip through the app's origin (the app forwards /api/auth to
 //    the API): sign in as the stage's smoke-test user, signing up on the
 //    first run, then read the session back.
@@ -35,6 +38,8 @@ import { appendFileSync } from "node:fs";
 import path from "node:path";
 
 import { buildSync } from "esbuild";
+
+import { isStage, stageAppDomains } from "../src/stages.ts";
 
 const { app, api } = JSON.parse(process.env.OUTPUTS ?? "{}") as {
   app?: string;
@@ -115,8 +120,12 @@ const call = async <T = unknown>(
   return { status: response.status, text, body: json as T };
 };
 
-// 1. Health. A new workers.dev subdomain can take a while to answer, and the
-// API's and the app's become reachable independently, so wait for both.
+// 1. Health. A new workers.dev subdomain or custom domain (its certificate)
+// can take a few minutes to answer, and the API's and the app's become
+// reachable independently, so wait for both.
+const zoneHost = isStage(stage) ? stageAppDomains[stage] : undefined;
+if (zoneHost && new URL(app).host !== zoneHost)
+  fail(`${stage} must serve the app on ${zoneHost}, not ${new URL(app).host}`);
 const signIn = new URL("/sign-in", app).href;
 for (const [what, url] of [
   ["API health check", api],
@@ -127,7 +136,7 @@ for (const [what, url] of [
       .then((r) => r.status)
       .catch(() => 0);
     if (status === 200) break;
-    if (attempt > 30)
+    if (attempt > 150)
       fail(`${what} at ${url} never answered 200 (last: ${status})`);
     await sleep(2000);
   }

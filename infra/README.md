@@ -54,15 +54,20 @@ Every stage deploys the whole product, the same way:
 - Postgres through two Hyperdrive configs (caching off), with every file in
   `packages/db/migrations` applied before any Worker is updated.
 
-Stages differ only in their database (above) and hostname. Previews and staging
-are served on workers.dev and need no DNS. Production serves the app on
-`APP_DOMAIN` and the docs site (`apps/docs`) on `DOCS_DOMAIN` when they are set;
-the docs' API reference points at the app's origin. Its values (hostname,
-database, credentials) come from the deploy environment, so our cloud's
-production configuration stays private; a self-hosted install sets its own. On
-staging and production the database, the file, audit, runs and bundles buckets
-and the secrets master key are protected: a plan that would delete or replace
-them fails.
+Stages differ only in their database (above) and hostname. Previews are served
+on workers.dev and need no DNS. Production serves the app on `APP_DOMAIN` and
+the docs site (`apps/docs`) on `DOCS_DOMAIN` when they are set; the docs' API
+reference points at the app's origin. Staging serves the app on
+`app-staging.preprocess.com` (`stageAppDomains` in `src/stages.ts`), a custom
+domain on production's zone, so it runs the same zone path production does; a
+workers.dev preview can't, because workers.dev has no zone routes. Its docs stay
+on workers.dev. Staging's deploy token therefore needs Zone Read, Workers Routes
+Edit and DNS Edit on `preprocess.com`, and the smoke test fails if staging's app
+is served anywhere but that host. Its values (hostname, database, credentials)
+come from the deploy environment, so our cloud's production configuration stays
+private; a self-hosted install sets its own. On staging and production the
+database, the file, audit, runs and bundles buckets and the secrets master key
+are protected: a plan that would delete or replace them fails.
 
 Because migrations run while the previous Workers still serve, every migration
 must work with both the old and the new code (expand, then contract; see

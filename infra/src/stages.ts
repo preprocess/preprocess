@@ -146,6 +146,21 @@ export const githubSecrets = [
 export const googleVars = ["GOOGLE_CLIENT_ID"] as const;
 export const googleSecrets = ["GOOGLE_CLIENT_SECRET"] as const;
 
+// The app's hostname on a stage of our cloud whose deploy environment sets no
+// APP_DOMAIN. Production's comes from its private deploy environment and is
+// not listed here. Staging serves on a host of production's zone, so it runs
+// the same custom domain and zone routes production does instead of
+// workers.dev, which has no zone routes (PRE-205). Previews stay on
+// workers.dev.
+export const stageAppDomains: Partial<Record<Stage, string>> = {
+  staging: "app-staging.preprocess.com",
+};
+
+// The app's hostname for a stage: the deploy environment's APP_DOMAIN, else
+// the stage's own from stageAppDomains, else none (workers.dev).
+export const appDomainFor = (stage: Stage, configured: string) =>
+  configured || stageAppDomains[stage] || "";
+
 // The bot check on sign-in links (PRE-165). Production binds its own
 // Turnstile widget's keys (alchemy.run.ts). Staging and previews bind
 // Cloudflare's documented test keys, which always pass, so the check runs

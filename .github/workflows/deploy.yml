@@ -224,6 +224,42 @@ jobs:
           path: outputs.json
           retention-days: 1
 
+      # Staging's GitHub App delivers its webhooks to the app's origin, which
+      # is staging's own host (infra/src/stages.ts stageAppDomains). Point the
+      # App's webhook there on every deploy, so a host change re-registers it.
+      # The App JWT is minted here from GH_APP_ID and GH_APP_PRIVATE_KEY and
+      # never printed. The App's callback and setup URLs have no API; they are
+      # set in the App's settings. A failure here warns and never blocks.
+      - name: Point the GitHub App's webhook at staging
+        if:
+          steps.deploy.outcome == 'success' && env.GITHUB_APP_ID != '' &&
+          env.GITHUB_APP_PRIVATE_KEY != ''
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          url="$(jq -r .app outputs.json)/v1/github/webhook"
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          key=$(mktemp)
+          chmod 600 "$key"
+          printf '%s\n' "$GITHUB_APP_PRIVATE_KEY" > "$key"
+          now=$(date +%s)
+          header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+          payload=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$GITHUB_APP_ID" | b64url)
+          signature=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$key" | b64url)
+          rm -f "$key"
+          jwt="$header.$payload.$signature"
+          echo "::add-mask::$jwt"
+          current=$(curl -sSf -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/app/hook/config | jq -r .url)
+          if [ "$current" = "$url" ]; then
+            echo "The GitHub App's webhook already points at $url"
+            exit 0
+          fi
+          jq -n --arg url "$url" '{url: $url, content_type: "json"}' |
+            curl -sSf -X PATCH -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" \
+              https://api.github.com/app/hook/config --data-binary @- > /dev/null
+          echo "The GitHub App's webhook now points at $url" | tee -a "$GITHUB_STEP_SUMMARY"
+
   # Its check, "Staging smoke test", is what internal's production deploy
   # requires. It only runs, and so only passes, after a real staging deploy.
   smoke:

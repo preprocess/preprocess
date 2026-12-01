@@ -58,6 +58,7 @@ import {
   apiCrons,
   apiModelSecrets,
   apiSecrets,
+  appDomainFor,
   billingSecrets,
   billingOrgs,
   billingVars,
@@ -332,9 +333,12 @@ export default Alchemy.Stack(
     // creates each Worker before binding, so the cycle deploys.
     const apiRef = yield* Cloudflare.Worker.ref("Api");
 
-    // Production serves the app on APP_DOMAIN; other stages use workers.dev.
-    const appDomain = yield* Config.String("APP_DOMAIN").pipe(
-      Config.withDefault(""),
+    // Production serves the app on APP_DOMAIN and staging on its own host of
+    // the same zone (stageAppDomains), so both get the same custom domain;
+    // previews use workers.dev.
+    const appDomain = appDomainFor(
+      stage,
+      yield* Config.String("APP_DOMAIN").pipe(Config.withDefault("")),
     );
     const docsDomain = yield* Config.String("DOCS_DOMAIN").pipe(
       Config.withDefault(""),
