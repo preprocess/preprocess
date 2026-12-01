@@ -50,14 +50,20 @@ const hears = (
     subscribed!.some((s) => kinds.some((kind) => noticeMatches(s, kind))));
 
 /**
- * Runs `subscribe` once the browser is idle after hydration, so opening the
- * socket never delays a page's first paint or first interaction.
+ * Opens the organization's connection once the browser is idle after
+ * hydration, then runs `subscribe` with it, so opening the socket never
+ * delays a page's first paint or first interaction.
  */
-function whenIdle(subscribe: () => (() => void) | undefined) {
+function whenIdle(
+  organizationId: string,
+  subscribe: (connection: SyncConnection) => (() => void) | undefined,
+) {
   let unsubscribe: (() => void) | undefined;
   let cancelled = false;
   const run = () => {
-    if (!cancelled) unsubscribe = subscribe();
+    void syncConnection(organizationId).then((connection) => {
+      if (!cancelled && connection) unsubscribe = subscribe(connection);
+    });
   };
   const handle =
     typeof requestIdleCallback === "function"
@@ -85,8 +91,8 @@ export function useIdleSyncConnection(
   );
   useEffect(() => {
     if (!organizationId) return;
-    return whenIdle(() => {
-      setConnection(syncConnection(organizationId));
+    return whenIdle(organizationId, (opened) => {
+      setConnection(opened);
       return undefined;
     });
   }, [organizationId]);
@@ -103,8 +109,8 @@ export function useSyncNotice(
   latest.current = { kinds, onChange };
   useEffect(
     () =>
-      whenIdle(() =>
-        syncConnection(organizationId)?.onNotice((changed) => {
+      whenIdle(organizationId, (connection) =>
+        connection.onNotice((changed) => {
           if (hears(latest.current.kinds, changed)) latest.current.onChange();
         }),
       ),
@@ -124,8 +130,8 @@ export function useSyncNotices(
   const router = useRouter();
   useEffect(() => {
     if (!organizationId) return;
-    return whenIdle(() =>
-      syncConnection(organizationId)?.onNotice((kinds) => {
+    return whenIdle(organizationId, (connection) =>
+      connection.onNotice((kinds) => {
         void queryClient.invalidateQueries({
           predicate: (query) => hears(query.meta?.notices, kinds),
         });

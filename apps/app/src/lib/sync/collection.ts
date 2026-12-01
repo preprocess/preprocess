@@ -1,10 +1,11 @@
 // The one place the app touches TanStack DB (pinned to 1.0.0-rc.1.6 while it
 // is a release candidate; docs/design/11-live-sync.md). Synced rows live in a
 // collection that only the sync connection writes, and components read them
-// with useSyncedRows. Replacing TanStack DB means rewriting this file only.
+// with useSyncedRows (synced-rows.ts). Replacing TanStack DB means rewriting
+// this file only. Only the sync socket (socket.ts) imports it, so it loads in
+// the browser alone.
 
 import { createCollection } from "@tanstack/db";
-import { useCallback, useRef, useSyncExternalStore } from "react";
 
 type Writer<T extends { id: string }> = {
   begin: (options?: { snapshot?: boolean }) => void;
@@ -26,11 +27,15 @@ export type SyncedCollection<T extends { id: string }> = {
   ): void;
   /** The first snapshot is in. */
   markReady(): void;
-  /** @internal for useSyncedRows. */
-  readonly collection: ReturnType<typeof createSyncedRows<T>>["collection"];
+  /** Every row now. */
+  rows(): readonly T[];
+  /** Calls `changed` once per committed change; returns the unsubscribe. */
+  subscribe(changed: () => void): () => void;
 };
 
-const createSyncedRows = <T extends { id: string }>(id: string) => {
+export function createSyncedCollection<T extends { id: string }>(
+  id: string,
+): SyncedCollection<T> {
   let writer: Writer<T> | null = null;
   const collection = createCollection<T, string>({
     id,
@@ -43,18 +48,10 @@ const createSyncedRows = <T extends { id: string }>(id: string) => {
       },
     },
   });
-  return { collection, writer: () => writer };
-};
-
-export function createSyncedCollection<T extends { id: string }>(
-  id: string,
-): SyncedCollection<T> {
-  const { collection, writer } = createSyncedRows<T>(id);
   let ready = false;
   return {
-    collection,
     apply(upserts, deletes, reset) {
-      const w = writer();
+      const w = writer;
       if (!w) throw new Error("synced collection is not syncing");
       if (!reset && upserts.length === 0 && deletes.length === 0) return;
       w.begin(reset ? { snapshot: true } : undefined);
@@ -72,42 +69,12 @@ export function createSyncedCollection<T extends { id: string }>(
     markReady() {
       if (ready) return;
       ready = true;
-      writer()?.markReady();
+      writer?.markReady();
     },
-  };
-}
-
-const NONE: readonly never[] = [];
-
-/**
- * Every row, kept current as frames arrive. `serverRows` are the seed's rows
- * the page was rendered with, which hydration reads.
- */
-export function useSyncedRows<T extends { id: string }>(
-  synced: SyncedCollection<T> | null,
-  serverRows: readonly T[] = NONE,
-): readonly T[] {
-  // One array per committed change, so React re-renders once per frame.
-  const cache = useRef<{ for: unknown; rows: readonly T[] } | null>(null);
-  const subscribe = useCallback(
-    (changed: () => void) => {
-      if (!synced) return () => {};
-      const subscription = synced.collection.subscribeChanges(() => {
-        cache.current = null;
-        changed();
-      });
+    rows: () => collection.toArray,
+    subscribe(changed) {
+      const subscription = collection.subscribeChanges(changed);
       return () => subscription.unsubscribe();
     },
-    [synced],
-  );
-  const snapshot = () => {
-    if (!synced) return NONE;
-    if (cache.current?.for !== synced)
-      cache.current = {
-        for: synced,
-        rows: synced.collection.toArray as unknown as readonly T[],
-      };
-    return cache.current.rows;
   };
-  return useSyncExternalStore(subscribe, snapshot, () => serverRows);
 }

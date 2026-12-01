@@ -6,7 +6,7 @@
 import type { ServerMessage, SyncInboxItem } from "@preprocess/sync/protocol";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
-import { useSyncedRows } from "../../lib/sync/collection";
+import { useSyncedRows } from "../../lib/sync/synced-rows";
 import {
   seedHolds,
   seedRows,
