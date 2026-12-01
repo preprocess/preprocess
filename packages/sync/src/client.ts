@@ -22,8 +22,11 @@ export type SyncStore = {
   ): void;
   /** The snapshot or catch-up finished; rows of `entities` are now current. */
   ready(entities: readonly SyncEntity[]): void;
-  /** Data that isn't synced row by row changed (protocol `changed`). */
-  changed(kinds: readonly ChangeKind[]): void;
+  /**
+   * Data that isn't synced row by row changed (protocol `changed`), by the
+   * write of `origin` when the notice names one.
+   */
+  changed(kinds: readonly ChangeKind[], origin?: string): void;
 };
 
 export type SyncClientState = {
@@ -137,7 +140,7 @@ export class SyncClient {
         if (message.access !== undefined) this.#access = message.access;
         return;
       case "changed":
-        this.store.changed(message.kinds);
+        this.store.changed(message.kinds, message.origin);
         return;
       case "directory":
         this.store.changed(["directory"]);

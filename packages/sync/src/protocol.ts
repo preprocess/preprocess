@@ -194,6 +194,28 @@ export type SettingsArea = (typeof SETTINGS_AREAS)[number];
 export type ChangeKind =
   "directory" | `${AgentArea}:${string}` | `settings:${SettingsArea}`;
 
+/**
+ * Sent with a write by the browser tab that made it: a random id per tab,
+ * which names the tab and nothing else. The notice for that write carries it
+ * back as `origin`, so the tab that already refreshed from the write's
+ * response can skip it.
+ */
+export const WRITE_ORIGIN_HEADER = "x-preprocess-origin";
+
+/** Up to 64 letters, digits, `-` or `_`; anything else is ignored. */
+export const writeOrigin = (value: string | null | undefined) =>
+  value && /^[\w-]{1,64}$/.test(value) ? value : undefined;
+
+/**
+ * On a successful write's response: the kinds its notice announces, separated
+ * by spaces, so the writer refreshes them at once.
+ */
+export const CHANGED_HEADER = "x-preprocess-changed";
+
+/** The kinds a write's response names in `CHANGED_HEADER`. */
+export const changedKinds = (value: string | null | undefined) =>
+  (value?.split(" ").filter(Boolean) ?? []) as ChangeKind[];
+
 export type ClientMessage =
   /**
    * Start, or start again after a gap. With the epoch and cursor the client
@@ -265,8 +287,16 @@ export type ServerMessage =
   /**
    * Data that isn't synced row by row changed: refetch what shows it.
    * Postgres stays the source of truth; a lost notice only delays a refresh.
+   * `origin`: the `WRITE_ORIGIN_HEADER` of the one write every kind here came
+   * from, sent only to that writer's own connections. A notice that merges
+   * several writes, or one sent without a write, has none, so a client skips
+   * only what its own write already refreshed.
    */
-  | { readonly t: "changed"; readonly kinds: readonly ChangeKind[] }
+  | {
+      readonly t: "changed";
+      readonly kinds: readonly ChangeKind[];
+      readonly origin?: string;
+    }
   /**
    * Servers before change notices sent this for `changed {kinds:
    * ["directory"]}`. Clients accept it until every server sends `changed`.
