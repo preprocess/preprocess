@@ -13,6 +13,16 @@ export const originConnectionLimits = { app: 12, system: 6 } as const;
 
 export const CONNECTION_HEADROOM = 4;
 
+// PlanetScale runs PgBouncer beside Postgres on 6432, in transaction pooling,
+// and its server pool caps the real backends whatever Hyperdrive opens. Every
+// per-request setting is transaction-local (withOrg's set local role and
+// set_config(..., true)), so both Hyperdrive origins can go through it. The
+// migrations and GrantAppRole stay on 5432. Rolled out to staging first
+// (PRE-82).
+export const PGBOUNCER_PORT = 6432;
+
+export const usesPgBouncer = (stage: string) => stage === "staging";
+
 export type ConnectionLimits = { app: number; system: number };
 
 export type ServerConnections = {
