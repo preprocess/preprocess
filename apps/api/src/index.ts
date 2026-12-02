@@ -18,8 +18,40 @@ export { SyncHealth } from "./sync/health.ts";
 // Worker's startup evaluates only the Durable Object classes above.
 export default {
   async fetch(...args: Parameters<typeof app.fetch>) {
-    const { app } = await import("./app.ts");
-    return app.fetch(...args);
+    const [request, env, ctx] = args;
+    const { app, routes, UNMOUNTED } = await import("./app.ts");
+    const { pathname } = new URL(request.url);
+    // Auth, health and the invitation preview mount nothing. A session read
+    // is the first request on a new isolate, and loading route modules in
+    // that request's waitUntil spends the CPU that fails the request.
+    const eager =
+      pathname.startsWith("/api/auth") ||
+      pathname === "/" ||
+      pathname === "/v1/sync/health" ||
+      pathname === "/v1/audit/keys" ||
+      pathname.startsWith("/api/invitations/");
+    if (!eager) await routes.mountFor(pathname);
+    let response = await app.fetch(request, env, ctx);
+    // A GET that missed its prefix can be tried again. A write's body can
+    // be read once, so a missed write prefix is a bug in the prefix list.
+    if (
+      response.headers.get(UNMOUNTED) &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      await response.body?.cancel();
+      await routes.mountAll();
+      response = await app.fetch(request, env, ctx);
+    }
+    if (response.headers.has(UNMOUNTED)) {
+      const headers = new Headers(response.headers);
+      headers.delete(UNMOUNTED);
+      response = new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    return response;
   },
   async scheduled(...args: Parameters<typeof jobs.scheduled>) {
     const { jobs } = await import("./jobs.ts");

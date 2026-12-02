@@ -202,7 +202,9 @@ export const billingOrgs: Partial<
 // organization before everyone gets it. Not secret. A stage not listed sets
 // no FLAG_ORGS, and every flag is off there.
 export const flagOrgs: Partial<Record<Stage, Record<string, string[]>>> = {
-  // PRE-196's page folds, measured on and off in production (PLAT-177).
+  // page-folds is on for everyone (apps/app/src/server/flags.ts). This list is
+  // who may turn it off with the pp_flags cookie, to compare against the old
+  // path on the same deployment (PRE-196).
   production: { "page-folds": ["org_01m8nat34reh5rs2wydb4na562"] },
 };
 // The addresses our test runs sign up with, comma-separated, `*` for any

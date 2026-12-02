@@ -23,44 +23,11 @@ import { authRateLimit, orgRateLimit } from "./rate-limit.ts";
 import type { OrgVariables } from "./caller.ts";
 import type { Env } from "./env.ts";
 import { sendLogs } from "./logs.ts";
-import { agentRoutes } from "./routes/agents.ts";
-import { caseRoutes } from "./routes/cases.ts";
-import { webhookRoutes } from "./routes/webhooks.ts";
-import { inboxRoutes } from "./routes/inbox.ts";
-import { auditRoutes } from "./routes/audit.ts";
-import { groupRoutes } from "./routes/groups.ts";
-import { scimRoutes } from "./routes/scim.ts";
-import { organizationRoutes } from "./routes/organization.ts";
-import { ssoRoutes } from "./routes/sso.ts";
-import { githubCallbacks, githubRoutes } from "./routes/github.ts";
-import { mcpCallback, mcpRoutes } from "./routes/mcp.ts";
-import { secretRoutes } from "./routes/secrets.ts";
-import { guardrailRoutes } from "./routes/guardrails.ts";
-import { sandboxRoutes } from "./routes/sandboxes.ts";
-import { scheduleRoutes } from "./routes/schedules.ts";
-import { settingsRoutes } from "./routes/settings.ts";
-import { spendingRoutes } from "./routes/spending.ts";
-import { retentionRoutes } from "./routes/retention.ts";
-import { licenseRoutes } from "./routes/license.ts";
-import { billingRoutes } from "./routes/billing.ts";
-import { autumnWebhook } from "./routes/autumn.ts";
-import { logRoutes } from "./routes/logs.ts";
-import { runRoutes } from "./routes/runs.ts";
-import { otelRoutes } from "./routes/otel.ts";
-import { evalRoutes } from "./routes/evals.ts";
-import { memoryRoutes } from "./routes/memories.ts";
-import { trainingRoutes, trainingTag } from "./routes/training.ts";
-import { modelRoutes } from "./routes/models.ts";
-import { captureRoutes } from "./routes/capture.ts";
-import { datasetRoutes } from "./routes/datasets.ts";
-import { feedbackRoutes } from "./routes/feedback.ts";
-import { homeRoutes } from "./routes/home.ts";
-import { meRoutes } from "./routes/me.ts";
+import { createMounter, trainingTagFor } from "./mount-routes.ts";
 import { buildTools, handleMcp, type Tool } from "./mcp-server.ts";
 import { syncHealth } from "./sync/health.ts";
 import { writeNotices } from "./sync/notices.ts";
 import { pokeSync } from "./sync/publish.ts";
-import { syncRoutes } from "./sync/route.ts";
 
 const OPENAPI = {
   openapi: "3.1.0",
@@ -235,38 +202,6 @@ orgApi.use(async (c, next) => {
     ),
   );
 });
-orgApi.route("/", syncRoutes);
-orgApi.route("/", organizationRoutes);
-orgApi.route("/", ssoRoutes);
-orgApi.route("/", groupRoutes);
-orgApi.route("/", auditRoutes);
-orgApi.route("/", scimRoutes);
-orgApi.route("/", agentRoutes);
-orgApi.route("/", secretRoutes);
-orgApi.route("/", mcpRoutes);
-orgApi.route("/", caseRoutes);
-orgApi.route("/", githubRoutes);
-orgApi.route("/", spendingRoutes);
-orgApi.route("/", billingRoutes);
-orgApi.route("/", guardrailRoutes);
-orgApi.route("/", sandboxRoutes);
-orgApi.route("/", settingsRoutes);
-orgApi.route("/", retentionRoutes);
-orgApi.route("/", licenseRoutes);
-orgApi.route("/", scheduleRoutes);
-orgApi.route("/", webhookRoutes);
-orgApi.route("/", inboxRoutes);
-orgApi.route("/", logRoutes);
-orgApi.route("/", runRoutes);
-orgApi.route("/", otelRoutes);
-orgApi.route("/", evalRoutes);
-orgApi.route("/", memoryRoutes);
-orgApi.route("/", trainingRoutes);
-orgApi.route("/", modelRoutes);
-orgApi.route("/", captureRoutes);
-orgApi.route("/", datasetRoutes);
-orgApi.route("/", feedbackRoutes);
-orgApi.route("/", homeRoutes);
 
 // The MCP server (src/mcp-server.ts) takes an organization API key, and each
 // tool call is a request to this API with the same key, so the API's own
@@ -318,9 +253,24 @@ v1.get("/sync/health", async (c) => {
   return c.json(health, health.ok ? 200 : 503, { "cache-control": "no-store" });
 });
 v1.route("/orgs/:org", orgApi);
-v1.route("/me", meRoutes);
-v1.route("/", mcpCallback);
-v1.route("/", githubCallbacks);
-v1.route("/", autumnWebhook);
-v1.doc31("/openapi.json", (c) => ({ ...OPENAPI, tags: [trainingTag(c.env)] }));
+v1.doc31("/openapi.json", (c) => ({
+  ...OPENAPI,
+  tags: [trainingTagFor(c.env)],
+}));
 app.route("/v1", v1);
+
+// Mounted per request (mount-routes.ts). A 404 from a path whose modules
+// are not mounted yet carries this header, and the entry tries again after
+// mounting the rest. A handler's own 404 does not.
+export const UNMOUNTED = "x-preprocess-unmounted";
+export const routes = createMounter(
+  v1,
+  app as unknown as Hono<{ Bindings: Env }>,
+);
+const notMounted = (c: Context) => {
+  if (!routes.allMounted()) c.header(UNMOUNTED, "1");
+  return c.text("Not Found", 404);
+};
+app.notFound(notMounted);
+orgApi.notFound(notMounted);
+v1.notFound(notMounted);

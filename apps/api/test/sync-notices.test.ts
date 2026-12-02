@@ -5,13 +5,26 @@
 
 import { orgId, withOrg } from "@preprocess/db/client";
 import { newId } from "@preprocess/db/ids";
-import { agents } from "@preprocess/db/schema/access";
+import {
+  agentGrants,
+  agents,
+  groupMembers,
+  groups,
+} from "@preprocess/db/schema/access";
 import type { ChangeKind } from "@preprocess/sync/protocol";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { Platform } from "../src/platform.ts";
+import { writeNotices } from "../src/sync/notices.ts";
 import { pokeSync } from "../src/sync/publish.ts";
 import { addMember, Client, testEnv } from "./helpers.ts";
-import { createFixture, Tab, waitFor, type Fixture } from "./sync-harness.ts";
+import {
+  createFixture,
+  db,
+  Tab,
+  waitFor,
+  type Fixture,
+} from "./sync-harness.ts";
 
 let f: Fixture;
 let other: Fixture;
@@ -127,6 +140,106 @@ describe("change notices", () => {
     expect(a).toEqual([`evaluations:${f.agents.beta}`]);
     // The Member's groups have no grant on beta.
     expect(m).toEqual([]);
+  });
+
+  it("announce a case write to those who may see the case's agent", async () => {
+    const [alphaCase] = await db(f).addCases("alpha", 1, "Cancel me");
+    const [betaCase] = await db(f).addCases("beta", 1, "Cancel me");
+    await db(f).setStatus([alphaCase!, betaCase!], "queued");
+    // Working a case takes operator access, even for the Owner.
+    const workers = newId("group");
+    await withOrg(testEnv(), orgId(f.org), async (tx) => {
+      await tx.insert(groups).values({
+        id: workers,
+        organizationId: f.org,
+        slug: "workers",
+        name: "Workers",
+      });
+      await tx
+        .insert(groupMembers)
+        .values({ organizationId: f.org, groupId: workers, userId: f.ownerId });
+      await tx.insert(agentGrants).values(
+        [f.agents.alpha, f.agents.beta].map((agentId) => ({
+          organizationId: f.org,
+          agentId,
+          groupId: workers,
+          access: "operator" as const,
+          grantedBy: f.ownerId,
+        })),
+      );
+    });
+    const done = settle(f, [owner, admin, memberTab]);
+    for (const id of [alphaCase, betaCase]) {
+      const cancelled = await f.owner.call(
+        `/v1/orgs/${f.org}/cases/${id}/cancel`,
+        { method: "POST" },
+      );
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(204);
+    }
+    const both = [`cases:${f.agents.alpha}`, `cases:${f.agents.beta}`];
+    const [o, a, m] = await done();
+    expect(o).toEqual(both);
+    expect(a).toEqual(both);
+    // The Member's groups see alpha's cases only.
+    expect(m).toEqual([`cases:${f.agents.alpha}`]);
+  });
+
+  it("name the case's agent for every write the case room makes", async () => {
+    const [id] = await db(f).addCases("alpha", 1, "Room");
+    const params = (name: string) =>
+      ({ id, approval: "apr_1", memory: "mem_1" })[name];
+    const cases = `cases:${f.agents.alpha}`;
+    for (const path of [
+      "messages",
+      "rerun",
+      "cancel",
+      "files",
+      "complete",
+      "answers",
+      "answers/confirm",
+      "answers/accept",
+      "approvals/:approval/approve",
+      "approvals/:approval/reject",
+      "memories/:memory/accept",
+      "memories/:memory/dismiss",
+    ])
+      expect(
+        await writeNotices(
+          testEnv(),
+          orgId(f.org),
+          `/v1/orgs/:org/cases/:id/${path}`,
+          params,
+          () => Promise.resolve(null),
+        ),
+        path,
+      ).toContain(cases);
+  });
+
+  it("announce the runtime's case events to those who may see the agent", async () => {
+    const [alphaCase] = await db(f).addCases("alpha", 1, "Event");
+    const [betaCase] = await db(f).addCases("beta", 1, "Event");
+    const platform = new Platform({} as ExecutionContext, testEnv());
+    const done = settle(f, [owner, admin, memberTab]);
+    for (const [agent, caseId] of [
+      [f.agents.alpha, alphaCase!],
+      [f.agents.beta, betaCase!],
+    ] as const)
+      await platform.caseEvent({
+        organizationId: f.org,
+        agentId: agent,
+        caseId,
+        type: "status",
+        status: "waiting",
+        waitingOn: null,
+        reason: null,
+        answers: null,
+        error: null,
+      });
+    const both = [`cases:${f.agents.alpha}`, `cases:${f.agents.beta}`];
+    const [o, a, m] = await done();
+    expect(o).toEqual(both);
+    expect(a).toEqual(both);
+    expect(m).toEqual([`cases:${f.agents.alpha}`]);
   });
 
   it("tell the writer what changed, and name its tab only to its own connections", async () => {

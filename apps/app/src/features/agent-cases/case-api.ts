@@ -294,6 +294,29 @@ export async function liveCaseRoom(caseId: string): Promise<CaseRoomState> {
   return JSON.parse(await caseRoomJson({ data: caseId })) as CaseRoomState;
 }
 
+const caseWorkJson = createServerFn({ method: "GET" })
+  .validator((caseId: string) => caseId)
+  .handler(async ({ data: caseId }): Promise<string> => {
+    const [room, files] = await Promise.all([
+      caseRoom(caseId),
+      caseFiles(caseId),
+    ]);
+    return JSON.stringify({ room, files });
+  });
+
+/**
+ * The room's work and the case's files in one call: what an open room reads
+ * again on a `cases:<agent>` notice, its own writes' included.
+ */
+export async function liveCaseWork(
+  caseId: string,
+): Promise<{ room: CaseRoomState; files: CaseFile[] }> {
+  return JSON.parse(await caseWorkJson({ data: caseId })) as {
+    room: CaseRoomState;
+    files: CaseFile[];
+  };
+}
+
 /** Changes an answer: edit it, confirm it, or accept the agent's suggestion. */
 export const liveAnswerWrite = createServerFn({ method: "POST" })
   .middleware([staleAfterWrite])
@@ -782,7 +805,7 @@ const syncSeedText = createServerFn({ method: "GET" })
 
 /**
  * A case list's reads in one API call: the first sync frames for `need`
- * (none when the tab holds current rows), the person's case access, the
+ * (none when the tab holds current rows), the person's case rights, the
  * people and groups cases name, and with `agent`, that agent and its
  * production deployment (null when there's no such agent).
  */
@@ -793,11 +816,11 @@ export const liveCasesPage = async ({
 }) =>
   JSON.parse(
     await syncPageText({
-      data: { need, extras: ["access", "directory"], agent },
+      data: { need, extras: ["rights", "directory"], agent },
     }),
   ) as {
     frames: ServerMessage[] | null;
-    access: CaseAccess;
+    rights: CaseRights;
     directory: Awaited<ReturnType<typeof liveCaseDirectory>>;
     agent?: (ApiAgent & { production: ApiDeployment | null }) | null;
   };

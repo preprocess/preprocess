@@ -78,8 +78,9 @@ type Owner = "agent" | "suite" | "run" | "case" | "guardrail-request";
 
 // What a write to each route template (after /v1/orgs/:org) changes:
 // settings pages, and agent areas with the path parameter that names the
-// agent. Writes not listed (cases, inbox, previews) announce nothing here;
-// cases, agents and inbox items reach tabs as synced rows.
+// agent. Case writes announce `cases:<agent>` so an open case room rereads
+// its work; other writes not listed (inbox, previews) announce nothing here,
+// and cases, agents and inbox items reach tabs as synced rows.
 const WRITES: Record<
   string,
   { settings?: SettingsArea[]; agent?: [Owner, ...AgentArea[]] }
@@ -109,13 +110,23 @@ const WRITES: Record<
   "/eval-suites/:suite/cases": { agent: ["suite", "evaluations"] },
   "/eval-suites/:suite/runs": { agent: ["suite", "evaluations"] },
   "/agents/:agent/memories/:memory": { agent: ["agent", "memories"] },
-  "/cases/:id/memories/:memory/accept": { agent: ["case", "memories"] },
-  "/cases/:id/memories/:memory/dismiss": { agent: ["case", "memories"] },
+  "/cases/:id/memories/:memory/accept": {
+    agent: ["case", "cases", "memories"],
+  },
+  "/cases/:id/memories/:memory/dismiss": {
+    agent: ["case", "cases", "memories"],
+  },
   // Corrections feed the agent's capture and datasets.
-  "/cases/:id/answers": { agent: ["case", "training"] },
-  "/cases/:id/answers/confirm": { agent: ["case", "training"] },
-  "/cases/:id/answers/accept": { agent: ["case", "training"] },
-  "/cases/:id/complete": { agent: ["case", "training"] },
+  "/cases/:id/answers": { agent: ["case", "cases", "training"] },
+  "/cases/:id/answers/confirm": { agent: ["case", "cases", "training"] },
+  "/cases/:id/answers/accept": { agent: ["case", "cases", "training"] },
+  "/cases/:id/complete": { agent: ["case", "cases", "training"] },
+  "/cases/:id/messages": { agent: ["case", "cases"] },
+  "/cases/:id/rerun": { agent: ["case", "cases"] },
+  "/cases/:id/cancel": { agent: ["case", "cases"] },
+  "/cases/:id/files": { agent: ["case", "cases"] },
+  "/cases/:id/approvals/:approval/approve": { agent: ["case", "cases"] },
+  "/cases/:id/approvals/:approval/reject": { agent: ["case", "cases"] },
   "/groups": { settings: ["groups"] },
   "/groups/:group": { settings: ["groups"] },
   "/groups/:group/members/:user": { settings: ["groups", "members"] },

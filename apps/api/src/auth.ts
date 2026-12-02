@@ -776,7 +776,11 @@ export const createAuth = (
             .where(sql`lower(${authSchema.user.email}) = lower(${email})`)
             .limit(1);
           if (!known && !(await mayJoin(email))) throw needsInvitation();
-          if (!known && runMode(env).kind === "cloud" && isDisposable(email))
+          if (
+            !known &&
+            runMode(env).kind === "cloud" &&
+            (await isDisposable(email))
+          )
             throw await signupBlocked(env, "disposable");
           if (await ssoRequired(email)) throw useSso();
           if (!smokeTest && !(await takeSignInLink(env, email)))
@@ -930,14 +934,16 @@ export const createAuth = (
         },
         organizationHooks: {
           // A temporary inbox couldn't sign up to accept (signup-protection.ts).
-          beforeCreateInvitation: ({ invitation }) => {
-            if (runMode(env).kind === "cloud" && isDisposable(invitation.email))
+          beforeCreateInvitation: async ({ invitation }) => {
+            if (
+              runMode(env).kind === "cloud" &&
+              (await isDisposable(invitation.email))
+            )
               throw new APIError("BAD_REQUEST", {
                 code: "DISPOSABLE_EMAIL",
                 message:
                   "Enter a permanent email address. Temporary email addresses can't be invited.",
               });
-            return Promise.resolve();
           },
           beforeCreateOrganization: ({ organization: org, user }) => {
             creatingOrganization = true;

@@ -141,11 +141,11 @@ describe("temporary inboxes", () => {
     expect((await ask(new Client(environment), email)).status).toBe(200);
   });
 
-  it("lets plus-addresses and allowed domains through", () => {
-    expect(isDisposable("ada+preprocess@example.test")).toBe(false);
-    expect(isDisposable("ada@mailinator.com")).toBe(true);
+  it("lets plus-addresses and allowed domains through", async () => {
+    expect(await isDisposable("ada+preprocess@example.test")).toBe(false);
+    expect(await isDisposable("ada@mailinator.com")).toBe(true);
     expect(
-      isDisposable("ada@mailinator.com", new Set(["mailinator.com"])),
+      await isDisposable("ada@mailinator.com", new Set(["mailinator.com"])),
     ).toBe(false);
   });
 

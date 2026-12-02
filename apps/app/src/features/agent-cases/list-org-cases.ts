@@ -436,25 +436,27 @@ function syncedAgent(slug: string): OrgAgentDetail | null {
 }
 
 /**
- * The live case list's reads in one API call: the person's case access, the
+ * The live case list's reads in one API call: the person's case rights, the
  * people and groups cases name, with `agentSlug` the agent, and the first
- * sync frames. A navigation in a tab that holds synced rows, and the agent's
- * row with `agentSlug`, doesn't wait for that call: the page paints from the
- * tab's rows, and access and the directory follow as promises.
+ * sync frames, agents' with cases'. A navigation in a tab that holds synced
+ * rows, and the agent's row with `agentSlug`, doesn't wait for that call:
+ * the page paints from the tab's rows, and rights and the directory follow
+ * as promises. The rights meet the synced agents (useStartAgents), so no
+ * agent notice reloads the page.
  */
 async function foldedCasesPage(agentSlug: string | null) {
   const agent = agentSlug === null ? null : syncedAgent(agentSlug);
   if (syncReady() && (agentSlug === null || agent)) {
     const page = liveCasesPage({ data: { need: [], agent: null } });
-    const access = page.then((read) => read.access);
+    const rights = page.then((read) => read.rights);
     const directory = page.then((read) => read.directory);
     // Their failures show where the page reads them, not as unhandled ones.
-    access.catch(() => undefined);
+    rights.catch(() => undefined);
     directory.catch(() => undefined);
-    return { agent, access, directory, seed: null, seeded: null };
+    return { agent, rights, directory, seed: null, seeded: null };
   }
   const page = await liveCasesPage({
-    data: { need: syncReady() ? [] : ["case"], agent: agentSlug },
+    data: { need: syncReady() ? [] : ["case", "agent"], agent: agentSlug },
   });
   return {
     agent:
@@ -466,7 +468,7 @@ async function foldedCasesPage(agentSlug: string | null) {
               ? toOrgAgentDetail(page.agent, page.agent.production)
               : null,
           ),
-    access: page.access,
+    rights: page.rights,
     directory: page.directory,
     seed: page.frames,
     seeded: null,
