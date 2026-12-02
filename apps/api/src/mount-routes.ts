@@ -340,22 +340,6 @@ export const createMounter = (v1: App, serving: App) => {
     return run;
   };
 
-  // Pages a navigation reads after the session. Started while that request
-  // runs, so the page's own request finds them loaded or already loading.
-  const NAV = [
-    "sync",
-    "organization",
-    "groups",
-    "agents",
-    "cases",
-    "billing",
-    "license",
-    "inbox",
-    "home",
-    "me",
-    "feedback",
-  ];
-
   let everything: Promise<void> | null = null;
   const mountAll = () => {
     everything ??= register(specs.map((spec) => spec.name));
@@ -374,7 +358,6 @@ export const createMounter = (v1: App, serving: App) => {
       return register(names);
     },
     mountAll,
-    preloadNav: () => register(NAV),
     allMounted: () => mounted.size === specs.length,
   };
 };
