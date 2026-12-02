@@ -796,9 +796,12 @@ const fetchSyncSeed = async (need: readonly SyncEntity[]) =>
 const syncSeedText = createServerFn({ method: "GET" })
   .validator((need: readonly SyncEntity[]) => need)
   .handler(async ({ data: need }): Promise<string> => {
-    const { seedParallel } = await import("../../lib/seed-parallel");
     const { activeOrgRequest } = await server();
-    const parallel = await seedParallel().catch(() => false);
+    // Read the flag here. seedParallel() would call another server function,
+    // which from inside this one does not run, and the catch then sends no
+    // header. The header lands on this response, so a measurement can see it.
+    const { seedParallelOn } = await import("../../server/flags.server");
+    const parallel = await seedParallelOn().catch(() => false);
     const response = await activeOrgRequest(
       `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}`,
       parallel ? { headers: { "x-seed-parallel": "on" } } : {},
@@ -876,8 +879,8 @@ const syncPageText = createServerFn({ method: "GET" })
   .validator((input: SyncPageInput) => input)
   .handler(async ({ data: { need, extras, agent } }): Promise<string> => {
     const { activeOrgRequest } = await server();
-    const { seedParallel } = await import("../../lib/seed-parallel");
-    const parallel = await seedParallel().catch(() => false);
+    const { seedParallelOn } = await import("../../server/flags.server");
+    const parallel = await seedParallelOn().catch(() => false);
     const response = await activeOrgRequest(
       `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}&with=${extras.join(",")}${agent === null ? "" : `&agent=${encodeURIComponent(agent)}`}`,
       parallel ? { headers: { "x-seed-parallel": "on" } } : {},
