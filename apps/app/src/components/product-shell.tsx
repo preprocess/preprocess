@@ -46,7 +46,7 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import { useInboxUnread } from "../features/inbox/inbox-reads";
 import { SidebarNoticeStack } from "../features/notices/notice-stack";
-import { pageFolds } from "../lib/page-folds";
+import { seedTrim } from "../lib/seed-trim";
 import { useSyncStatus } from "../lib/sync/connection";
 import { useIdleSyncConnection } from "../lib/sync/notice";
 import { useOrganizations } from "../features/organizations/organizations-context";
@@ -105,7 +105,7 @@ function usePreloadWhenIdle(
 /**
  * Same preload, once the tab's sync socket is live, so the preloads ask for
  * no seed. A socket that isn't live within a few seconds doesn't hold them
- * back. Only when page folds are on; off, the idle preload is main's.
+ * back. Only when seed trim is on; off, the idle preload is main's.
  */
 function usePreloadWhenSynced(
   destinations: readonly NavItem["to"][],
@@ -129,20 +129,20 @@ function usePreloadWhenSynced(
   }, [router, destinations, ready]);
 }
 
-/** Page folds on: preload after sync. Off: preload at idle, as main does. */
+/** Seed trim on: preload after sync. Off: preload at idle, as main does. */
 function usePreloadDestinations(destinations: readonly NavItem["to"][]) {
-  const [folds, setFolds] = useState<boolean | null>(null);
+  const [trim, setTrim] = useState<boolean | null>(null);
   useEffect(() => {
     let gone = false;
-    void pageFolds().then((on) => {
-      if (!gone) setFolds(on);
+    void seedTrim().then((on) => {
+      if (!gone) setTrim(on);
     });
     return () => {
       gone = true;
     };
   }, []);
-  usePreloadWhenIdle(destinations, folds === false);
-  usePreloadWhenSynced(destinations, folds === true);
+  usePreloadWhenIdle(destinations, trim === false);
+  usePreloadWhenSynced(destinations, trim === true);
 }
 
 const PRELOAD_LATEST_MS = 5000;

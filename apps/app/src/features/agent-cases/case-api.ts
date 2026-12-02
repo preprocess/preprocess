@@ -21,7 +21,7 @@ import type {
   WriteResult,
 } from "./case-room-state";
 import { staleAfterWrite } from "../../lib/data-changed";
-import { pageFolds } from "../../lib/page-folds";
+import { seedTrim } from "../../lib/seed-trim";
 import {
   type ApiAgent,
   type ApiDeployment,
@@ -746,16 +746,16 @@ export const liveCaseRoomPage = createServerFn({ method: "GET" })
  * the rows (design doc 11, Seeding): only `need`, what this page shows; the
  * socket brings the other entities the tab keeps after paint. Null when what
  * it needs is too much to carry, or when the sync object can't answer: the
- * socket brings it then. In the browser, when page folds are on, loaders
- * that ask together share one request for every entity any of them needs.
- * Off, each caller reads its own seed, as before.
+ * socket brings it then. In the browser, when seed trim is on, loaders that
+ * ask together share one request for every entity any of them needs. Off,
+ * each caller reads its own seed, as before.
  */
 export const liveSyncSeed = async ({
   data: need,
 }: {
   data: readonly SyncEntity[];
 }): Promise<ServerMessage[] | null> => {
-  if (typeof window === "undefined" || !(await pageFolds()))
+  if (typeof window === "undefined" || !(await seedTrim()))
     return fetchSyncSeed(need);
   if (
     seedBatch &&
