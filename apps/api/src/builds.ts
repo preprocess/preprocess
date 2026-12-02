@@ -18,7 +18,6 @@ import {
 import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 
-import { trackEvent } from "./analytics.ts";
 import type { BuildResult, Env } from "./env.ts";
 import { commitArchive, withRepositoryToken } from "./github.ts";
 import { pokeSync } from "./sync/publish.ts";
@@ -66,17 +65,19 @@ const announce = async (env: Env, ref: BuildRef) => {
 };
 
 // A push build that ended without a deployment, after its row says so.
-const buildFailed = (
+const buildFailed = async (
   env: Env,
   ref: BuildRef,
   failure: "build_failed" | "build_timed_out" | "rejected",
-) =>
-  trackEvent(env, "deployment_failed", ref.organizationId, null, {
+) => {
+  const { trackEvent } = await import("./analytics.ts");
+  return trackEvent(env, "deployment_failed", ref.organizationId, null, {
     agent_id: null,
     deployment_id: null,
     source: "github",
     failure,
   });
+};
 
 type Outcome =
   BuildResult | { status: "superseded" | "timed_out"; log: string };

@@ -20,7 +20,6 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 
 import { decrypt, encrypt, orgKey, orgKeyVersion } from "./crypto.ts";
-import { trackEvent } from "./analytics.ts";
 import type { Env } from "./env.ts";
 
 export type McpProps = {
@@ -741,6 +740,7 @@ export const refreshConnection = async (
   });
   if (token !== null) return token;
   // The connection is marked once that commits, then the call fails.
+  const { trackEvent } = await import("./analytics.ts");
   await trackEvent(env, "mcp_auth_failed", org, null, {
     mcp_server_id: server.id,
     step: "refresh",

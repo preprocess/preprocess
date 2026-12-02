@@ -338,13 +338,7 @@ export const sqlStore = (env: Env): LogStore => ({
 export const logStore = (env: Env): LogStore =>
   env.LOG_STORE === "sql" ? sqlStore(env) : r2Store(env.LOG_BUCKET);
 
-// Queue messages are at most 100 per batch.
-export const sendLogs = async (env: Env, records: LogRecord[]) => {
-  for (let i = 0; i < records.length; i += 100)
-    await env.LOGS.sendBatch(
-      records.slice(i, i + 100).map((body) => ({ body })),
-    );
-};
+export { sendLogs } from "./log-send.ts";
 
 type Tally = {
   organizationId: string;
