@@ -795,15 +795,23 @@ const fetchSyncSeed = async (need: readonly SyncEntity[]) =>
 // As JSON text, since an approval's payload is any JSON.
 const syncSeedText = createServerFn({ method: "GET" })
   .validator((need: readonly SyncEntity[]) => need)
-  .handler(async ({ data: need }): Promise<string> =>
-    JSON.stringify(
-      (
-        await getJson<{ frames: ServerMessage[] | null }>(
-          `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}`,
-        ).catch(() => ({ frames: null }))
-      ).frames,
-    ),
-  );
+  .handler(async ({ data: need }): Promise<string> => {
+    const { seedParallel } = await import("../../lib/seed-parallel");
+    const { activeOrgRequest } = await server();
+    const parallel = await seedParallel().catch(() => false);
+    const response = await activeOrgRequest(
+      `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}`,
+      parallel ? { headers: { "x-seed-parallel": "on" } } : {},
+    ).catch(() => null);
+    const parsed: unknown = response?.ok
+      ? await response.json()
+      : { frames: null };
+    const frames =
+      parsed !== null && typeof parsed === "object" && "frames" in parsed
+        ? parsed.frames
+        : null;
+    return JSON.stringify(frames);
+  });
 
 /**
  * A case list's reads in one API call: the first sync frames for `need`
@@ -868,8 +876,11 @@ const syncPageText = createServerFn({ method: "GET" })
   .validator((input: SyncPageInput) => input)
   .handler(async ({ data: { need, extras, agent } }): Promise<string> => {
     const { activeOrgRequest } = await server();
+    const { seedParallel } = await import("../../lib/seed-parallel");
+    const parallel = await seedParallel().catch(() => false);
     const response = await activeOrgRequest(
       `/sync/seed?entities=${SYNC_ENTITIES.join(",")}&need=${need.join(",")}&with=${extras.join(",")}${agent === null ? "" : `&agent=${encodeURIComponent(agent)}`}`,
+      parallel ? { headers: { "x-seed-parallel": "on" } } : {},
     );
     if (!response.ok) {
       await response.body?.cancel();

@@ -209,6 +209,8 @@ export const flagOrgs: Partial<Record<Stage, Record<string, string[]>>> = {
     "page-folds": ["org_01m8nat34reh5rs2wydb4na562"],
     // Who gets the trimmed shell seeds, to measure before everyone does.
     "seed-trim": ["org_01m8nat34reh5rs2wydb4na562"],
+    // Whose seeds run together, to measure before everyone does.
+    "seed-parallel": ["org_01m8nat34reh5rs2wydb4na562"],
   },
 };
 // The addresses our test runs sign up with, comma-separated, `*` for any

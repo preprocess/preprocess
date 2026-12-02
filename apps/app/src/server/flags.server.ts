@@ -23,6 +23,22 @@ export async function pageFoldsOn() {
 }
 
 /**
+ * Whether parallel seeds (PRE-196) are on for this request's organization.
+ * Off unless the organization is listed for it; a listed one can turn it off
+ * with the pp_flags cookie. The response says which, in `x-seed-parallel`.
+ */
+export async function seedParallelOn() {
+  const on = flagOn(
+    env,
+    await activeOrganizationId(),
+    "seed-parallel",
+    getCookie(FLAGS_COOKIE),
+  );
+  setResponseHeader("x-seed-parallel", on ? "on" : "off");
+  return on;
+}
+
+/**
  * Whether seed trim (PRE-196) is on for this request's organization. Off
  * unless the organization is listed for it; a listed one can turn it off
  * with the pp_flags cookie. The response says which, in `x-seed-trim`.

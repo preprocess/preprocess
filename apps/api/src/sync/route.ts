@@ -56,15 +56,26 @@ export const syncRoutes = new OpenAPIHono<{
     const list = (name: string) => c.req.query(name)?.split(",");
     const wanted = PAGE_EXTRAS.filter((extra) => list("with")?.includes(extra));
     const agent = c.req.query("agent");
+    // A listed test org's pages ask for seeds that run together, and give up
+    // after the deadline so a cold object never holds the document open.
+    const parallel = c.req.header("x-seed-parallel") === "on";
+    const seed = () =>
+      orgSync(c.env, org)
+        .seed(org, caller.userId, list("entities"), list("need"), parallel)
+        .catch((error: unknown) => {
+          console.error("sync: seed", org, error);
+          return null;
+        });
+    // The deadline only races the parallel path. A race against a bare null
+    // would resolve at once and hand every page empty frames.
+    const bounded = parallel
+      ? Promise.race([
+          seed(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 400)),
+        ])
+      : seed();
     const [frames, extras] = await Promise.all([
-      c.req.query("need") === ""
-        ? null
-        : orgSync(c.env, org)
-            .seed(org, caller.userId, list("entities"), list("need"))
-            .catch((error: unknown) => {
-              console.error("sync: seed", org, error);
-              return null;
-            }),
+      c.req.query("need") === "" ? null : bounded,
       wanted.length > 0 || agent !== undefined
         ? withOrg(c.env, org, (tx) => pageExtras(tx, caller, wanted, agent))
         : null,

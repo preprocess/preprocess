@@ -51,6 +51,31 @@ describe("live sync", () => {
     memberTab.disconnect();
   });
 
+  it("runs parallel seeds together, and a write still waits for them", async () => {
+    const stub = orgSync(testEnv(), f.org);
+    const [owner, member] = await Promise.all([
+      stub.seed(f.org, f.ownerId, ["case"], ["case"], true),
+      stub.seed(f.org, f.memberId, ["case"], ["case"], true),
+    ]);
+    expect(owner?.[0]).toMatchObject({ t: "reset" });
+    expect(member?.[0]).toMatchObject({ t: "reset" });
+    const rows = (frames: ServerMessage[] | null) =>
+      (frames ?? [])
+        .flatMap((frame) => (frame.t === "rows" ? frame.rows : []))
+        .filter((row) => row.entity === "case");
+    expect(rows(owner).length).toBeGreaterThan(0);
+    // The member sees fewer cases than the owner, so the shared turn didn't
+    // hand them the owner's visibility.
+    expect(rows(member).length).toBeLessThan(rows(owner).length);
+    // A write after the reads still delivers, so the read lock released.
+    await db(f).addCases("alpha", 1, "Parallel");
+    await poke(f);
+    const tab = new Tab(f.owner, f.org);
+    await tab.connect();
+    expect(tab.statuses()).toEqual(await truth(f, f.ownerId));
+    tab.disconnect();
+  });
+
   it("seeds a page with the frames a new socket gets, and resumes from them", async () => {
     const seed = async (who: Client, org: string) => {
       const response = await who.call<{ frames: ServerMessage[] | null }>(

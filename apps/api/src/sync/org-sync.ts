@@ -100,6 +100,18 @@ const sees = (agents: ReadonlySet<string> | null, agentId: string) =>
 export class OrgSync extends DurableObject<Env> {
   #sql = this.ctx.storage.sql;
   #chain: Promise<unknown> = Promise.resolve();
+  // The write chain, including a write only queued. A seed waits for this,
+  // so it never overlaps a write, and it does not join the chain, so a write
+  // queued behind in-flight seeds can't trap it.
+  #writing: Promise<unknown> = Promise.resolve();
+  // Seeds in flight. A write waits for them, so frames to a connection still
+  // never interleave, and seeds don't wait for each other.
+  #reads = 0;
+  #readsDone: Promise<void> = Promise.resolve();
+  #releaseReads: () => void = () => {};
+  // One page load's seeds share a visibility read, so four of them don't each
+  // ask Postgres. It dies when the turn ends, and a write never sees it.
+  #seen: { userId: string; value: string[] | null | false } | null = null;
   // Inboxes worked out from Postgres since this object started (tests).
   #derived = 0;
 
@@ -134,10 +146,30 @@ export class OrgSync extends DurableObject<Env> {
   }
 
   // Work that reads or moves the projection or a connection's cursor runs
-  // one at a time, so frames to a connection never interleave.
+  // one at a time, so frames to a connection never interleave. It also waits
+  // for in-flight seed reads, which hold the same rows.
   #serial<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.#chain.then(fn, fn);
-    this.#chain = run.catch(() => {});
+    const run = this.#chain.then(() => this.#readsDone).then(fn, fn);
+    this.#writing = run.catch(() => {});
+    this.#chain = this.#writing;
+    return run;
+  }
+
+  // A seed read. Any number run together; none starts while a write is
+  // running, and a write waits for the ones already running.
+  #read<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.#writing.then(async () => {
+      if (this.#reads++ === 0) {
+        this.#readsDone = new Promise((resolve) => {
+          this.#releaseReads = resolve;
+        });
+      }
+      try {
+        return await fn();
+      } finally {
+        if (--this.#reads === 0) this.#releaseReads();
+      }
+    });
     return run;
   }
 
@@ -871,6 +903,18 @@ export class OrgSync extends DurableObject<Env> {
 
   // Bring the projection up to date and work out what one person may see:
   // the agents, null for every agent, or false when they aren't a member.
+  // The turn's shared visibility read. The first seed reads it; the others
+  // reuse it until the turn's reads finish, so a later load reads fresh.
+  async #seenVisibility(userId: string): Promise<string[] | null | false> {
+    if (this.#seen?.userId === userId) return this.#seen.value;
+    const value = await this.#visibility(userId);
+    this.#seen = { userId, value };
+    void this.#readsDone.then(() => {
+      if (this.#seen?.userId === userId) this.#seen = null;
+    });
+    return value;
+  }
+
   async #visibility(userId: string): Promise<string[] | null | false> {
     const accessChanged = await this.#pull();
     if (accessChanged) await this.#recheckAccess();
@@ -903,10 +947,14 @@ export class OrgSync extends DurableObject<Env> {
     userId: string,
     asked?: readonly string[],
     need?: readonly string[],
+    parallel = false,
   ): Promise<ServerMessage[] | null> {
     if (!this.#claim(org)) return null;
-    return this.#serial(async () => {
-      const visible = await this.#visibility(userId);
+    const run = parallel ? this.#read.bind(this) : this.#serial.bind(this);
+    return run(async () => {
+      const visible = parallel
+        ? await this.#seenVisibility(userId)
+        : await this.#visibility(userId);
       if (visible === false) return null;
       const entities = entitiesOf(asked).filter((e) =>
         (need ?? ["case"]).includes(e),
