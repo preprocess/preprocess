@@ -5,8 +5,15 @@
 // stages keep the code they had. For a listed organization only, the
 // pp_flags cookie (`page-folds=off`, several comma-separated) turns a flag
 // off, so one organization can measure both sides on the same deployment.
+//
+// A name in DEFAULT_ON is on for every organization, and the cookie still
+// turns it off for a listed one. page-folds measured faster with the flag on
+// (PRE-196), so it is the default; the old path stays for that comparison.
 
 export const FLAGS_COOKIE = "pp_flags";
+
+/** Flags that are on for every organization unless a listed one opts out. */
+export const DEFAULT_ON = ["page-folds"];
 
 const orgsFor = (flagOrgs: string | undefined, name: string): unknown => {
   if (!flagOrgs) return undefined;
@@ -25,7 +32,10 @@ export function flagOn(
   cookie?: string,
 ): boolean {
   const orgs = orgsFor(env.FLAG_ORGS, name);
-  if (!Array.isArray(orgs) || !orgs.includes(org)) return false;
+  const listed = Array.isArray(orgs) && orgs.includes(org);
+  if (!listed && !DEFAULT_ON.includes(name)) return false;
+  // The cookie opts a listed organization out, and no one else.
+  if (!listed) return true;
   return !(cookie ?? "")
     .split(",")
     .some((setting) => setting.trim() === `${name}=off`);
