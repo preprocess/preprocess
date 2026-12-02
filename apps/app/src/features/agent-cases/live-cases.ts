@@ -18,7 +18,8 @@ import { useSyncedRows } from "../../lib/sync/synced-rows";
 import { useOrganizationId } from "../auth/auth-context";
 import { parseAgentId, parseCaseId } from "./agent-case-ref";
 import { parseOrganizationId, type Case } from "./case";
-import { appStatus, liveCaseDirectory } from "./case-api";
+import { appStatus, type liveCaseDirectory } from "./case-api";
+import { caseDirectoryQuery } from "./case-directory";
 import { SEEDED_LIST_OPTIONS, type CaseListOptions } from "./list-org-cases";
 
 export type CaseDirectory = Awaited<ReturnType<typeof liveCaseDirectory>>;
@@ -83,16 +84,12 @@ export function useOrgCases(
   const caseSeed = useMemo(() => seedRows(seed, "case"), [seed]);
   const rows = useSyncedRows(connection?.cases ?? null, caseSeed);
   const { status, ready } = useSyncStatus(connection, "case");
-  const key = ["case-directory", organizationId];
   const people = useQuery({
-    queryKey: key,
-    queryFn: () =>
-      directory instanceof Promise ? directory : liveCaseDirectory(),
+    ...caseDirectoryQuery(organizationId),
+    ...(directory instanceof Promise ? { queryFn: () => directory } : {}),
     initialData:
       directory instanceof Promise ? undefined : (directory ?? undefined),
     enabled: connection !== null,
-    staleTime: Number.POSITIVE_INFINITY,
-    meta: { notices: ["directory"] },
   });
   const groups = people.data?.groups;
   const cases = useMemo(

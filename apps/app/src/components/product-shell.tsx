@@ -46,6 +46,9 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import { useInboxUnread } from "../features/inbox/inbox-reads";
 import { SidebarNoticeStack } from "../features/notices/notice-stack";
+import { seedTrim } from "../lib/seed-trim";
+import { useSyncStatus } from "../lib/sync/connection";
+import { useIdleSyncConnection } from "../lib/sync/notice";
 import { useOrganizations } from "../features/organizations/organizations-context";
 import type { UserOrganization } from "../features/organizations/user-organization";
 import { AppCommandMenu, AppCommandSearchTrigger } from "./app-command-menu";
@@ -79,9 +82,13 @@ const PRIMARY_DESTINATIONS: readonly NavItem["to"][] = [
  * first click on each lands at once. The router keeps that data for the next
  * visit and refreshes it in the background when it has gone stale.
  */
-function usePreloadWhenIdle(destinations: readonly NavItem["to"][]) {
+function usePreloadWhenIdle(
+  destinations: readonly NavItem["to"][],
+  enabled: boolean,
+) {
   const router = useRouter();
   useEffect(() => {
+    if (!enabled) return;
     const preload = () => {
       for (const to of destinations)
         void router.preloadRoute({ to }).catch(() => undefined);
@@ -92,8 +99,53 @@ function usePreloadWhenIdle(destinations: readonly NavItem["to"][]) {
     }
     const id = window.setTimeout(preload, 1000);
     return () => window.clearTimeout(id);
-  }, [router, destinations]);
+  }, [router, destinations, enabled]);
 }
+
+/**
+ * Same preload, once the tab's sync socket is live, so the preloads ask for
+ * no seed. A socket that isn't live within a few seconds doesn't hold them
+ * back. Only when seed trim is on; off, the idle preload is main's.
+ */
+function usePreloadWhenSynced(
+  destinations: readonly NavItem["to"][],
+  enabled: boolean,
+) {
+  const router = useRouter();
+  const organizationId = useAuth().organizationId ?? null;
+  const connection = useIdleSyncConnection(enabled ? organizationId : null);
+  const { status } = useSyncStatus(connection, "case");
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const id = window.setTimeout(() => setLate(true), PRELOAD_LATEST_MS);
+    return () => window.clearTimeout(id);
+  }, [enabled]);
+  const ready = enabled && (late || status === "live");
+  useEffect(() => {
+    if (!ready) return;
+    for (const to of destinations)
+      void router.preloadRoute({ to }).catch(() => undefined);
+  }, [router, destinations, ready]);
+}
+
+/** Seed trim on: preload after sync. Off: preload at idle, as main does. */
+function usePreloadDestinations(destinations: readonly NavItem["to"][]) {
+  const [trim, setTrim] = useState<boolean | null>(null);
+  useEffect(() => {
+    let gone = false;
+    void seedTrim().then((on) => {
+      if (!gone) setTrim(on);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  usePreloadWhenIdle(destinations, trim === false);
+  usePreloadWhenSynced(destinations, trim === true);
+}
+
+const PRELOAD_LATEST_MS = 5000;
 
 function isCurrent(pathname: string, to: string) {
   return pathname === to || (to !== "/" && pathname.startsWith(`${to}/`));
@@ -318,7 +370,7 @@ function ProductSidebar({
     },
   });
   const unread = useInboxUnread(useAuth().organizationId ?? null, seed);
-  usePreloadWhenIdle(PRIMARY_DESTINATIONS);
+  usePreloadDestinations(PRIMARY_DESTINATIONS);
   const [createOpen, setCreateOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const nav: readonly NavItem[] = [

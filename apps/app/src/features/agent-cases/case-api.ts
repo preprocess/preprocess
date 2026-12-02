@@ -21,6 +21,7 @@ import type {
   WriteResult,
 } from "./case-room-state";
 import { staleAfterWrite } from "../../lib/data-changed";
+import { seedTrim } from "../../lib/seed-trim";
 import {
   type ApiAgent,
   type ApiDeployment,
@@ -745,13 +746,50 @@ export const liveCaseRoomPage = createServerFn({ method: "GET" })
  * the rows (design doc 11, Seeding): only `need`, what this page shows; the
  * socket brings the other entities the tab keeps after paint. Null when what
  * it needs is too much to carry, or when the sync object can't answer: the
- * socket brings it then.
+ * socket brings it then. In the browser, when seed trim is on, loaders that
+ * ask together share one request for every entity any of them needs. Off,
+ * each caller reads its own seed, as before.
  */
 export const liveSyncSeed = async ({
   data: need,
 }: {
   data: readonly SyncEntity[];
-}): Promise<ServerMessage[] | null> =>
+}): Promise<ServerMessage[] | null> => {
+  if (typeof window === "undefined" || !(await seedTrim()))
+    return fetchSyncSeed(need);
+  if (
+    seedBatch &&
+    (!seedBatch.sent || need.every((e) => seedBatch!.need.has(e)))
+  ) {
+    for (const entity of need) seedBatch.need.add(entity);
+    return seedBatch.frames;
+  }
+  const batch: SeedBatch = {
+    need: new Set(need),
+    sent: false,
+    frames: new Promise((resolve) => setTimeout(resolve))
+      .then(() => {
+        batch.sent = true;
+        return fetchSyncSeed([...batch.need]);
+      })
+      .finally(() => {
+        if (seedBatch === batch) seedBatch = null;
+      }),
+  };
+  seedBatch = batch;
+  return batch.frames;
+};
+
+type SeedBatch = {
+  readonly need: Set<SyncEntity>;
+  sent: boolean;
+  readonly frames: Promise<ServerMessage[] | null>;
+};
+
+// The browser's seed request still open to more entities, or in flight.
+let seedBatch: SeedBatch | null = null;
+
+const fetchSyncSeed = async (need: readonly SyncEntity[]) =>
   JSON.parse(await syncSeedText({ data: need })) as ServerMessage[] | null;
 
 // As JSON text, since an approval's payload is any JSON.

@@ -2,11 +2,8 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import type { ServerMessage } from "@preprocess/sync/protocol";
 
 import type { Case } from "../features/agent-cases/case";
-import {
-  liveCaseDirectory,
-  liveInboxPage,
-  liveSyncSeed,
-} from "../features/agent-cases/case-api";
+import { liveInboxPage, liveSyncSeed } from "../features/agent-cases/case-api";
+import { loadCaseDirectory } from "../features/agent-cases/case-directory";
 import type { CaseDirectory } from "../features/agent-cases/live-cases";
 import { useOrganizationId } from "../features/auth/auth-context";
 import { Inbox, inboxCaseKey, type InboxCases } from "../features/inbox/inbox";
@@ -47,7 +44,7 @@ export const Route = createFileRoute("/inbox")({
       }
       const [seed, directory] = await Promise.all([
         syncReady() ? null : liveSyncSeed({ data: ["inbox"] }),
-        liveCaseDirectory(),
+        loadCaseDirectory(),
       ]);
       return { live: true as const, seed, directory };
     }

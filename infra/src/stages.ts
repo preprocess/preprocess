@@ -205,7 +205,11 @@ export const flagOrgs: Partial<Record<Stage, Record<string, string[]>>> = {
   // page-folds is on for everyone (apps/app/src/server/flags.ts). This list is
   // who may turn it off with the pp_flags cookie, to compare against the old
   // path on the same deployment (PRE-196).
-  production: { "page-folds": ["org_01m8nat34reh5rs2wydb4na562"] },
+  production: {
+    "page-folds": ["org_01m8nat34reh5rs2wydb4na562"],
+    // Who gets the trimmed shell seeds, to measure before everyone does.
+    "seed-trim": ["org_01m8nat34reh5rs2wydb4na562"],
+  },
 };
 // The addresses our test runs sign up with, comma-separated, `*` for any
 // characters before the @ (apps/api/src/analytics.ts): PostHog marks
