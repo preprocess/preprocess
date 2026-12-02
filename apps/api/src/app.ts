@@ -263,7 +263,10 @@ app.route("/v1", v1);
 // are not mounted yet carries this header, and the entry tries again after
 // mounting the rest. A handler's own 404 does not.
 export const UNMOUNTED = "x-preprocess-unmounted";
-export const routes = createMounter(v1, app as unknown as Hono<{ Bindings: Env }>);
+export const routes = createMounter(
+  v1,
+  app as unknown as Hono<{ Bindings: Env }>,
+);
 const notMounted = (c: Context) => {
   if (!routes.allMounted()) c.header(UNMOUNTED, "1");
   return c.text("Not Found", 404);
