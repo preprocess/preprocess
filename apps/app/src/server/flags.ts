@@ -7,13 +7,14 @@
 // off, so one organization can measure both sides on the same deployment.
 //
 // A name in DEFAULT_ON is on for every organization, and the cookie still
-// turns it off for a listed one. page-folds measured faster with the flag on
-// (PRE-196), so it is the default; the old path stays for that comparison.
+// turns it off for a listed one. page-folds and case-room measured faster
+// with the flag on (PRE-196), so they are the default; the old paths stay
+// for that comparison.
 
 export const FLAGS_COOKIE = "pp_flags";
 
 /** Flags that are on for every organization unless a listed one opts out. */
-export const DEFAULT_ON = ["page-folds"];
+export const DEFAULT_ON = ["page-folds", "case-room"];
 
 const orgsFor = (flagOrgs: string | undefined, name: string): unknown => {
   if (!flagOrgs) return undefined;

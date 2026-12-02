@@ -39,16 +39,10 @@ export async function seedParallelOn() {
 }
 
 /**
- * Whether seed trim (PRE-196) is on for this request's organization. Off
- * unless the organization is listed for it; a listed one can turn it off
- * with the pp_flags cookie. The response says which, in `x-seed-trim`.
- */
-/**
  * Whether the case room paints from work it already holds, and waits for the
  * thread before the document, so a cold load doesn't skeleton after it
- * (PRE-196). Off unless the organization is listed for it; a listed one can
- * turn it off with the pp_flags cookie. The response says which, in
- * `x-case-room`.
+ * (PRE-196). On for every organization; a listed test organization can turn
+ * it off with the pp_flags cookie. The response says which, in `x-case-room`.
  */
 export async function caseRoomFastOn() {
   const on = flagOn(
@@ -61,6 +55,11 @@ export async function caseRoomFastOn() {
   return on;
 }
 
+/**
+ * Whether seed trim (PRE-196) is on for this request's organization. Off
+ * unless the organization is listed for it; a listed one can turn it off
+ * with the pp_flags cookie. The response says which, in `x-seed-trim`.
+ */
 export async function seedTrimOn() {
   const on = flagOn(
     env,
