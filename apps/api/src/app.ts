@@ -1,7 +1,6 @@
-import { initLogs, isolateRequest, routeOf, trafficOf } from "@preprocess/logs";
 import type { ProductProperties } from "@preprocess/logs";
 import { ModelError } from "@preprocess/models/client";
-import { evlog, type EvlogVariables } from "evlog/hono";
+import type { EvlogVariables } from "evlog/hono";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { runMode } from "@preprocess/runmode";
 import {
@@ -10,21 +9,19 @@ import {
   writeOrigin,
 } from "@preprocess/sync/protocol";
 import { Hono, type Context } from "hono";
-import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 
 import { trackEvent } from "./analytics.ts";
 import { publicKeys } from "./audit-anchor.ts";
-import { handleAuthRequest } from "./auth.ts";
 import { invitationPreview } from "./invitation-preview.ts";
 import { orgCaller } from "./caller.ts";
 import { authRateLimit, orgRateLimit } from "./rate-limit.ts";
 import type { OrgVariables } from "./caller.ts";
 import type { Env } from "./env.ts";
-import { sendLogs } from "./logs.ts";
 import { createMounter, trainingTagFor } from "./mount-routes.ts";
 import { buildTools, handleMcp, type Tool } from "./mcp-server.ts";
+import { routeTemplate, useRequestLog } from "./request-log.ts";
 import { syncHealth } from "./sync/health.ts";
 import { writeNotices } from "./sync/notices.ts";
 import { pokeSync } from "./sync/publish.ts";
@@ -36,33 +33,7 @@ const OPENAPI = {
 
 export const app = new Hono<{ Bindings: Env } & EvlogVariables>();
 
-// The route a request matched, as a template, else its path with ids taken
-// out (routeOf).
-const routeTemplate = (c: Context) => {
-  const route = routePath(c, -1);
-  return route && route !== "*" && !route.endsWith("/*")
-    ? route
-    : routeOf(c.req.path);
-};
-
-// One wide event per request (design doc 09). The run log keeps the ones an
-// organization's caller made; PostHog, where configured, gets every request's
-// route, status and duration, and its errors.
-app.use(async (c, next) => {
-  initLogs("api", (records) => sendLogs(c.env, records), c.env);
-  await next();
-});
-app.use(evlog());
-app.use(async (c, next) => {
-  const request = isolateRequest();
-  await next();
-  c.get("log").set({
-    route: routeTemplate(c),
-    traffic: trafficOf(c.req.path, c.req.header("user-agent") ?? null),
-    isolateRequest: request,
-  });
-});
-app.use("*", cors());
+useRequestLog(app);
 
 app.onError((error, c) => {
   if (error instanceof HTTPException)
@@ -89,18 +60,19 @@ app.get("/", (c) =>
 
 // Better Auth: sign-up, sign-in, sessions, organizations, members,
 // invitations and API keys. The app serves these on its own origin.
-app.on(
-  ["GET", "POST"],
-  "/api/auth/*",
-  async (c) =>
-    (await authRateLimit(c.env, c.req.raw, (p) =>
-      c.executionCtx.waitUntil(p),
-    )) ?? handleAuthRequest(c.env, c.req.raw),
-);
+app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+  const limited = await authRateLimit(c.env, c.req.raw, (p) =>
+    c.executionCtx.waitUntil(p),
+  );
+  if (limited) return limited;
+  const { handleAuthRequest } = await import("./auth.ts");
+  return handleAuthRequest(c.env, c.req.raw);
+});
 // Directory sync (scim.ts): SCIM also replaces, patches and deletes.
-app.on(["PUT", "PATCH", "DELETE"], "/api/auth/scim/v2/*", (c) =>
-  handleAuthRequest(c.env, c.req.raw),
-);
+app.on(["PUT", "PATCH", "DELETE"], "/api/auth/scim/v2/*", async (c) => {
+  const { handleAuthRequest } = await import("./auth.ts");
+  return handleAuthRequest(c.env, c.req.raw);
+});
 
 // A signed-out invitee's view of their invitation, for the app's invitation
 // page. Not part of /v1.

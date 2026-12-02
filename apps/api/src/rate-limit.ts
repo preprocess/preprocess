@@ -1,8 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { createMiddleware } from "hono/factory";
 
-import { trackEvent } from "./analytics.ts";
-import { isInternal } from "./billing.ts";
 import type { OrgVariables } from "./caller.ts";
 import type { Env } from "./env.ts";
 
@@ -123,7 +121,11 @@ const reportLimited = (
   if (reported.get(bucket) === window) return;
   if (reported.size >= 10_000) reported.clear();
   reported.set(bucket, window);
-  waitUntil(trackEvent(env, "rate_limited", organizationId, actor, { scope }));
+  waitUntil(
+    import("./analytics.ts").then(({ trackEvent }) =>
+      trackEvent(env, "rate_limited", organizationId, actor, { scope }),
+    ),
+  );
 };
 
 // Organization and API key buckets this isolate has been told are full, and
@@ -139,6 +141,7 @@ export const orgRateLimit = createMiddleware<{
   Variables: OrgVariables;
 }>(async (c, next) => {
   const { org, caller } = c.var;
+  const { isInternal } = await import("./billing.ts");
   if (isInternal(c.env, org)) return next();
   const buckets = [
     { name: "org", limit: LIMITS.org },

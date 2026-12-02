@@ -281,7 +281,7 @@ const revoke = async (
   revoked: Credential[],
   regenerated = false,
 ) => {
-  const auth = createAuth(c.env, tx, c.var.request);
+  const auth = await createAuth(c.env, tx, c.var.request, undefined, true);
   for (const credential of revoked) {
     await auth.api.revokeSCIMManagedCredential({
       body: {
@@ -347,7 +347,7 @@ const issue = (
       expiresAt: new Date(now + expiresInDays * day),
       actorId: userId,
     };
-    const auth = createAuth(c.env, tx, c.var.request);
+    const auth = await createAuth(c.env, tx, c.var.request, undefined, true);
     const created = connection
       ? await auth.api.rotateSCIMManagedCredential({
           body: { ...body, connectionId: connection.connectionId },

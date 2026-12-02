@@ -46,7 +46,7 @@ import { writeOutbox } from "./outbox.ts";
 import { getPlan, unavailable } from "./plan.ts";
 import type { Unavailable } from "./plan.ts";
 
-export const SCIM_PATH = "/api/auth/scim/v2";
+export { SCIM_PATH } from "./scim-path.ts";
 export const SCIM_SCOPES = [
   "scim.users.read",
   "scim.users.write",

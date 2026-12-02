@@ -19,13 +19,17 @@ export { SyncHealth } from "./sync/health.ts";
 export default {
   async fetch(...args: Parameters<typeof app.fetch>) {
     const [request, env, ctx] = args;
-    const { app, routes, UNMOUNTED } = await import("./app.ts");
     const { pathname } = new URL(request.url);
-    // Auth, health and the invitation preview mount nothing. A session read
-    // is the first request on a new isolate, and loading route modules in
-    // that request's waitUntil spends the CPU that fails the request.
+    // A session read is the first request on a new isolate. It answers
+    // through the auth app, which does not load the product API.
+    if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
+      const { app } = await import("./auth-fetch.ts");
+      return app.fetch(request, env, ctx);
+    }
+    const { app, routes, UNMOUNTED } = await import("./app.ts");
+    // Health and the invitation preview mount nothing. Loading route modules
+    // in that request's waitUntil spends the CPU that fails the request.
     const eager =
-      pathname.startsWith("/api/auth") ||
       pathname === "/" ||
       pathname === "/v1/sync/health" ||
       pathname === "/v1/audit/keys" ||

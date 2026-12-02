@@ -47,21 +47,9 @@ import {
   type ProductProperties,
 } from "@preprocess/logs";
 
-import { identifyOrganizations, track } from "./analytics.ts";
-import { endBillingForDeletion } from "./billing.ts";
-import { sendInvitationEmail, sendMagicLinkEmail } from "./email.ts";
 import type { Env } from "./env.ts";
-import { purgeJob, snapshotPurge } from "./purge.ts";
-import { refuseWithoutPlan, SCIM_PATH, scimDirectory } from "./scim.ts";
-import { pokeSync } from "./sync/publish.ts";
+import { SCIM_PATH } from "./scim-path.ts";
 import type { ChangeKind } from "@preprocess/sync/protocol";
-import {
-  isDisposable,
-  signupBlocked,
-  takeSignInLink,
-  TURNSTILE_HEADER,
-  turnstilePassed,
-} from "./signup-protection.ts";
 
 // The deploy smoke test (infra/scripts/smoke.ts) has no mailbox. On staging
 // and previews only, its one address (smoke-test+<stage>@ EMAIL_FROM's
@@ -362,11 +350,12 @@ const signUpMethod = (path: string) =>
 export const loadSso = async () => (await import("@better-auth/sso")).sso;
 const SSO_ROUTE = /^\/api\/auth\/(?:sso\/|sign-in\/sso$)/;
 
-export const createAuth = (
+export const createAuth = async (
   env: Env,
   tx: SystemTx,
   request: RequestContext,
   sso?: typeof ssoPlugin,
+  scim = false,
 ) => {
   const record = (event: Omit<AuditInput, "ip" | "requestId">) => {
     const kinds = AUTH_NOTICES[event.action.split(".")[0]!];
@@ -400,7 +389,11 @@ export const createAuth = (
   // themselves the first time completes that onboarding step.
   let namedBefore = true;
   const person = (fallback: string) => request.actorId ?? fallback;
-  const directory = scimDirectory(env, tx, record, later);
+  // The SCIM plugin (samlify, its schema, the plan check) is only for a
+  // directory request. A session read never registers it.
+  const directory = scim
+    ? (await import("./scim.ts")).scimDirectory(env, tx, record, later)
+    : null;
 
   // Sign-up is open on our cloud. A self-hosted install takes its first
   // person, then only people with a pending invitation.
@@ -719,7 +712,7 @@ export const createAuth = (
       // audit event can say which organization and key it was.
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path?.startsWith("/scim/v2")) {
-          await directory.before(ctx);
+          await directory?.before(ctx);
           return;
         }
         // Refuse a sign-up link up front rather than at the link, so the
@@ -761,15 +754,16 @@ export const createAuth = (
           // The deploy smoke test has no browser to pass the bot check, and
           // signs in more often than the hourly cap.
           const smokeTest = email.toLowerCase() === smokeTestAddress;
+          const protection = await import("./signup-protection.ts");
           if (
             !smokeTest &&
-            !(await turnstilePassed(
+            !(await protection.turnstilePassed(
               env,
-              ctx.headers?.get(TURNSTILE_HEADER),
+              ctx.headers?.get(protection.TURNSTILE_HEADER),
               request.ip,
             ))
           )
-            throw await signupBlocked(env, "bot");
+            throw await protection.signupBlocked(env, "bot");
           const [known] = await tx
             .select({ id: authSchema.user.id })
             .from(authSchema.user)
@@ -779,12 +773,12 @@ export const createAuth = (
           if (
             !known &&
             runMode(env).kind === "cloud" &&
-            (await isDisposable(email))
+            (await protection.isDisposable(email))
           )
-            throw await signupBlocked(env, "disposable");
+            throw await protection.signupBlocked(env, "disposable");
           if (await ssoRequired(email)) throw useSso();
-          if (!smokeTest && !(await takeSignInLink(env, email)))
-            throw await signupBlocked(env, "rate_limited");
+          if (!smokeTest && !(await protection.takeSignInLink(env, email)))
+            throw await protection.signupBlocked(env, "rate_limited");
           return;
         }
         if (ctx.path === "/update-user" && request.actorId) {
@@ -809,7 +803,7 @@ export const createAuth = (
       }),
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path?.startsWith("/scim/v2")) {
-          await directory.after(ctx);
+          await directory?.after(ctx);
           return;
         }
         const returned = ctx.context.returned as
@@ -909,6 +903,7 @@ export const createAuth = (
         async sendMagicLink({ email, url }) {
           // The smoke test opens its link itself, so nothing is mailed.
           if (email.toLowerCase() === smokeTestAddress) return;
+          const { sendMagicLinkEmail } = await import("./email.ts");
           await sendMagicLinkEmail(env, { email, url });
         },
       }),
@@ -925,6 +920,7 @@ export const createAuth = (
           },
         },
         async sendInvitationEmail(data) {
+          const { sendInvitationEmail } = await import("./email.ts");
           await sendInvitationEmail(env, {
             id: data.id,
             email: data.email,
@@ -935,6 +931,7 @@ export const createAuth = (
         organizationHooks: {
           // A temporary inbox couldn't sign up to accept (signup-protection.ts).
           beforeCreateInvitation: async ({ invitation }) => {
+            const { isDisposable } = await import("./signup-protection.ts");
             if (
               runMode(env).kind === "cloud" &&
               (await isDisposable(invitation.email))
@@ -1015,6 +1012,7 @@ export const createAuth = (
             });
           },
           async beforeDeleteOrganization({ organization: org, user }) {
+            const { endBillingForDeletion } = await import("./billing.ts");
             try {
               await endBillingForDeletion(env, org.id);
             } catch (error) {
@@ -1035,6 +1033,7 @@ export const createAuth = (
             await tx.execute(sql`
               insert into deleted_organizations (organization_id, deleted_at, final_seq, final_hash)
               select organization_id, now(), seq, hash from audit_heads where organization_id = ${org.id}`);
+            const { snapshotPurge } = await import("./purge.ts");
             await snapshotPurge(tx, org.id);
             pendingFor(request).purges.push(org.id);
             later(productEvent(env, "org_deleted", org.id, user.id, {}));
@@ -1375,12 +1374,12 @@ export const createAuth = (
             }),
           ]
         : []),
-      directory.plugin,
+      ...(directory ? [directory.plugin] : []),
     ],
   });
 };
 
-export type Auth = ReturnType<typeof createAuth>;
+export type Auth = Awaited<ReturnType<typeof createAuth>>;
 
 class Rollback extends Error {
   constructor(readonly response: Response) {
@@ -1395,10 +1394,14 @@ export const withAuth = async <T>(
   request: RequestContext,
   fn: (auth: Auth, tx: SystemTx) => Promise<T>,
   sso?: typeof ssoPlugin,
+  scim = false,
 ): Promise<T> => {
   try {
     const result = await withoutOrg(env, "better-auth", async (tx) => {
-      const result = await fn(createAuth(env, tx, request, sso), tx);
+      const result = await fn(
+        await createAuth(env, tx, request, sso, scim),
+        tx,
+      );
       if (result instanceof Response && result.status >= 400)
         throw new Rollback(result);
       return result;
@@ -1406,25 +1409,30 @@ export const withAuth = async <T>(
     const decided = pending.get(request);
     pending.delete(request);
     if (decided) {
+      const { identifyOrganizations, track } = await import("./analytics.ts");
       await track(env, decided.events);
       await identifyOrganizations(env, [...decided.organizations]);
       // Members joined, left or changed role: who may see what changed.
+      const { pokeSync } = await import("./sync/publish.ts");
       for (const org of new Set([
         ...decided.organizations,
         ...decided.notices.keys(),
       ]))
         await pokeSync(env, org, [...(decided.notices.get(org) ?? [])]);
       // A failed send is sent again by the minute cron (resumePurges).
-      for (const org of decided.purges)
-        await env.JOBS.send(purgeJob(org)).catch((error: unknown) =>
-          console.error(
-            JSON.stringify({
-              event: "organization.purge_send_failed",
-              organizationId: org,
-              error: String(error),
-            }),
-          ),
-        );
+      if (decided.purges.length) {
+        const { purgeJob } = await import("./purge.ts");
+        for (const org of decided.purges)
+          await env.JOBS.send(purgeJob(org)).catch((error: unknown) =>
+            console.error(
+              JSON.stringify({
+                event: "organization.purge_send_failed",
+                organizationId: org,
+                error: String(error),
+              }),
+            ),
+          );
+      }
     }
     return result;
   } catch (error) {
@@ -1444,8 +1452,8 @@ export const withSsoAuth = async <T>(
 // Resolves the session outside a transaction: reading it is a few selects,
 // and refreshing it is a single update.
 export const readSession = (env: Env, request: Request) =>
-  withoutOrgRead(env, "better-auth", (tx) =>
-    createAuth(env, tx, requestContext(request)).api.getSession({
+  withoutOrgRead(env, "better-auth", async (tx) =>
+    (await createAuth(env, tx, requestContext(request))).api.getSession({
       headers: request.headers,
     }),
   );
@@ -1546,7 +1554,9 @@ const runSsoTest = async (
   // Throwing the answer out of the transaction is what rolls it back.
   const sso = await loadSso();
   const answer = await withoutOrg(env, "better-auth", async (tx) => {
-    const response = await createAuth(env, tx, context, sso).handler(request);
+    const response = await (
+      await createAuth(env, tx, context, sso)
+    ).handler(request);
     throw new TestAnswered(await testAnswer(env, response, test.email));
   }).catch((error: unknown) =>
     error instanceof TestAnswered
@@ -1622,14 +1632,16 @@ export const handleAuthRequest = async (env: Env, request: Request) => {
   const context = requestContext(request);
   const { pathname } = new URL(request.url);
   // SCIM (scim.ts) authenticates by its own bearer token, never a session.
-  if (pathname.startsWith(`${SCIM_PATH}/`))
+  if (pathname.startsWith(`${SCIM_PATH}/`)) {
+    const { refuseWithoutPlan } = await import("./scim.ts");
     return (
       (await refuseWithoutPlan(env, request)) ??
-      withAuth(env, context, (auth) => auth.handler(request))
+      withAuth(env, context, (auth) => auth.handler(request), undefined, true)
     );
+  }
   if (request.method === "GET" && pathname === "/api/auth/get-session")
-    return withoutOrgRead(env, "better-auth", (tx) =>
-      createAuth(env, tx, context).handler(request),
+    return withoutOrgRead(env, "better-auth", async (tx) =>
+      (await createAuth(env, tx, context)).handler(request),
     );
   if (pathname === SSO_TEST_DONE) return ssoTestDone();
   const landing =
