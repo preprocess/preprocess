@@ -46,6 +46,7 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import { useInboxUnread } from "../features/inbox/inbox-reads";
 import { SidebarNoticeStack } from "../features/notices/notice-stack";
+import { pageFolds } from "../lib/page-folds";
 import { useSyncStatus } from "../lib/sync/connection";
 import { useIdleSyncConnection } from "../lib/sync/notice";
 import { useOrganizations } from "../features/organizations/organizations-context";
@@ -77,28 +78,71 @@ const PRIMARY_DESTINATIONS: readonly NavItem["to"][] = [
 ];
 
 /**
- * Loads the main destinations' code and data once the tab's sync socket, which
- * opens when the page is idle, is live, so the first click on each lands at
- * once. Their rows are in the tab by then, so the preloads ask for no seed;
- * a socket that isn't live within a few seconds doesn't hold them back. The
- * router keeps that data for the next visit and refreshes it in the
- * background when it has gone stale.
+ * Loads the main destinations' code and data once the page is idle, so the
+ * first click on each lands at once. The router keeps that data for the next
+ * visit and refreshes it in the background when it has gone stale.
  */
-function usePreloadWhenSynced(destinations: readonly NavItem["to"][]) {
+function usePreloadWhenIdle(
+  destinations: readonly NavItem["to"][],
+  enabled: boolean,
+) {
   const router = useRouter();
-  const connection = useIdleSyncConnection(useAuth().organizationId ?? null);
+  useEffect(() => {
+    if (!enabled) return;
+    const preload = () => {
+      for (const to of destinations)
+        void router.preloadRoute({ to }).catch(() => undefined);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preload, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preload, 1000);
+    return () => window.clearTimeout(id);
+  }, [router, destinations, enabled]);
+}
+
+/**
+ * Same preload, once the tab's sync socket is live, so the preloads ask for
+ * no seed. A socket that isn't live within a few seconds doesn't hold them
+ * back. Only when page folds are on; off, the idle preload is main's.
+ */
+function usePreloadWhenSynced(
+  destinations: readonly NavItem["to"][],
+  enabled: boolean,
+) {
+  const router = useRouter();
+  const organizationId = useAuth().organizationId ?? null;
+  const connection = useIdleSyncConnection(enabled ? organizationId : null);
   const { status } = useSyncStatus(connection, "case");
   const [late, setLate] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     const id = window.setTimeout(() => setLate(true), PRELOAD_LATEST_MS);
     return () => window.clearTimeout(id);
-  }, []);
-  const ready = late || status === "live";
+  }, [enabled]);
+  const ready = enabled && (late || status === "live");
   useEffect(() => {
     if (!ready) return;
     for (const to of destinations)
       void router.preloadRoute({ to }).catch(() => undefined);
   }, [router, destinations, ready]);
+}
+
+/** Page folds on: preload after sync. Off: preload at idle, as main does. */
+function usePreloadDestinations(destinations: readonly NavItem["to"][]) {
+  const [folds, setFolds] = useState<boolean | null>(null);
+  useEffect(() => {
+    let gone = false;
+    void pageFolds().then((on) => {
+      if (!gone) setFolds(on);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  usePreloadWhenIdle(destinations, folds === false);
+  usePreloadWhenSynced(destinations, folds === true);
 }
 
 const PRELOAD_LATEST_MS = 5000;
@@ -326,7 +370,7 @@ function ProductSidebar({
     },
   });
   const unread = useInboxUnread(useAuth().organizationId ?? null, seed);
-  usePreloadWhenSynced(PRIMARY_DESTINATIONS);
+  usePreloadDestinations(PRIMARY_DESTINATIONS);
   const [createOpen, setCreateOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const nav: readonly NavItem[] = [
