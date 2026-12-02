@@ -1,7 +1,6 @@
 import { APIError } from "better-auth/api";
 
 import { trackEvent } from "./analytics.ts";
-import { DISPOSABLE_DOMAINS } from "./disposable-domains.ts";
 import type { Env } from "./env.ts";
 
 // Sign-up protection (PRE-165) for the one route that mails a sign-in link,
@@ -36,7 +35,13 @@ export const turnstilePassed = async (
   }
 };
 
-const disposable = new Set(DISPOSABLE_DOMAINS.split("\n").filter(Boolean));
+// The list is 10k domains. A session read never checks it, so a fresh
+// isolate parses it only when a sign-up or an invitation does.
+let disposable: Promise<Set<string>> | null = null;
+const disposableDomains = () =>
+  (disposable ??= import("./disposable-domains.ts").then(
+    (m) => new Set(m.DISPOSABLE_DOMAINS.split("\n").filter(Boolean)),
+  ));
 
 // Domains the vendored list blocks that people really use. Add one with the
 // reason beside it.
@@ -52,14 +57,15 @@ const domainsOf = (email: string) => {
   return labels.slice(0, -1).map((_, i) => labels.slice(i).join("."));
 };
 
-export const isDisposable = (
+export const isDisposable = async (
   email: string,
   allowed: ReadonlySet<string> = ALLOWED_DOMAINS,
 ) => {
   const domains = domainsOf(email);
+  const listed = await disposableDomains();
   return (
     !domains.some((domain) => allowed.has(domain)) &&
-    domains.some((domain) => disposable.has(domain))
+    domains.some((domain) => listed.has(domain))
   );
 };
 
