@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { flagOn } from "../src/server/flags";
 
-const env = { FLAG_ORGS: JSON.stringify({ "page-folds": ["org_test"] }) };
+const env = {
+  FLAG_ORGS: JSON.stringify({
+    "page-folds": ["org_test"],
+    "case-room": ["org_test"],
+  }),
+};
 
 describe("flagOn", () => {
   it("is on only for the organizations its flag lists", () => {
@@ -44,5 +49,10 @@ describe("flagOn", () => {
     expect(flagOn({}, "org_other", "page-folds")).toBe(true);
     expect(flagOn({}, "org_other", "page-folds", "page-folds=off")).toBe(true);
     expect(flagOn(env, "org_test", "page-folds")).toBe(true);
+    expect(flagOn({}, "org_other", "case-room")).toBe(true);
+    expect(flagOn({}, "org_other", "case-room", "case-room=off")).toBe(true);
+    expect(flagOn(env, "org_test", "case-room")).toBe(true);
+    expect(flagOn(env, "org_test", "case-room", "case-room=off")).toBe(false);
+    expect(flagOn(env, "org_other", "case-room", "case-room=off")).toBe(true);
   });
 });

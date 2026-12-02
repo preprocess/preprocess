@@ -202,16 +202,16 @@ export const billingOrgs: Partial<
 // organization before everyone gets it. Not secret. A stage not listed sets
 // no FLAG_ORGS, and every flag is off there.
 export const flagOrgs: Partial<Record<Stage, Record<string, string[]>>> = {
-  // page-folds is on for everyone (apps/app/src/server/flags.ts). This list is
-  // who may turn it off with the pp_flags cookie, to compare against the old
-  // path on the same deployment (PRE-196).
+  // page-folds and case-room are on for everyone
+  // (apps/app/src/server/flags.ts). This list is who may turn them off with
+  // the pp_flags cookie, to compare against the old path on the same
+  // deployment (PRE-196).
   production: {
     "page-folds": ["org_01m8nat34reh5rs2wydb4na562"],
     // Who gets the trimmed shell seeds, to measure before everyone does.
     "seed-trim": ["org_01m8nat34reh5rs2wydb4na562"],
     // Whose seeds run together, to measure before everyone does.
     "seed-parallel": ["org_01m8nat34reh5rs2wydb4na562"],
-    // Whose case room paints from held work, to measure before everyone does.
     "case-room": ["org_01m8nat34reh5rs2wydb4na562"],
   },
 };
