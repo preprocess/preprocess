@@ -64,6 +64,7 @@ function AgentCasePage() {
   const {
     agent,
     room: roomPromise,
+    work: loadedWork,
     access,
     files,
     directory,
@@ -74,7 +75,14 @@ function AgentCasePage() {
   const router = useRouter();
   const { organizationId } = useAuth();
   const { agentId, caseId } = caseRef;
-  const work = useRoomWork(agent.agentId, agentId, caseId, roomPromise, files);
+  const work = useRoomWork(
+    agent.agentId,
+    agentId,
+    caseId,
+    roomPromise,
+    files,
+    loadedWork,
+  );
   const { room } = work;
   const item = cases.find((candidate) => candidate.id === caseId) ?? null;
   // Prev/next step through the list as it was last shown.
@@ -156,9 +164,13 @@ const settledReads = new WeakMap<Promise<CaseRoomState>, Settled>();
  * work shown until the new one arrives; only another case starts empty. A
  * failed read throws to the route's error component, as the loader did.
  */
-function useSettledRoom(caseId: string, promise: Promise<CaseRoomState>) {
+function useSettledRoom(
+  caseId: string,
+  promise: Promise<CaseRoomState>,
+  loadedWork: CaseRoomState | null,
+) {
   const [settled, setSettled] = useState<(Settled & { caseId: string }) | null>(
-    null,
+    loadedWork ? { caseId, room: loadedWork } : null,
   );
   useEffect(() => {
     let current = true;
@@ -178,7 +190,9 @@ function useSettledRoom(caseId: string, promise: Promise<CaseRoomState>) {
     };
   }, [caseId, promise]);
   const read =
-    settledReads.get(promise) ?? (settled?.caseId === caseId ? settled : null);
+    settledReads.get(promise) ??
+    (loadedWork ? { room: loadedWork } : null) ??
+    (settled?.caseId === caseId ? settled : null);
   if (!read) return null;
   if (read.error) throw read.error;
   return read.room ?? null;
@@ -206,8 +220,9 @@ function useRoomWork(
   caseId: string,
   promise: Promise<CaseRoomState>,
   files: CaseFile[],
+  loadedWork: CaseRoomState | null,
 ) {
-  const loaded = useSettledRoom(caseId, promise);
+  const loaded = useSettledRoom(caseId, promise, loadedWork);
   const [reread, setReread] = useState<Reread | null>(null);
   const target = useRef({ agentId, caseId, promise });
   useEffect(() => {

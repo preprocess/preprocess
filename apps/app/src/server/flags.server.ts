@@ -43,6 +43,24 @@ export async function seedParallelOn() {
  * unless the organization is listed for it; a listed one can turn it off
  * with the pp_flags cookie. The response says which, in `x-seed-trim`.
  */
+/**
+ * Whether the case room paints from work it already holds, and waits for the
+ * thread before the document, so a cold load doesn't skeleton after it
+ * (PRE-196). Off unless the organization is listed for it; a listed one can
+ * turn it off with the pp_flags cookie. The response says which, in
+ * `x-case-room`.
+ */
+export async function caseRoomFastOn() {
+  const on = flagOn(
+    env,
+    await activeOrganizationId(),
+    "case-room",
+    getCookie(FLAGS_COOKIE),
+  );
+  setResponseHeader("x-case-room", on ? "on" : "off");
+  return on;
+}
+
 export async function seedTrimOn() {
   const on = flagOn(
     env,
