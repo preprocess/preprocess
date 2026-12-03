@@ -39,7 +39,7 @@ function AgentCasesPage() {
     const preload = () => {
       idle = window.requestIdleCallback(() => {
         void import("./$caseId");
-        void import("../../../../features/agent-cases/case-input-workspace");
+        void import("../../../../features/agent-cases/case-input-body");
         void import("../../../../components/agent-elements/markdown");
         void import("@preprocess/ui/components/combobox");
         void import("../../../../lib/case-room-fast").then(({ caseRoomFast }) =>
