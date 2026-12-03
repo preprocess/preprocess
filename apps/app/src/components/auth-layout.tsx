@@ -7,6 +7,7 @@ import {
 import { Input, type InputProps } from "@preprocess/ui/components/input";
 import { ScrollArea } from "@preprocess/ui/components/scroll-area";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
+import { cn } from "@preprocess/ui/lib/utils";
 import type { ReactNode } from "react";
 
 import { AuthPanel } from "./auth-panel";
@@ -38,29 +39,36 @@ export function AuthLayout({
   return (
     <div className="grid h-svh bg-background lg:grid-cols-2">
       <ScrollArea className="h-svh" viewportClassName="scroll-fade h-full">
-        <main className="flex min-h-svh items-center justify-center py-12">
-          <div className="w-[min(calc(100%-48px),400px)]">
-            <header className="mb-8 flex flex-col items-start">
-              <PreprocessMark className="mb-6 size-7" title="Preprocess" />
-              <h1
-                className="text-display tracking-[-0.03em] text-foreground"
-                style={{ fontVariationSettings: fontWeights.medium }}
-              >
-                <span className="block">{title}</span>
-                {subtitle ? <span className="block">{subtitle}</span> : null}
-              </h1>
-              {description ? (
-                <p className="mt-3 text-subtitle text-muted-foreground">
-                  {description}
+        <main
+          className={cn(
+            "flex min-h-svh flex-col items-center",
+            terms ? "pt-12 pb-8" : "py-12",
+          )}
+        >
+          <div className="flex w-[min(calc(100%-48px),400px)] flex-1 flex-col">
+            <div className="flex flex-1 flex-col justify-center">
+              <header className="mb-8 flex flex-col items-start">
+                <PreprocessMark className="mb-6 size-7" title="Preprocess" />
+                <h1
+                  className="text-display tracking-[-0.03em] text-foreground"
+                  style={{ fontVariationSettings: fontWeights.medium }}
+                >
+                  <span className="block">{title}</span>
+                  {subtitle ? <span className="block">{subtitle}</span> : null}
+                </h1>
+                {description ? (
+                  <p className="mt-3 text-subtitle text-muted-foreground">
+                    {description}
+                  </p>
+                ) : null}
+              </header>
+              {children}
+              {footer ? (
+                <p className="mt-6 text-center text-subtitle text-muted-foreground">
+                  {footer}
                 </p>
               ) : null}
-            </header>
-            {children}
-            {footer ? (
-              <p className="mt-6 text-center text-subtitle text-muted-foreground">
-                {footer}
-              </p>
-            ) : null}
+            </div>
             {terms ? <TermsNotice /> : null}
           </div>
         </main>
@@ -111,7 +119,7 @@ export const authLinkClass =
 /** The click-through acceptance under the sign-in and sign-up forms (PRE-161). */
 function TermsNotice() {
   return (
-    <p className="mt-6 text-center text-caption text-muted-foreground">
+    <p className="pt-8 text-caption text-muted-foreground">
       By continuing, you agree to the{" "}
       <a className={authLinkClass} href="https://preprocess.com/terms">
         Terms
