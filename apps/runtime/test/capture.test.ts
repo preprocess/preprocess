@@ -12,9 +12,15 @@ import {
   type CaptureEvent,
   type RunCapture,
 } from "../src/capture.ts";
-import type { CaseKey } from "../src/env.ts";
+import type { CaseView } from "../src/case-runtime.ts";
+import type { CaseKey, StartCase } from "../src/env.ts";
+import { deploy } from "./deploy.ts";
+// Bundled by vitest.config.ts, as the deploy command uploads it.
+import sampleAgent from "./dist/sample-agent.js?raw";
 
 const runtime = (exports as unknown as { default: unknown }).default as {
+  startCase(start: StartCase): Promise<CaseView>;
+  getCase(c: CaseKey): Promise<CaseView>;
   readCapture(c: CaseKey): Promise<RunCapture | null>;
 };
 
@@ -121,5 +127,64 @@ describe("readCapture", () => {
       { messages: [msg("a")] },
       { messages: [msg("a"), msg("b")] },
     ]);
+  });
+});
+
+describe("a case's model requests", () => {
+  it("store what changed since the previous request, and read whole", async () => {
+    const key = {
+      organizationId: "org_delta",
+      agentId: "agt_delta",
+      caseId: "case_run",
+    };
+    const { bundleHash } = await deploy(
+      { ...key, deploymentId: "dep_1" },
+      sampleAgent,
+      { ERP_TOKEN: "erp-test" },
+    );
+    await runtime.startCase({
+      ...key,
+      deploymentId: "dep_1",
+      bundleHash,
+      network: { allow: [], block: [] },
+      input: { text: "Check stock for SKU A1 and its carrier status." },
+    });
+    let view = await runtime.getCase(key);
+    for (let i = 0; i < 100 && view.status === "running"; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      view = await runtime.getCase(key);
+    }
+    expect(view.status).toBe("completed");
+
+    const stored = await (await env.RUNS.get(
+      view.captureKey,
+    ))!.json<RunCapture>();
+    const deltas = stored.events
+      .filter((e) => e.kind === "model.request")
+      .map((e) => {
+        expect(e.data.context).toBeUndefined();
+        return e.data.delta as { from: number; messages: unknown[] };
+      });
+    expect(deltas.length).toBeGreaterThan(1);
+    expect(deltas[0]!.from).toBe(0);
+    for (const delta of deltas.slice(1)) expect(delta.from).toBeGreaterThan(0);
+
+    const read = await runtime.readCapture(key);
+    const whole = read!.events
+      .filter((e) => e.kind === "model.request")
+      .map((e) => (e.data.context as { messages: unknown[] }).messages);
+    expect(view.capture.filter((e) => e.kind === "model.request")).toEqual(
+      read!.events.filter((e) => e.kind === "model.request"),
+    );
+    whole.forEach((messages, i) => {
+      expect(messages.length).toBe(
+        deltas[i]!.from + deltas[i]!.messages.length,
+      );
+      if (i > 0)
+        expect(messages.slice(0, deltas[i]!.from)).toEqual(
+          whole[i - 1]!.slice(0, deltas[i]!.from),
+        );
+    });
+    expect(whole.at(-1)!.length).toBeGreaterThan(whole[0]!.length);
   });
 });
