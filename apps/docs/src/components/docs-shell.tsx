@@ -293,6 +293,19 @@ function SearchTrigger({ onOpen }: { onOpen: () => void }) {
 
 // The GitHub mark (Octicons mark-github, MIT). The kit's icon set carries no
 // brand marks, so the docs draw GitHub's own.
+function GitHubMark({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      className={className}
+      fill="currentColor"
+      viewBox="0 0 16 16"
+    >
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+    </svg>
+  );
+}
+
 function GitHubLink({
   className,
   variant = "ghost",
@@ -315,14 +328,7 @@ function GitHubLink({
       title="GitHub"
       variant={variant}
     >
-      <svg
-        aria-hidden
-        className="size-4"
-        fill="currentColor"
-        viewBox="0 0 16 16"
-      >
-        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
-      </svg>
+      <GitHubMark />
     </Button>
   );
 }
@@ -626,32 +632,34 @@ const groupWidth = 1712;
 // bar, with no border under it.
 function TopBar({ appUrl, tree }: { appUrl: string; tree: PageTree.Root }) {
   return (
-    <header className="sticky top-0 z-30 hidden h-16 shrink-0 items-center gap-4 bg-surface-1 px-6 lg:flex">
-      <PageLink className="flex w-[200px] shrink-0 items-center" url="/">
-        <Wordmark />
-        <span className="sr-only">Docs</span>
-      </PageLink>
-      <div
-        className="absolute top-1/2 -translate-y-1/2"
-        style={{
-          left: `calc(max(0px, (100% - ${groupWidth}px) / 2) + ${sidebarWidth + gutter}px)`,
-        }}
-      >
-        <SectionTabs tree={tree} />
-      </div>
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        <Button
-          className="pl-3 text-muted-foreground hover:text-foreground"
-          render={<a href={supportHref} />}
-          variant="ghost"
+    <header className="sticky top-0 z-30 hidden h-16 shrink-0 bg-surface-1 lg:block">
+      <div className="mx-auto flex h-full w-full max-w-[1712px] items-center gap-4 px-6 min-[1713px]:pr-12 min-[1713px]:pl-3">
+        <PageLink className="flex w-[200px] shrink-0 items-center" url="/">
+          <Wordmark />
+          <span className="sr-only">Docs</span>
+        </PageLink>
+        <div
+          className="absolute top-1/2 -translate-y-1/2"
+          style={{
+            left: `calc(max(0px, (100% - ${groupWidth}px) / 2) + ${sidebarWidth + gutter}px)`,
+          }}
         >
-          <span className="inline-flex items-center gap-1.5">
-            <CircleHelp size={14} />
-            Support
-          </span>
-        </Button>
-        <GitHubLink />
-        <OpenApp appUrl={appUrl} />
+          <SectionTabs tree={tree} />
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button
+            className="pl-3 text-muted-foreground hover:text-foreground"
+            render={<a href={supportHref} />}
+            variant="ghost"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <CircleHelp size={14} />
+              Support
+            </span>
+          </Button>
+          <GitHubLink />
+          <OpenApp appUrl={appUrl} />
+        </div>
       </div>
     </header>
   );
@@ -779,6 +787,34 @@ function MobileSheet({
           </ScrollArea>
         </ShapeProvider>
         <div className="flex shrink-0 flex-col gap-3 p-3">
+          <div className="flex flex-col">
+            <Button
+              className="h-11 w-full justify-start pl-3 text-muted-foreground hover:text-foreground"
+              render={<a href={supportHref} />}
+              variant="ghost"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <CircleHelp size={14} />
+                Support
+              </span>
+            </Button>
+            <Button
+              className="h-11 w-full justify-start pl-3 text-muted-foreground hover:text-foreground"
+              render={
+                <a
+                  href="https://github.com/preprocess"
+                  rel="noopener"
+                  target="_blank"
+                />
+              }
+              variant="ghost"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <GitHubMark className="size-3.5" />
+                GitHub
+              </span>
+            </Button>
+          </div>
           <ThemeTabs />
           <OpenApp appUrl={appUrl} className="h-11 w-full rounded-full" />
         </div>
