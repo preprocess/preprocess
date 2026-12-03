@@ -34,14 +34,22 @@ export function MonthlyLimitRow({ limitUsd }: { limitUsd: number | null }) {
       }
       label="Monthly limit"
       value={
-        <SettingsTextField
-          aria-label="Monthly limit in US dollars"
-          className="w-full sm:w-40"
-          inputMode="decimal"
-          onChange={(event) => setText(event.target.value)}
-          placeholder="No limit"
-          value={text}
-        />
+        <span className="relative flex w-full items-center sm:w-40">
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 text-muted-foreground"
+          >
+            $
+          </span>
+          <SettingsTextField
+            aria-label="Monthly limit in US dollars"
+            className="w-full pl-6"
+            inputMode="decimal"
+            onChange={(event) => setText(event.target.value)}
+            placeholder="No limit"
+            value={text}
+          />
+        </span>
       }
     >
       <LoadingButton
