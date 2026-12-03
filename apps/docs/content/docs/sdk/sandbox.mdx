@@ -152,10 +152,11 @@ later one gets a number (`invoice-2.pdf`).
   command or write that changes it, and comes back when the sandbox wakes and in
   the case's later runs. Deleting the case deletes it. Installed packages
   outside `/workspace` are not kept.
-- **Max lifetime:** Up to 2 hours per start; destroyed when the case closes.
-- **Command limits:** `sandbox_exec` defaults to a 120-second timeout (max 600s)
-  and returns up to 32,000 trailing characters per stream (`stdout`/`stderr`);
-  `sandbox_read_file` returns up to 256 KB.
+- **Max lifetime:** Up to 2 hours per start; the next sandbox call starts it
+  again with `/workspace` restored. Destroyed when the case closes.
+- **Command limits:** `sandbox_exec` has no timeout unless the call sets
+  `timeoutSeconds`. Long command output keeps its end and long file reads keep
+  their start, up to 2,000 lines or 50 KB.
 - **Network egress:** Outbound HTTP and HTTPS traffic obeys the agent's
   `network` allowlist; all other outbound connections are blocked.
 - **Eval replay:** Sandbox outputs are captured per case and replayed during
