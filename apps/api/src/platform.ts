@@ -149,6 +149,18 @@ export class Platform extends WorkerEntrypoint<Env> {
     return readCaseFile(this.env, file);
   }
 
+  // A case's own files for its sandbox in one read (PRE-211): the ones of
+  // fileIds that belong to the case, in that order, their bytes one after
+  // another in body.
+  async caseFiles(request: {
+    organizationId: string;
+    caseId: string;
+    fileIds: string[];
+  }) {
+    const { readCaseFiles } = await import("./cases.ts");
+    return readCaseFiles(this.env, request);
+  }
+
   // Asked on every call into agent code: a new version loads a fresh isolate,
   // so a rotated or revoked secret takes effect on the next call.
   async secretsVersion(deployment: DeploymentRef) {

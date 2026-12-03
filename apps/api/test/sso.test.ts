@@ -700,6 +700,40 @@ describe("SSO sign-in", () => {
     expect(await isMember(org, ivy.userId!)).toBe(false);
   });
 
+  it("lands only on the connection's own callback, and only for its verified domains", async () => {
+    const { org, owner, domain } = await organization();
+    await connect(owner.client, org, domain);
+    // The plugin's shared callback, which skips the domain gate, is off.
+    const client = new Client(environment);
+    for (const path of ["/api/auth/sso/callback", "/api/auth/sso/callback/"])
+      expect((await client.call(`${path}?code=c&state=s`)).status).toBe(404);
+
+    const sam = await ssoSignIn(`sam@${domain}`);
+    expect(sam.landed.status).toBe(302);
+    expect(await isMember(org, sam.userId!)).toBe(true);
+
+    // An IdP that answers with an address outside the verified domains signs
+    // nobody in and creates nobody.
+    const outside = `eve@${unique("elsewhere")}.test`;
+    const eve = new Client(environment);
+    const started = await eve.call<{ url: string }>("/api/auth/sign-in/sso", {
+      body: { email: `eve@${domain}`, callbackURL: "/" },
+    });
+    expect(started.status).toBe(200);
+    await next({
+      sub: "eve",
+      email: outside,
+      given_name: "Eve",
+      family_name: "Out",
+    });
+    const authorized = await fetch(started.body.url, { redirect: "manual" });
+    const back = new URL(authorized.headers.get("location")!);
+    expect(back.pathname).toMatch(/^\/api\/auth\/sso\/callback\/.+/);
+    await eve.call(back.pathname + back.search);
+    expect((await eve.call<unknown>("/api/auth/get-session")).body).toBeNull();
+    expect(await userByEmail(outside)).toHaveLength(0);
+  });
+
   it("is required only after a verified domain and a passed test, then ends other sessions, except Owners'", async () => {
     const { org, owner, domain } = await organization();
     const jo = await signUp("Jo Member", environment, `jo@${domain}`);

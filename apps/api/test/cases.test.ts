@@ -985,6 +985,45 @@ describe("files and OCR", () => {
     expect(await read(org, caseId, loose.id)).toBeNull();
     const elsewhere = await createOrganization(owner, "Files elsewhere");
     expect(await read(elsewhere, caseId, file.id)).toBeNull();
+
+    // In one read, the case's own files come back in the order asked, their
+    // bytes one after another, and every other file is left out.
+    const scan = await upload(
+      new Uint8Array(70_000).fill(7),
+      "scan.pdf",
+      "application/pdf",
+    );
+    const note = await upload("Total: 42", "note.txt", "text/plain");
+    const both = await operator.call<Accepted>(`/v1/orgs/${org}/cases`, {
+      body: { agent: "invoices", text: "Both", files: [note.id, scan.id] },
+    });
+    const readAll = (
+      organizationId: string,
+      caseId: string,
+      fileIds: string[],
+    ) => platform.caseFiles({ organizationId, caseId, fileIds });
+    const all = await readAll(org, both.body.id, [
+      scan.id,
+      loose.id,
+      file.id,
+      note.id,
+    ]);
+    expect(all.files).toEqual([
+      { id: scan.id, size: 70_000 },
+      { id: note.id, size: 9 },
+    ]);
+    const bytes = new Uint8Array(await new Response(all.body).arrayBuffer());
+    expect(bytes.length).toBe(70_009);
+    expect(bytes.subarray(0, 70_000).every((b) => b === 7)).toBe(true);
+    expect(new TextDecoder().decode(bytes.subarray(70_000))).toBe("Total: 42");
+    for (const [o, c] of [
+      [org, other.body.id],
+      [elsewhere, both.body.id],
+    ] as const) {
+      const none = await readAll(o, c, [note.id, scan.id]);
+      expect(none.files).toEqual([]);
+      expect(await new Response(none.body).text()).toBe("");
+    }
   });
 
   it("attaches files to a started case for people who work it, and hands them to the next run", async () => {
