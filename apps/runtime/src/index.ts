@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
-import { captureKey, expandContexts, type RunCapture } from "./capture.ts";
+import { captureKey, type RunCapture } from "./capture.ts";
 import type { CaseState, CaseView, ReviewNote } from "./case-runtime.ts";
 import { agentWorker, storeBundle, type Bundle } from "./dispatch.ts";
 import type {
@@ -136,12 +136,13 @@ export default class Runtime extends WorkerEntrypoint<Env> {
   }
 
   // A closed case's run capture as stored (design doc 10), or null when there
-  // is none. The API reads it here so RUNS keeps one owner.
+  // is none. The API reads it here so RUNS keeps one owner. Model requests
+  // stay deltas: expanded, their repeated messages could pass the 32 MiB an
+  // RPC result may hold, so the API expands them as it streams.
   async readCapture(c: CaseKey): Promise<RunCapture | null> {
     const object = await this.env.RUNS.get(captureKey(c));
     if (!object) return null;
-    const capture = await object.json<RunCapture>();
-    return { ...capture, events: expandContexts(capture.events) };
+    return object.json<RunCapture>();
   }
 
   async deleteCase(c: CaseKey) {

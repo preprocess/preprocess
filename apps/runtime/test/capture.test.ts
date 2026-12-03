@@ -1,5 +1,5 @@
-// Run capture stores each model request's change since the previous request
-// and gives every read the whole context back (version 1's shape).
+// Run capture stores each model request's change since the previous request.
+// The runtime hands those deltas over as stored; the API expands them.
 
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
@@ -9,7 +9,6 @@ import {
   CAPTURE_FORMAT,
   CAPTURE_VERSION,
   captureKey,
-  expandContexts,
   type CaptureEvent,
   type RunCapture,
 } from "../src/capture.ts";
@@ -35,72 +34,8 @@ const request = (data: Record<string, unknown>): CaptureEvent => ({
 });
 const delta = (from: number, ...texts: string[]) =>
   request({ delta: { from, messages: texts.map(msg) } });
-const contexts = (events: CaptureEvent[]) =>
-  expandContexts(events)
-    .filter((e) => e.kind === "model.request")
-    .map((e) => {
-      expect(e.data.delta).toBeUndefined();
-      return (
-        e.data.context as { messages: { content: string }[] }
-      ).messages.map((m) => m.content);
-    });
-
-describe("expandContexts", () => {
-  it("rebuilds each request's whole context from appended messages", () => {
-    const response: CaptureEvent = {
-      seq: 99,
-      at: "2026-12-03T00:00:00.000Z",
-      kind: "model.response",
-      data: { turn: 1 },
-    };
-    const events = [
-      delta(0, "sys", "a"),
-      response,
-      delta(2, "b", "c"),
-      delta(4, "d"),
-    ];
-    expect(contexts(events)).toEqual([
-      ["sys", "a"],
-      ["sys", "a", "b", "c"],
-      ["sys", "a", "b", "c", "d"],
-    ]);
-    expect(expandContexts(events)[1]).toBe(response);
-  });
-
-  it("repeats the context for a request that changed nothing", () => {
-    expect(contexts([delta(0, "a", "b"), delta(2)])).toEqual([
-      ["a", "b"],
-      ["a", "b"],
-    ]);
-  });
-
-  it("starts again from a request that rewrote earlier messages", () => {
-    expect(
-      contexts([
-        delta(0, "a", "b", "c"),
-        delta(0, "summary", "c"),
-        delta(2, "d"),
-      ]),
-    ).toEqual([
-      ["a", "b", "c"],
-      ["summary", "c"],
-      ["summary", "c", "d"],
-    ]);
-  });
-
-  it("keeps requests that stored their whole context", () => {
-    const whole = request({ context: { messages: [msg("a"), msg("b")] } });
-    const events = [whole, delta(2, "c")];
-    expect(expandContexts(events)[0]).toBe(whole);
-    expect(contexts(events)).toEqual([
-      ["a", "b"],
-      ["a", "b", "c"],
-    ]);
-  });
-});
-
 describe("readCapture", () => {
-  it("returns every request's whole context", async () => {
+  it("returns the capture as stored, each request a delta", async () => {
     const key = {
       organizationId: "org_delta",
       agentId: "agt_delta",
@@ -124,15 +59,12 @@ describe("readCapture", () => {
     };
     await env.RUNS.put(captureKey(key), JSON.stringify(stored));
     const read = await runtime.readCapture(key);
-    expect(read?.events.map((e) => e.data.context)).toEqual([
-      { messages: [msg("a")] },
-      { messages: [msg("a"), msg("b")] },
-    ]);
+    expect(read).toEqual(stored);
   });
 });
 
 describe("a case's model requests", () => {
-  it("store what changed since the previous request, and read whole", async () => {
+  it("store what changed since the previous request", async () => {
     const key = {
       organizationId: "org_delta",
       agentId: "agt_delta",
@@ -170,23 +102,10 @@ describe("a case's model requests", () => {
     expect(deltas[0]!.from).toBe(0);
     for (const delta of deltas.slice(1)) expect(delta.from).toBeGreaterThan(0);
 
-    const read = await runtime.readCapture(key);
-    const whole = read!.events
-      .filter((e) => e.kind === "model.request")
-      .map((e) => (e.data.context as { messages: unknown[] }).messages);
+    expect(await runtime.readCapture(key)).toEqual(stored);
     expect(view.capture.filter((e) => e.kind === "model.request")).toEqual(
-      read!.events.filter((e) => e.kind === "model.request"),
+      stored.events.filter((e) => e.kind === "model.request"),
     );
-    whole.forEach((messages, i) => {
-      expect(messages.length).toBe(
-        deltas[i]!.from + deltas[i]!.messages.length,
-      );
-      if (i > 0)
-        expect(messages.slice(0, deltas[i]!.from)).toEqual(
-          whole[i - 1]!.slice(0, deltas[i]!.from),
-        );
-    });
-    expect(whole.at(-1)!.length).toBeGreaterThan(whole[0]!.length);
   });
 
   it("keep two images read in one round, past SQLite's 8 MiB row", async () => {
@@ -202,14 +121,14 @@ describe("a case's model requests", () => {
         },
       ],
     });
-    const requests = await runInDurableObject(
+    const { from, last } = await runInDurableObject(
       object,
       (instance: CaseRuntime) => {
-        const before = instance
+        const previous = instance
           .view()
-          .capture.filter((e) => e.kind === "model.request");
-        const from = (before.at(-1)!.data.context as { messages: unknown[] })
-          .messages.length;
+          .capture.filter((e) => e.kind === "model.request")
+          .at(-1)!.data.delta as { from: number; messages: unknown[] };
+        const from = previous.from + previous.messages.length;
         (
           instance as unknown as {
             record(
@@ -222,13 +141,15 @@ describe("a case's model requests", () => {
           image(1),
           image(2),
         ]);
-        return instance
-          .view()
-          .capture.filter((e) => e.kind === "model.request")
-          .map((e) => (e.data.context as { messages: unknown[] }).messages);
+        return {
+          from,
+          last: instance
+            .view()
+            .capture.filter((e) => e.kind === "model.request")
+            .at(-1)!,
+        };
       },
     );
-    expect(requests.at(-1)!.slice(-2)).toEqual([image(1), image(2)]);
-    expect(requests.at(-1)!.slice(0, -2)).toEqual(requests.at(-2));
+    expect(last.data.delta).toEqual({ from, messages: [image(1), image(2)] });
   }, 30_000);
 });

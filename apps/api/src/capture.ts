@@ -19,6 +19,119 @@ export type ClosedStatus = (typeof CLOSED)[number];
 
 export const EXPORT_LIMIT_MAX = 500;
 const READ_CONCURRENCY = 8;
+const CHUNK_CHARS = 1 << 20;
+
+type CaptureEvent = RunCapture["events"][number];
+
+// The runtime stores and sends each model request as what changed since the
+// case's previous request, `delta`: the previous request's first `from`
+// messages, then `messages`. Reads give every request its whole context
+// (version 1's shape); the contexts share their message objects, so this
+// costs no copies. Requests stored whole are kept as they are.
+export const expandContexts = (events: CaptureEvent[]): CaptureEvent[] => {
+  let messages: unknown[] = [];
+  return events.map((event) => {
+    if (event.kind !== "model.request") return event;
+    const { delta, ...data } = event.data as {
+      delta?: { from: number; messages: unknown[] };
+      context?: { messages?: unknown[] };
+    };
+    if (!delta) {
+      messages = data.context?.messages ?? [];
+      return event;
+    }
+    messages = [...messages.slice(0, delta.from), ...delta.messages];
+    return { ...event, data: { ...data, context: { messages } } };
+  });
+};
+
+// JSON.stringify's text a piece at a time, so a capture whose requests
+// repeat large messages (images) is never one string. A value met more than
+// once is stringified once and its text reused.
+export function* jsonPieces(value: unknown): Generator<string> {
+  const resolve = (v: unknown): unknown =>
+    typeof (v as { toJSON?: unknown } | null)?.toJSON === "function"
+      ? (v as { toJSON(): unknown }).toJSON()
+      : v;
+  const seen = new Map<object, number>();
+  const count = (v: unknown) => {
+    v = resolve(v);
+    if (typeof v !== "object" || v === null) return;
+    const n = seen.get(v) ?? 0;
+    seen.set(v, n + 1);
+    if (!n) for (const child of Object.values(v)) count(child);
+  };
+  count(value);
+  const shared = new Map<object, string>();
+  function* write(v: unknown): Generator<string> {
+    if (typeof v !== "object" || v === null) {
+      yield JSON.stringify(v) ?? "null";
+      return;
+    }
+    if (seen.get(v)! > 1) {
+      const text = shared.get(v) ?? JSON.stringify(v);
+      shared.set(v, text);
+      yield text;
+      return;
+    }
+    if (Array.isArray(v)) {
+      yield "[";
+      for (const [i, item] of v.entries()) {
+        if (i) yield ",";
+        const resolved = resolve(item);
+        yield* typeof resolved === "function" || typeof resolved === "symbol"
+          ? ["null"]
+          : write(resolved);
+      }
+      yield "]";
+      return;
+    }
+    let first = true;
+    yield "{";
+    for (const [key, item] of Object.entries(v)) {
+      const resolved = resolve(item);
+      if (
+        resolved === undefined ||
+        typeof resolved === "function" ||
+        typeof resolved === "symbol"
+      )
+        continue;
+      yield `${first ? "" : ","}${JSON.stringify(key)}:`;
+      first = false;
+      yield* write(resolved);
+    }
+    yield "}";
+  }
+  yield* write(resolve(value));
+}
+
+// A body that pulls about a megabyte of `pieces` at a time.
+const piecesBody = (
+  next: () => Promise<Iterator<string> | null>,
+): ReadableStream<Uint8Array> => {
+  const encoder = new TextEncoder();
+  let pieces: Iterator<string> = [][Symbol.iterator]();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let chunk = "";
+      while (chunk.length < CHUNK_CHARS) {
+        const piece = pieces.next();
+        if (!piece.done) {
+          chunk += piece.value;
+          continue;
+        }
+        const more = await next();
+        if (!more) {
+          if (chunk) controller.enqueue(encoder.encode(chunk));
+          controller.close();
+          return;
+        }
+        pieces = more;
+      }
+      controller.enqueue(encoder.encode(chunk));
+    },
+  });
+};
 
 export type ReviewEvent = {
   kind: string;
@@ -107,6 +220,19 @@ export const readCaseCapture = async (
       "This case has no run capture.",
     );
   return capture;
+};
+
+// GET /cases/{id}/capture's body: the capture's JSON with whole contexts.
+export const captureBody = (capture: RunCapture) => {
+  let pieces: Iterator<string> | null = jsonPieces({
+    ...capture,
+    events: expandContexts(capture.events),
+  });
+  return piecesBody(() => {
+    const next = pieces;
+    pieces = null;
+    return Promise.resolve(next);
+  });
 };
 
 const toReviewEvent = (e: typeof reviewEvents.$inferSelect): ReviewEvent => ({
@@ -279,51 +405,55 @@ export const streamExport = (
   line: (item: ExportItem) => unknown,
   filename: string,
 ) => {
-  const encoder = new TextEncoder();
   let i = 0;
   let skipped = page.skipped;
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      if (i >= page.kept.length) {
-        controller.enqueue(
-          encoder.encode(`${JSON.stringify({ next: page.next, skipped })}\n`),
-        );
-        controller.close();
-        return;
-      }
-      const batch = page.kept.slice(i, i + READ_CONCURRENCY);
-      i += batch.length;
-      const captures = await Promise.all(
-        batch.map((row) =>
-          runtime(env).readCapture({
-            organizationId: org,
-            agentId: row.agentId,
-            caseId: row.id,
-          }),
-        ),
-      );
-      const lines = batch.flatMap((row, j) => {
-        const capture = captures[j] ?? null;
-        const value = line({
-          case: {
-            id: row.id,
-            status: row.status,
-            createdAt: row.createdAt.toISOString(),
-            completedAt: row.completedAt?.toISOString() ?? null,
-            deploymentId: row.deploymentId,
-            model: capture?.model ?? null,
-          },
-          capture,
-          reviewEvents: page.reviewEvents.get(row.id) ?? [],
-        });
-        if (value === null) {
-          skipped++;
-          return [];
-        }
-        return [`${JSON.stringify(value)}\n`];
+  const body = piecesBody(async () => {
+    if (i > page.kept.length) return null;
+    if (i === page.kept.length) {
+      i++;
+      return [`${JSON.stringify({ next: page.next, skipped })}\n`].values();
+    }
+    const batch = page.kept.slice(i, i + READ_CONCURRENCY);
+    i += batch.length;
+    const captures = await Promise.all(
+      batch.map((row) =>
+        runtime(env).readCapture({
+          organizationId: org,
+          agentId: row.agentId,
+          caseId: row.id,
+        }),
+      ),
+    );
+    const values = batch.flatMap((row, j) => {
+      const stored = captures[j] ?? null;
+      const capture = stored && {
+        ...stored,
+        events: expandContexts(stored.events),
+      };
+      const value = line({
+        case: {
+          id: row.id,
+          status: row.status,
+          createdAt: row.createdAt.toISOString(),
+          completedAt: row.completedAt?.toISOString() ?? null,
+          deploymentId: row.deploymentId,
+          model: capture?.model ?? null,
+        },
+        capture,
+        reviewEvents: page.reviewEvents.get(row.id) ?? [],
       });
-      if (lines.length) controller.enqueue(encoder.encode(lines.join("")));
-    },
+      if (value === null) {
+        skipped++;
+        return [];
+      }
+      return [value];
+    });
+    return (function* () {
+      for (const value of values) {
+        yield* jsonPieces(value);
+        yield "\n";
+      }
+    })();
   });
   return new Response(body, {
     status: 200,
