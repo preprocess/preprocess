@@ -9,10 +9,20 @@
 //
 // The case's uploaded files are copied in read-only at /workspace/files on
 // the first call after each start (PRE-211). Files go through the Sandbox
-// SDK's Files, which runs the image's sandbox-shim. The container's awake time is reported through SandboxMeter
+// SDK's Files, which runs the image's sandbox-shim. Everything else in
+// /workspace is saved to BUNDLES under the organization's prefix by the
+// Sandbox SDK's DirectoryBackup after each command or write that changed it,
+// and restored at the next start, so it outlives the container; it is kept
+// until the case or the organization is deleted. The container's awake time is reported through SandboxMeter
 // (@preprocess/sandbox) to the API, which times and bills it.
 
-import { Files } from "@cloudflare/sandbox";
+import {
+  DirectoryBackup,
+  Files,
+  SandboxBackupError,
+  type DirectoryBackupGatewayBinding,
+  type DirectoryBackupRecord,
+} from "@cloudflare/sandbox";
 import { initLogs, wideEvent } from "@preprocess/logs";
 import { CHECK_MS, SandboxMeter, type SandboxOwner } from "@preprocess/sandbox";
 import type {
@@ -71,6 +81,9 @@ const UID = "1000:1000";
 const CA = "/etc/cloudflare/certs/cloudflare-containers-ca.crt";
 const BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
 const COPY = "/opt/preprocess/files/copy.sh";
+const BACKUP = "workspace:backup";
+// Root-owned, outside /workspace: when /workspace was last saved.
+const SAVED = "/.workspace-saved";
 
 // exec() passes no image environment but PATH, so every process gets these.
 const PROCESS_ENV = {
@@ -147,7 +160,17 @@ export const sandboxName = (c: {
   caseId: string;
 }) => `${c.organizationId}:${c.agentId}:${c.caseId}`;
 
-type Exports = { Outbound(options: { props: OutboundProps }): Fetcher };
+// Where a case's saved /workspace lives in BUNDLES.
+const workspacePrefix = (c: {
+  organizationId: string;
+  agentId: string;
+  caseId: string;
+}) => `${c.organizationId}/workspaces/${c.agentId}/${c.caseId}/`;
+
+type Exports = {
+  Outbound(options: { props: OutboundProps }): Fetcher;
+  DirectoryBackupGateway: DirectoryBackupGatewayBinding;
+};
 
 export abstract class CaseSandbox extends DurableObject<Env> {
   protected abstract readonly size: SandboxSize;
@@ -168,6 +191,85 @@ export abstract class CaseSandbox extends DurableObject<Env> {
         "Sandboxes are not available here: this runtime has no container binding.",
       );
     return container;
+  }
+
+  private backups(config: SandboxConfig) {
+    return new DirectoryBackup(
+      this.container(),
+      (this.ctx.exports as unknown as Exports).DirectoryBackupGateway,
+      { binding: "BUNDLES", prefix: workspacePrefix(config) },
+    );
+  }
+
+  // Saves /workspace after a command or write that changed something in it,
+  // which is anything newer than SAVED, touched as each save starts. One save
+  // runs at a time; calls during it ask for one more check when it finishes.
+  // The case's files are left out, since they are copied in at every start.
+  private saving: Promise<void> | null = null;
+  private saveAgain = false;
+
+  private save(config: SandboxConfig) {
+    if (this.saving) return void (this.saveAgain = true);
+    const container = this.container();
+    const backups = this.backups(config);
+    const run = async () => {
+      do {
+        this.saveAgain = false;
+        const changed = await container.exec([
+          "sh",
+          "-c",
+          `[ ! -e ${SAVED} ] || [ -n "$(find ${WORKSPACE} -path ${FILES_DIR} -prune -o -newer ${SAVED} -print -quit)" ]`,
+        ]);
+        if ((await changed.output()).exitCode !== 0) continue;
+        await (await container.exec(["touch", SAVED])).output();
+        const previous =
+          await this.ctx.storage.get<DirectoryBackupRecord>(BACKUP);
+        const record = await backups
+          .backup({
+            dir: WORKSPACE,
+            exclude: [`/${FILES_DIR.slice(WORKSPACE.length + 1)}/`],
+          })
+          .catch(async (error: unknown) => {
+            await (await container.exec(["rm", "-f", SAVED])).output();
+            throw error;
+          });
+        await this.ctx.storage.put(BACKUP, record);
+        if (previous) await backups.delete(previous);
+      } while (this.saveAgain);
+    };
+    this.saving = run()
+      .catch((error: unknown) =>
+        console.error("the sandbox's files were not saved", error),
+      )
+      .finally(() => {
+        this.saving = null;
+      });
+    this.ctx.waitUntil(this.saving);
+  }
+
+  // Puts the last saved /workspace back in a container that just started,
+  // then marks it saved. A save that is gone leaves /workspace as the image
+  // has it.
+  private async restore(container: Container, config: SandboxConfig) {
+    const saved = await this.ctx.storage.get<DirectoryBackupRecord>(BACKUP);
+    if (saved) {
+      await (await execWhenUp(container, ["true"], {})).output();
+      try {
+        await this.backups(config).restore(saved);
+      } catch (error) {
+        if (
+          !SandboxBackupError.is(error) ||
+          error.code !== "BACKUP_NOT_FOUND"
+        ) {
+          await this.destroy();
+          throw new Error(
+            `the sandbox's files were not restored: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        await this.ctx.storage.delete(BACKUP);
+      }
+    }
+    await (await execWhenUp(container, ["touch", SAVED], {})).output();
   }
 
   private watch() {
@@ -261,6 +363,8 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       (await this.ctx.storage.get<number>("sandbox:seq")) !== undefined;
     let startedAt = new Date();
     try {
+      // Before the catch-all, which takes every host registered after it.
+      await this.backups(config).intercept();
       await container.interceptAllOutboundHttp(outbound);
       await container.interceptOutboundHttps("*", outbound);
       startedAt = new Date();
@@ -308,6 +412,9 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       await this.destroy();
       throw error;
     }
+    // Before the layer mounts over /workspace, so it lands on the image's
+    // own directory.
+    await this.restore(container, config);
     if (layer) {
       const mounting = Date.now();
       const printed = await this.mount(container, layer);
@@ -622,6 +729,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       };
     } finally {
       clearTimeout(timer);
+      this.save(config);
     }
   }
 
@@ -647,11 +755,14 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       cwd: WORKSPACE,
       user: UID,
     });
+    this.save(config);
     return { bytes: new TextEncoder().encode(content).byteLength };
   }
 
-  // The case closed: the container goes, and its interval closes now.
+  // The case closed: the container goes once its last save is done, and its
+  // interval closes now. The saved /workspace stays for the case's next run.
   async destroy() {
+    await this.saving;
     await this.ctx.storage.delete("sandbox:startedAt");
     if (!this.ctx.container?.running) return this.meter.end("crash");
     const owner = await this.ctx.storage.get<SandboxOwner>("sandbox:open");
@@ -663,6 +774,23 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       if (owner) this.log(owner, "sandbox.stop", at, "destroy");
     } finally {
       this.destroying = false;
+    }
+  }
+
+  // The case was deleted: the container and every save of its /workspace go.
+  async forget(c: { organizationId: string; agentId: string; caseId: string }) {
+    await this.destroy();
+    await this.ctx.storage.delete(BACKUP);
+    const prefix = workspacePrefix(c);
+    for (let cursor: string | undefined; ;) {
+      const page = await this.env.BUNDLES.list({
+        prefix,
+        ...(cursor && { cursor }),
+      });
+      if (page.objects.length)
+        await this.env.BUNDLES.delete(page.objects.map((o) => o.key));
+      if (!page.truncated) return;
+      cursor = page.cursor;
     }
   }
 

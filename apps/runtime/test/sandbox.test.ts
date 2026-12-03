@@ -447,3 +447,30 @@ describe("custom environment layers", () => {
     expect(results[0]!.result.error).toMatch(/Sandboxes are not available/);
   });
 });
+
+describe("saved sandbox files", () => {
+  it("are deleted with their case, and only that case's", async () => {
+    const key = {
+      organizationId: "org_ws_a",
+      agentId: "agt_ws",
+      caseId: "case_ws_1",
+    };
+    const keys = {
+      mine: `org_ws_a/workspaces/agt_ws/case_ws_1/a.tar.zst`,
+      sibling: `org_ws_a/workspaces/agt_ws/case_ws_10/b.tar.zst`,
+      otherOrg: `org_ws_b/workspaces/agt_ws/case_ws_1/c.tar.zst`,
+    };
+    for (const k of Object.values(keys)) await env.BUNDLES.put(k, "saved");
+    await runInDurableObject(
+      env.SANDBOX_SMALL.getByName(sandboxName(key)),
+      async (sandbox: { forget(c: CaseKey): Promise<void> }, state) => {
+        await state.storage.put("workspace:backup", { id: "a" });
+        await sandbox.forget(key);
+        expect(await state.storage.get("workspace:backup")).toBeUndefined();
+      },
+    );
+    expect(await env.BUNDLES.head(keys.mine)).toBeNull();
+    expect(await env.BUNDLES.head(keys.sibling)).not.toBeNull();
+    expect(await env.BUNDLES.head(keys.otherOrg)).not.toBeNull();
+  });
+});

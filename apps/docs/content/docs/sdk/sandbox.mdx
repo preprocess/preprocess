@@ -147,9 +147,11 @@ later one gets a number (`invoice-2.pdf`).
 ## Lifecycle, limits, and guardrails
 
 - **Lazy start and idle sleep:** Starts on the first sandbox tool call and
-  sleeps after `idleTimeoutMinutes`. **The container filesystem resets when it
-  sleeps**—only the case files come back. Save durable results to the output
-  schema or external systems.
+  sleeps after `idleTimeoutMinutes`.
+- **Files are kept:** What the agent writes in `/workspace` is saved after each
+  command or write that changes it, and comes back when the sandbox wakes and in
+  the case's later runs. Deleting the case deletes it. Installed packages
+  outside `/workspace` are not kept.
 - **Max lifetime:** Up to 2 hours per start; destroyed when the case closes.
 - **Command limits:** `sandbox_exec` defaults to a 120-second timeout (max 600s)
   and returns up to 32,000 trailing characters per stream (`stdout`/`stderr`);
