@@ -4,10 +4,13 @@ import { CodemodeBackend } from "@cloudflare/computer/backends/codemode";
 import { createToolBindings } from "@cloudflare/computer/modules/tools";
 import { forPiTools } from "@cloudflare/computer/tools/pi-ai";
 import {
+  ConversationIdle,
   createRegistry,
   defineExtension,
   defineTool,
   Harness,
+  type EntryId,
+  type InputEntry,
   section,
 } from "@earendil-works/pi-durable";
 import {
@@ -246,7 +249,22 @@ export class CaseRuntime extends DurableObject<Env> {
        CREATE TABLE IF NOT EXISTS capture_messages (seq INTEGER NOT NULL, i INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (seq, i));
        CREATE TABLE IF NOT EXISTS thread (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, grp TEXT, run INTEGER NOT NULL);${SCHEMA_TABLES}${APPROVAL_TABLES}`,
     );
-    if (this.meta()?.status === "running") ctx.waitUntil(this.watch());
+    if (this.meta()?.status === "running") {
+      this.watching = this.watch();
+      ctx.waitUntil(this.watching);
+    }
+  }
+
+  // Starting a run spans several awaits after the case says it is running,
+  // and a run's end is recorded a while after pi settles it. A person's
+  // message waits out either before it joins the run or starts the next.
+  private starting: Promise<unknown> = Promise.resolve();
+  private watching: Promise<void> = Promise.resolve();
+
+  private whileStarting<T>(work: () => Promise<T>): Promise<T> {
+    const started = work();
+    this.starting = started.catch(() => undefined);
+    return started;
   }
 
   private meta(): Meta | null {
@@ -1576,7 +1594,11 @@ export class CaseRuntime extends DurableObject<Env> {
     );
   }
 
-  async start(start: StartCase): Promise<CaseView> {
+  start(start: StartCase): Promise<CaseView> {
+    return this.whileStarting(() => this.begin(start));
+  }
+
+  private async begin(start: StartCase): Promise<CaseView> {
     this.expectName(start);
     if (this.meta()) return this.view();
     const response = await agentWorker(this.env, start, this.ctx).fetch(
@@ -1640,7 +1662,8 @@ export class CaseRuntime extends DurableObject<Env> {
     this.prompted();
     await this.armTimeout();
     await this.harness.submit(prompt, { operationId: meta.operation });
-    this.ctx.waitUntil(this.watch());
+    this.watching = this.watch();
+    this.ctx.waitUntil(this.watching);
     return this.view();
   }
 
@@ -1972,6 +1995,16 @@ export class CaseRuntime extends DurableObject<Env> {
     const meta = this.meta();
     if (!meta) throw new Error("case has not started");
     if (meta.status === "running") throw new Error("case is running");
+    // People's messages since the last run that never reached the agent,
+    // such as those posted before messages were delivered as they came.
+    const delivered = await this.deliveredMessages();
+    const messages = this.ctx.storage.sql
+      .exec<{ id: string; text: string }>(
+        "SELECT id, text FROM thread WHERE kind = 'person' AND run >= ? ORDER BY seq",
+        meta.run,
+      )
+      .toArray()
+      .filter((m) => !delivered.has(m.id));
     // Files people attached since the last run join the case's input and
     // reach the agent in this run's prompt.
     const added = notes
@@ -1994,9 +2027,6 @@ export class CaseRuntime extends DurableObject<Env> {
       }),
     });
     return this.continueWith((schema) => {
-      const messages = this.thread().filter(
-        (m) => m.kind === "person" && this.messageRun(m.id) >= meta.run,
-      );
       const stale = schema.fields().filter((f) => f.answer?.status === "stale");
       return [
         "Continue this case: a person asked you to run again.",
@@ -2034,10 +2064,39 @@ export class CaseRuntime extends DurableObject<Env> {
     });
   }
 
+  // Ids of the thread messages the agent got as their own transcript entry.
+  private async deliveredMessages(): Promise<Set<string>> {
+    const ids = new Set<string>();
+    const root = this.harness.session();
+    let from: EntryId | undefined;
+    for (;;) {
+      const { items } = await root.entries(
+        { order: "ascending", ...(from && { minEntryId: from }) },
+        200,
+      );
+      const page = items.filter((e) => e.id !== from);
+      if (!page.length) return ids;
+      for (const e of page)
+        if (e.kind === "preprocess.message")
+          ids.add((e.data as { messageId: string }).messageId);
+      from = page.at(-1)!.id;
+    }
+  }
+
   // Starts the case's next run with a prompt built from the schema as it
-  // stands, or the input itself if the agent has not had it yet.
-  private async continueWith(
+  // stands, or the input itself if the agent has not had it yet. A person's
+  // message that starts the run is placed as its own entry, and follows the
+  // input when the agent has not had it.
+  private continueWith(
     lines: (schema: SchemaState) => string[],
+    entry?: InputEntry,
+  ): Promise<CaseState> {
+    return this.whileStarting(() => this.nextRun(lines, entry));
+  }
+
+  private async nextRun(
+    lines: (schema: SchemaState) => string[],
+    entry?: InputEntry,
   ): Promise<CaseState> {
     const meta = this.meta()!;
     const run = meta.run + 1;
@@ -2064,12 +2123,18 @@ export class CaseRuntime extends DurableObject<Env> {
       answers: null,
       error: null,
     });
-    const prompt = meta.unprompted ? await this.firstPrompt(next) : text;
-    if (prompt === null) return this.state();
+    const first = meta.unprompted ? await this.firstPrompt(next) : undefined;
+    if (first === null) return this.state();
+    const prompt =
+      first === undefined ? text : entry ? `${first}\n\n${text}` : first;
     this.prompted();
     await this.armTimeout();
-    await this.harness.submit(prompt, { operationId: next.operation });
-    this.ctx.waitUntil(this.watch());
+    await this.harness.submit(prompt, {
+      operationId: next.operation,
+      ...(entry && { entry }),
+    });
+    this.watching = this.watch();
+    this.ctx.waitUntil(this.watching);
     return this.state();
   }
 
@@ -2120,14 +2185,6 @@ export class CaseRuntime extends DurableObject<Env> {
     const meta = this.meta()!;
     delete meta.unprompted;
     this.save(meta);
-  }
-
-  private messageRun(id: string) {
-    return (
-      this.ctx.storage.sql
-        .exec<{ run: number }>("SELECT run FROM thread WHERE id = ?", id)
-        .toArray()[0]?.run ?? 0
-    );
   }
 
   async edit(input: {
@@ -2203,10 +2260,13 @@ export class CaseRuntime extends DurableObject<Env> {
   }
 
   // A person's message in the thread. People reference groups with @slug,
-  // never people; a reference notifies the group like an agent's tag.
-  async message(input: { userId: string; text: string }) {
+  // never people; a reference notifies the group like an agent's tag. The
+  // agent gets it at once, under the sender's name: it joins a running run
+  // after the current tool round, or starts the case's next run.
+  async message(input: { userId: string; name: string; text: string }) {
     const meta = this.meta();
     if (!meta) throw new Error("case has not started");
+    if (meta.status === "cancelled") throw new Error("case is cancelled");
     const first = !this.thread().some((m) => m.kind === "person");
     const id = this.post(meta, `person:${input.userId}`, "person", input.text);
     const slugs = new Set(this.groups(meta).map((g) => g.slug));
@@ -2223,7 +2283,50 @@ export class CaseRuntime extends DurableObject<Env> {
         by: `person:${input.userId}`,
         message: input.text,
       });
+    await this.deliver(id, input);
     return { id, mentioned: [...new Set(mentioned)], first };
+  }
+
+  private async deliver(
+    id: string,
+    input: { userId: string; name: string; text: string },
+  ) {
+    const text = `${input.name} wrote in the case thread:\n\n${input.text}`;
+    const entry = {
+      kind: "preprocess.message",
+      data: { userId: input.userId, messageId: id },
+    };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await this.starting;
+      const meta = this.meta()!;
+      if (meta.status === "cancelled") return;
+      if (meta.status !== "running") {
+        // Calls people already decided on reach the agent with the message,
+        // since starting a run clears them.
+        const decided = meta.decisions?.length
+          ? [
+              "",
+              "People decided on calls that needed approval:",
+              ...meta.decisions,
+            ]
+          : [];
+        await this.continueWith(() => [text, ...decided], entry);
+        return;
+      }
+      try {
+        await this.harness.submit(text, {
+          operationId: `message:${id}`,
+          whenBusy: "steer",
+          whenIdle: "reject",
+          entry,
+        });
+        return;
+      } catch (error) {
+        if (!(error instanceof ConversationIdle)) throw error;
+      }
+      await this.watching;
+    }
+    throw new Error("the case's run did not settle");
   }
 
   // An MCP call the agent's code made through its McpBroker for this case:

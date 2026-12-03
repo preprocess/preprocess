@@ -64,7 +64,7 @@ schema.
     to={["completed", "waiting", "failed", "halted"]} />
   <Transition from="waiting" to="completed" />
   <Transition from={["waiting", "completed", "failed", "halted"]}
-    to="running" label="rerun" />
+    to="running" label="rerun or message" />
   <Transition from="*" except="completed"
     to="cancelled" label="cancel" />
 </StateMachine>
@@ -104,9 +104,13 @@ Agent code routes work to **groups**, never individuals:
 
 - **Rerun** starts a fresh turn on the same pinned deployment (available from
   `waiting`, `completed`, `failed`, or `halted`). The agent receives a summary
-  of human edits, stale fields, new messages, and newly attached files.
-  Confirmed human answers are never overwritten—if the agent disagrees, its
-  value appears as a suggestion.
+  of human edits, stale fields, and newly attached files. Confirmed human
+  answers are never overwritten—if the agent disagrees, its value appears as a
+  suggestion.
+- **Message** reaches the agent at once, under the sender's name. On a running
+  case it joins the current run; on a `waiting`, `completed`, `failed`, or
+  `halted` case it starts the next run, which ends with its own status webhook.
+  Queued and cancelled cases refuse messages.
 - **Complete** finishes a waiting case as a person, enforcing the same checks,
   success rule, and approvals as the agent.
 - **Cancel** permanently stops any non-completed case (cannot be rerun, sends no
