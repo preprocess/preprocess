@@ -1764,7 +1764,7 @@ describe("deleting an organization", () => {
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({
       message:
-        "This organization is on an active Enterprise contract that ends on March 15, 2099, so it can't be deleted yet. To close it sooner, contact support@preprocess.com.",
+        "Your Enterprise contract ends Mar 15, 2099. To delete it sooner, email support@preprocess.com.",
     });
     expect(await exists(kept.org)).toBe(true);
     expect(calls.filter((c) => c.route !== "customers.get_or_create")).toEqual(
@@ -1794,7 +1794,7 @@ describe("deleting an organization", () => {
       expect(refused.status).toBe(403);
       expect(refused.body).toMatchObject({
         message:
-          "This organization is on an active Enterprise contract, so it can't be deleted yet. To close it sooner, contact support@preprocess.com.",
+          "Your Enterprise contract is still active. To delete this organization, email support@preprocess.com.",
       });
       expect(await exists(kept.org)).toBe(true);
       expect(
@@ -1823,7 +1823,7 @@ describe("deleting an organization", () => {
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({
       message:
-        "This organization is on an active Enterprise contract that ends on March 15, 2099, so it can't be deleted yet. To close it sooner, contact support@preprocess.com.",
+        "Your Enterprise contract ends Mar 15, 2099. To delete it sooner, email support@preprocess.com.",
     });
     expect(await exists(kept.org)).toBe(true);
     expect(calls.filter((c) => c.route !== "customers.get_or_create")).toEqual(

@@ -727,11 +727,10 @@ export const creditsRemaining = async (env: Env, org: OrgId) => {
 // Enterprise plan and deletes like the others.
 export class EnterpriseDeletion extends Error {
   constructor(endsAt: Date | null) {
-    const contract = endsAt
-      ? `an active Enterprise contract that ends on ${endsAt.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}`
-      : "an active Enterprise contract";
     super(
-      `This organization is on ${contract}, so it can't be deleted yet. To close it sooner, contact support@preprocess.com.`,
+      endsAt
+        ? `Your Enterprise contract ends ${endsAt.toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}. To delete it sooner, email support@preprocess.com.`
+        : "Your Enterprise contract is still active. To delete this organization, email support@preprocess.com.",
     );
   }
 }

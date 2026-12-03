@@ -1070,12 +1070,15 @@ export function SettingsDialogActions({
 
 export function SettingsConfirmBody({
   actionLabel,
+  errorContent = (message) => message,
   onCancel,
   onConfirm,
   pendingLabel = "Working…",
   successLabel = "Done",
 }: {
   actionLabel: string;
+  /** Renders the error text, for a message that carries a link. */
+  errorContent?: (message: string) => ReactNode;
   onCancel: () => void;
   onConfirm: () => Promise<void>;
   pendingLabel?: string;
@@ -1088,7 +1091,9 @@ export function SettingsConfirmBody({
   return (
     <div className="flex flex-col gap-4">
       {error ? (
-        <SettingsPanelMessage tone="danger">{error}</SettingsPanelMessage>
+        <SettingsPanelMessage tone="danger">
+          {errorContent(error)}
+        </SettingsPanelMessage>
       ) : null}
       <SettingsDialogActions onCancel={onCancel} pending={pending}>
         <LoadingButton

@@ -371,6 +371,24 @@ export function OrganizationDetailsPanel() {
   );
 }
 
+const SUPPORT = "support@preprocess.com";
+
+// The refusal for an Enterprise organization names the support address; here
+// it opens a message to it.
+function withSupportLink(message: string) {
+  const [before, after] = message.split(SUPPORT);
+  if (after === undefined) return message;
+  return (
+    <>
+      {before}
+      <a className="underline" href={`mailto:${SUPPORT}`}>
+        {SUPPORT}
+      </a>
+      {after}
+    </>
+  );
+}
+
 export function DeleteOrganizationPanel() {
   const { current, loading, organizations } = useCurrentOrganization();
   const { switchToOrganization } = useAuth();
@@ -413,6 +431,7 @@ export function DeleteOrganizationPanel() {
           content={(close) => (
             <SettingsConfirmBody
               actionLabel="Delete"
+              errorContent={withSupportLink}
               onCancel={close}
               onConfirm={onDelete}
               pendingLabel="Deleting…"
