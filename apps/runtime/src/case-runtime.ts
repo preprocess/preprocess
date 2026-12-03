@@ -49,7 +49,7 @@ import type {
 import { openModels, PROVIDER } from "./models.ts";
 import { runLogEntry } from "./run-log.ts";
 import {
-  EXEC_SECONDS,
+  TIMEOUT_MAX_SECONDS,
   SANDBOX_BINDING,
   sandboxName,
   type SandboxConfig,
@@ -827,11 +827,11 @@ export class CaseRuntime extends DurableObject<Env> {
       Object.values(sandbox.packages).some((l) => l.length)
         ? " and this agent's packages"
         : ""
-    }, and sleeps after ${sandbox.idleTimeoutMinutes} idle minutes. What you write in /workspace is kept: it is there again after the sandbox sleeps and in the case's later runs. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
+    }. What you write in /workspace is kept: it is there again in the case's later runs. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
     return [
       defineTool({
         name: "sandbox_exec",
-        description: `Run a bash command in this case's Linux sandbox, in /workspace. ${lifetime} Returns the exit code and the end of stdout and stderr.`,
+        description: `Run a bash command in this case's Linux sandbox, in /workspace. ${lifetime} Returns stdout, stderr and the exit code; long output keeps its end.`,
         parameters: {
           type: "object",
           properties: {
@@ -840,14 +840,15 @@ export class CaseRuntime extends DurableObject<Env> {
             timeoutSeconds: {
               type: "integer",
               minimum: 1,
-              maximum: EXEC_SECONDS.max,
-              description: `Defaults to ${EXEC_SECONDS.default}`,
+              maximum: TIMEOUT_MAX_SECONDS,
+              description: "Optional; no default timeout",
             },
           },
           required: ["command"],
           additionalProperties: false,
         },
         replay: "unsafe",
+        outputLimits: { retain: "tail" },
         execute: async (
           input: { command: string; cwd?: string; timeoutSeconds?: number },
           api,
@@ -857,13 +858,18 @@ export class CaseRuntime extends DurableObject<Env> {
               "sandbox_exec",
               input,
               String(api.taskId),
-              (c) => this.sandbox(this.meta()!).exec(c, input),
+              (c) =>
+                this.sandbox(this.meta()!).exec(
+                  c,
+                  input,
+                  api.outputWindow?.maxBytes,
+                ),
             ),
           ),
       }),
       defineTool({
         name: "sandbox_read_file",
-        description: `Read a text file from this case's sandbox; relative paths are in /workspace. ${lifetime}`,
+        description: `Read a text file from this case's sandbox; relative paths are in /workspace. ${lifetime} A long file keeps its start; read other parts with sandbox_exec.`,
         parameters: {
           type: "object",
           properties: { path: { type: "string" } },

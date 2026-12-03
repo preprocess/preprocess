@@ -72,7 +72,11 @@ export const SANDBOX_BINDING = {
   large: "SANDBOX_LARGE",
 } as const satisfies Record<SandboxSize, string>;
 
-// The longest one start of a sandbox stays up, whatever runs in it.
+// The longest one start of a sandbox stays up, whatever runs in it. Kept
+// when our other caps went (PRE-211): SandboxMeter's alarm checks the
+// container every CHECK_MS, which keeps this object active, so the runtime's
+// inactivity timeout never fires and nothing else stops the container of a
+// case left waiting until the case closes.
 export const LIFETIME_MS = 2 * 60 * 60 * 1000;
 
 export const WORKSPACE = "/workspace";
@@ -97,11 +101,8 @@ const PROCESS_ENV = {
   DEBIAN_FRONTEND: "noninteractive",
 };
 
-export const EXEC_SECONDS = { default: 120, max: 600 } as const;
-// Characters of each stream an exec returns: the end, where errors are.
-export const OUTPUT_CHARS = 32_000;
-// Bytes of a file a read returns.
-export const READ_BYTES = 256_000;
+// The longest timeout a command can ask for: setTimeout's, as in Pi's bash tool.
+export const TIMEOUT_MAX_SECONDS = Math.floor(2_147_483_647 / 1000);
 
 export type SandboxConfig = {
   organizationId: string;
@@ -115,17 +116,19 @@ export type SandboxConfig = {
 };
 
 export type ExecResult = {
-  exitCode: number | null;
   stdout: string;
   stderr: string;
+  exitCode: number | null;
   timedOut?: true;
   truncated?: true;
 };
 
-const tail = (text: string) =>
-  text.length > OUTPUT_CHARS
-    ? { text: text.slice(-OUTPUT_CHARS), cut: true }
-    : { text, cut: false };
+// The end of a stream within the tool's output window, which the harness
+// gives a tool that keeps the end of its output; all of it without one.
+const end = (bytes: ArrayBuffer, maxBytes: number | undefined) =>
+  maxBytes !== undefined && bytes.byteLength > maxBytes
+    ? { text: decoder.decode(bytes.slice(-maxBytes)), cut: true }
+    : { text: decoder.decode(bytes), cut: false };
 
 const decoder = new TextDecoder();
 
@@ -422,7 +425,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
         mountMs: Date.now() - mounting,
         layerBytes: layer.bytes,
         mountMode: /^MOUNT=(\w+)$/m.exec(printed)?.[1] ?? "unknown",
-        mountLog: tail(printed).text,
+        mountLog: printed.slice(-LAYER_LOG_CHARS),
       });
     }
     return this.install(container, config.sandbox);
@@ -480,9 +483,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     const printed = decoder.decode(output.stdout);
     if (output.exitCode === 0) return printed;
     await this.destroy();
-    throw new Error(
-      `the custom environment did not mount: ${tail(printed).text}`,
-    );
+    throw new Error(`the custom environment did not mount: ${printed}`);
   }
 
   // A deploy's build (spec 3): queued here and run on the alarm, which
@@ -636,7 +637,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       });
       const output = await process.output();
       if (output.exitCode !== 0)
-        return `${step.cmd.join(" ")} exited ${output.exitCode}:\n${tail(decoder.decode(output.stdout)).text}`;
+        return `${step.cmd.join(" ")} exited ${output.exitCode}:\n${decoder.decode(output.stdout)}`;
     }
     return null;
   }
@@ -687,42 +688,44 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     const output = await process.output();
     if (output.exitCode !== 0)
       throw new Error(
-        `The case's files were not copied in: ${tail(decoder.decode(output.stdout)).text}`,
+        `The case's files were not copied in: ${decoder.decode(output.stdout)}`,
       );
     for (const f of found.files) copied.add(f.id);
     await this.ctx.storage.put("files:copied", [...copied]);
   }
 
+  // Runs a command with no timeout unless it asks for one, like Pi's bash
+  // tool. Each stream comes back whole, or its end within maxBytes.
   async exec(
     config: SandboxConfig,
     input: { command: string; cwd?: string; timeoutSeconds?: number },
+    maxBytes?: number,
   ): Promise<ExecResult & { installFailed?: string }> {
     const installFailed = await this.ensure(config);
     await this.copyFiles(config);
     const container = this.container();
-    const seconds = Math.min(
-      input.timeoutSeconds ?? EXEC_SECONDS.default,
-      EXEC_SECONDS.max,
-    );
     const process = await container.exec(["bash", "-lc", input.command], {
       env: processEnv(config.sandbox),
       user: USER,
       cwd: input.cwd ?? WORKSPACE,
     });
     const killed = { timedOut: false };
-    const timer = setTimeout(() => {
-      killed.timedOut = true;
-      process.kill(9);
-    }, seconds * 1000);
+    const timer =
+      input.timeoutSeconds === undefined
+        ? undefined
+        : setTimeout(() => {
+            killed.timedOut = true;
+            process.kill(9);
+          }, input.timeoutSeconds * 1000);
     try {
       const output = await process.output();
       const { timedOut } = killed;
-      const stdout = tail(decoder.decode(output.stdout));
-      const stderr = tail(decoder.decode(output.stderr));
+      const stdout = end(output.stdout, maxBytes);
+      const stderr = end(output.stderr, maxBytes);
       return {
-        exitCode: timedOut ? null : output.exitCode,
         stdout: stdout.text,
         stderr: stderr.text,
+        exitCode: timedOut ? null : output.exitCode,
         ...(timedOut && { timedOut: true as const }),
         ...((stdout.cut || stderr.cut) && { truncated: true as const }),
         ...(installFailed !== null && { installFailed }),
@@ -741,11 +744,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       user: UID,
     });
     const bytes = new Uint8Array(await response.arrayBuffer());
-    return {
-      content: decoder.decode(bytes.slice(0, READ_BYTES)),
-      bytes: bytes.byteLength,
-      ...(bytes.byteLength > READ_BYTES && { truncated: true as const }),
-    };
+    return { bytes: bytes.byteLength, content: decoder.decode(bytes) };
   }
 
   async writeFile(config: SandboxConfig, path: string, content: string) {
