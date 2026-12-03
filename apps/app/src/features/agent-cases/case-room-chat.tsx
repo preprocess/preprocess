@@ -23,23 +23,16 @@ import type { IconName } from "@preprocess/ui/lib/icon-context";
 import { User } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import type { UIMessage } from "ai";
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ChatEmpty } from "../../components/chat-empty";
+import { Markdown } from "../../components/agent-elements/markdown";
 import { PreprocessMark } from "../../components/preprocess-mark";
 import { useAuth } from "../auth/auth-context";
 import { currentScenario } from "../../scenarios/current-scenario";
 import type { RoomMessage } from "./case-room-state";
 import { caseRoomTranscript, seededReply } from "./case-room-transcripts";
 import { CaseWorkSkeleton } from "./case-room-skeleton";
-import { SkeletonLine } from "../settings/kit";
 import { useCaseWork, useCaseWorkPending } from "./case-work-context";
 
 const REPLY_DELAY_MS = 700;
@@ -211,26 +204,9 @@ function AssistantMessage({
   );
 }
 
-const Markdown = lazy(() =>
-  import("../../components/agent-elements/markdown").then((module) => ({
-    default: module.Markdown,
-  })),
-);
-
-/** A message's markdown, which loads as its own chunk on client navigation. */
+/** A message's markdown. It is in the room's chunk, so hydration never waits on a second fetch. */
 function MessageBody({ content }: { content: string }) {
-  return (
-    <Suspense
-      fallback={
-        <div aria-busy="true" className="flex flex-col gap-2 py-1">
-          <SkeletonLine width={260} />
-          <SkeletonLine width={180} />
-        </div>
-      }
-    >
-      <Markdown content={content} />
-    </Suspense>
-  );
+  return <Markdown content={content} />;
 }
 
 /** Keeps the newest message in view as the thread grows. */
