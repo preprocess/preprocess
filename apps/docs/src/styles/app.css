@@ -428,6 +428,16 @@ figure.docs-codeblock .line {
   }
 }
 
+/* The home page. The highlight is www's .lander-copy-highlight, drawn in
+   --muted so it sits darker than the light page and lifts on the dark one. */
+.docs-highlight {
+  display: inline;
+  padding-inline: 0.1em;
+  background: var(--muted);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 /* The home hero's slate field, the same in both themes, sized in container
    units so the art scales with it. */
 .home-art {
@@ -593,9 +603,9 @@ figure.docs-codeblock .line {
 }
 
 /* Below 640px a table's rows stack instead of squeezing columns: the first
-   cell leads, and a three-column table (option, default, description) puts
-   the default on the right of the first line. No header row, and no word
-   breaks inside a cell. */
+   cell leads, and every other cell follows on its own line. A three-column
+   table puts its column header in front of each value as a small muted
+   prefix. No header row, and no word breaks inside a cell. */
 @media (width < 40rem) {
   .docs-prose
     :is(table, tbody, tr, td):not(:where(.not-typeset, .not-typeset *)) {
@@ -607,14 +617,10 @@ figure.docs-codeblock .line {
     display: none;
   }
   .docs-prose tr:not(:where(.not-typeset, .not-typeset *)) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 16px;
     padding-block: 14px;
     border-bottom: 1px solid var(--border);
   }
   .docs-prose td:not(:where(.not-typeset, .not-typeset *)) {
-    grid-column: 1 / -1;
     padding: 0;
     border-bottom: 0;
   }
@@ -622,20 +628,25 @@ figure.docs-codeblock .line {
     padding-left: 0;
     font-variation-settings: var(--docs-medium);
   }
-  .docs-prose tr:has(> td:nth-child(3):last-child) > td:nth-child(1) {
-    grid-column: 1;
-    grid-row: 1;
+  .docs-prose tr:has(> td:nth-child(3):last-child) > td:nth-child(n + 2) {
+    margin-top: 4px;
   }
-  .docs-prose tr:has(> td:nth-child(3):last-child) > td:nth-child(2) {
-    grid-column: 2;
-    grid-row: 1;
-    text-align: right;
+  .docs-prose
+    tr:has(> td:nth-child(3):last-child)
+    > td:nth-child(n + 2)[data-label]::before {
+    content: attr(data-label) ": ";
     color: var(--muted-foreground);
     font-size: 12px;
   }
-  .docs-prose tr:has(> td:nth-child(3):last-child) > td:nth-child(3) {
-    grid-row: 2;
-  }
+}
+
+/* The copy button in an untitled code well sits on the well's own colour,
+   with a 24px fade on its left edge so scrolled code passes under it. The
+   code is padded on the right by the button's width so a line can scroll
+   fully clear. */
+.docs-copy-fade {
+  border-top-right-radius: 16px;
+  background: linear-gradient(90deg, transparent, var(--surface-2) 24px);
 }
 
 /* Code never wraps: a block scrolls inside its well, and below 640px a fade

@@ -24,13 +24,33 @@ import { typeClass } from "@preprocess/ui/lib/type-scale";
 import { cn } from "@preprocess/ui/lib/utils";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
-import { createContext, use, useId, useState, type ReactNode } from "react";
+import {
+  Children,
+  cloneElement,
+  createContext,
+  isValidElement,
+  use,
+  useId,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { CodeSample, Pre } from "./code-block";
 import { Configured } from "./configured";
 import { Edge, Flow, Node } from "./diagram/flow";
 import { State, StateMachine, Transition } from "./diagram/state-machine";
-import { ArtCard, ArtCards, Hero, PromptBlock, Step, Steps } from "./home";
+import {
+  ArtCard,
+  ArtCards,
+  Hero,
+  Highlight,
+  PromptBlock,
+  Step,
+  Steps,
+} from "./home";
 import {
   contains,
   firstPage,
@@ -325,10 +345,53 @@ function Tab({ value, children }: { value: string; children: ReactNode }) {
   );
 }
 
+// Below 640px a three-column table stacks each row, and each value carries
+// its column header as a prefix. The header text is copied onto the cells
+// here because CSS cannot read it.
+function Table(props: ComponentProps<"table">) {
+  const Default = defaultMdxComponents.table as ComponentType<
+    ComponentProps<"table">
+  >;
+  const sections = Children.toArray(props.children) as ReactElement<{
+    children?: ReactNode;
+  }>[];
+  const head = sections.find((section) => section.type === "thead");
+  const labels = Children.toArray(
+    (
+      Children.toArray(head?.props.children)[0] as
+        ReactElement<{ children?: ReactNode }> | undefined
+    )?.props.children,
+  ).map((cell) => textOf(cell as ReactNode));
+  const label = (cells: ReactNode) =>
+    Children.map(cells, (cell, index) =>
+      isValidElement(cell)
+        ? cloneElement(cell as ReactElement<{ "data-label"?: string }>, {
+            "data-label": labels[index],
+          })
+        : cell,
+    );
+  const rows = (body: ReactNode) =>
+    Children.map(body, (row) =>
+      isValidElement<{ children?: ReactNode }>(row)
+        ? cloneElement(row, {}, label(row.props.children))
+        : row,
+    );
+  return (
+    <Default {...props}>
+      {sections.map((section, index) =>
+        section.type === "tbody"
+          ? cloneElement(section, { key: index }, rows(section.props.children))
+          : section,
+      )}
+    </Default>
+  );
+}
+
 export const getMDXComponents = (components?: MDXComponents) =>
   ({
     ...defaultMdxComponents,
     pre: Pre,
+    table: Table,
     AgentPrompt,
     ArtCard,
     ArtCards,
@@ -343,6 +406,7 @@ export const getMDXComponents = (components?: MDXComponents) =>
     EndpointTags,
     Flow,
     Hero,
+    Highlight,
     Node,
     PromptBlock,
     State,

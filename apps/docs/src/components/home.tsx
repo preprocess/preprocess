@@ -53,6 +53,11 @@ export function Hero({
   );
 }
 
+// The one highlighted run of text on the page, as www sets it.
+export function Highlight({ children }: { children: ReactNode }) {
+  return <span className="docs-highlight">{children}</span>;
+}
+
 const pearl = (alpha: number) => `rgb(251 247 240 / ${alpha})`;
 
 const tiles = [

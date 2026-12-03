@@ -66,8 +66,8 @@ export function Pre({ title, ...props }: ComponentProps<"pre">) {
               <CopyCode />
             </div>
           ) : (
-            <div className="absolute top-0 right-1.5 z-2 flex h-12 items-center">
-              <CopyCode className="bg-surface-2" />
+            <div className="docs-copy-fade absolute top-0 right-0 z-2 flex h-12 items-center pr-1.5 pl-6">
+              <CopyCode />
             </div>
           )
         }
@@ -76,10 +76,13 @@ export function Pre({ title, ...props }: ComponentProps<"pre">) {
         icon={title ? <FileText className="shrink-0" size={14} /> : undefined}
         title={title}
         viewportProps={{
-          className: title ? "pt-3.5 pb-4" : "py-3.25 pr-12",
+          className: title ? "pt-3.5 pb-4" : "py-3.25",
         }}
       >
-        <FumadocsPre {...props} />
+        <FumadocsPre
+          {...props}
+          className={cn(props.className, !title && "pr-15")}
+        />
       </CodeBlock>
     </div>
   );

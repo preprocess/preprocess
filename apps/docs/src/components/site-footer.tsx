@@ -49,9 +49,6 @@ export function SiteFooter() {
           <PageLink className={link} url="/">
             Documentation
           </PageLink>
-          <a className={link} href="https://www.preprocess.com/changelog">
-            Changelog
-          </a>
           <a className={link} href="https://github.com/preprocess">
             GitHub
           </a>
