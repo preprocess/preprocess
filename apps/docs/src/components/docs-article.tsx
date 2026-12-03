@@ -1,17 +1,10 @@
-import { Button } from "@preprocess/ui/components/button";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
-import {
-  ArrowRight,
-  ChevronLeftIcon,
-  Pencil,
-  ThumbsDown,
-  ThumbsUp,
-} from "@preprocess/ui/lib/icons";
+import { ArrowRight, ChevronLeftIcon } from "@preprocess/ui/lib/icons";
 import { typeClass } from "@preprocess/ui/lib/type-scale";
 import { cn } from "@preprocess/ui/lib/utils";
 import * as PageTree from "fumadocs-core/page-tree";
 import { useTOCItems } from "fumadocs-ui/components/toc";
-import { use, useState, type ReactNode } from "react";
+import { use, type ReactNode } from "react";
 
 import { CopyPage } from "./copy-page";
 import { DocsContext } from "./docs-context";
@@ -65,63 +58,12 @@ function Neighbours({ tree, url }: { tree: PageTree.Root; url: string }) {
   );
 }
 
-// Was this helpful, and a way to suggest an edit on GitHub.
-function Feedback({ editPath }: { editPath?: string }) {
-  const [vote, setVote] = useState<"up" | "down" | null>(null);
-  const pick = (next: "up" | "down") => setVote(vote === next ? null : next);
-  return (
-    <div
-      className={cn(
-        typeClass("body"),
-        "mt-16 flex items-center justify-between gap-4 text-muted-foreground",
-      )}
-    >
-      <div className="flex items-center gap-1">
-        <span className="mr-1">Was this helpful?</span>
-        <Button
-          aria-label="Yes"
-          aria-pressed={vote === "up"}
-          className={cn(vote === "up" && "text-foreground")}
-          onClick={() => pick("up")}
-          size="icon-compact"
-          variant="ghost"
-        >
-          <ThumbsUp size={16} />
-        </Button>
-        <Button
-          aria-label="No"
-          aria-pressed={vote === "down"}
-          className={cn(vote === "down" && "text-foreground")}
-          onClick={() => pick("down")}
-          size="icon-compact"
-          variant="ghost"
-        >
-          <ThumbsDown size={16} />
-        </Button>
-      </div>
-      {editPath ? (
-        <a
-          className="flex items-center gap-1.5 transition-colors hover:text-foreground"
-          href={`https://github.com/preprocess/preprocess/edit/main/apps/docs/content/docs/${editPath}`}
-          rel="noopener"
-          target="_blank"
-        >
-          <Pencil size={14} />
-          Suggest an edit
-        </a>
-      ) : null}
-    </div>
-  );
-}
-
 // One docs page as a document: the section name, a large title and a lead
 // paragraph, the body in a reading column with the right column beside it
-// (below xl it folds into the article), then feedback, the pages either side
-// and the site footer. API pages are wide enough for their examples column.
+// (below xl it folds into the article), then the pages either side. API pages are wide enough for their examples column.
 export function DocsArticle({
   title,
   description,
-  editPath,
   layout = "guide",
   tree,
   url,
@@ -129,7 +71,6 @@ export function DocsArticle({
 }: {
   title: ReactNode;
   description?: ReactNode;
-  editPath?: string;
   layout?: "home" | "guide" | "api";
   tree: PageTree.Root;
   url: string;
@@ -193,7 +134,6 @@ export function DocsArticle({
                 <div className="typeset docs-prose mt-8">{children}</div>
               </>
             )}
-            <Feedback editPath={editPath} />
             <Neighbours tree={tree} url={url} />
           </article>
           {rail ? (

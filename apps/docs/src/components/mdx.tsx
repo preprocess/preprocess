@@ -30,15 +30,7 @@ import { CodeSample, Pre } from "./code-block";
 import { Configured } from "./configured";
 import { Edge, Flow, Node } from "./diagram/flow";
 import { State, StateMachine, Transition } from "./diagram/state-machine";
-import {
-  ArtCard,
-  ArtCards,
-  Hero,
-  Highlight,
-  PromptBlock,
-  Step,
-  Steps,
-} from "./home";
+import { ArtCard, ArtCards, Hero, PromptBlock, Step, Steps } from "./home";
 import {
   contains,
   firstPage,
@@ -225,7 +217,7 @@ function AgentPrompt({ name }: { name: keyof typeof agentPrompts }) {
           {text}
         </pre>
         {expanded ? null : (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-surface-2/70 sm:h-[88px]" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-surface-2 sm:h-[88px]" />
         )}
       </div>
       <div className="flex h-11 items-center justify-center">
@@ -351,7 +343,6 @@ export const getMDXComponents = (components?: MDXComponents) =>
     EndpointTags,
     Flow,
     Hero,
-    Highlight,
     Node,
     PromptBlock,
     State,

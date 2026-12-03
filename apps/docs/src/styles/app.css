@@ -428,16 +428,6 @@ figure.docs-codeblock .line {
   }
 }
 
-/* The home page. The highlight is www's .lander-copy-highlight, drawn in
-   --muted so it sits darker than the light page and lifts on the dark one. */
-.docs-highlight {
-  display: inline;
-  padding-inline: 0.1em;
-  background: var(--muted);
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
 /* The home hero's slate field, the same in both themes, sized in container
    units so the art scales with it. */
 .home-art {
