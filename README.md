@@ -70,7 +70,9 @@ The first `pnpm dev` writes `apps/api/.dev.vars` with a generated
 `BETTER_AUTH_SECRET` and an Ed25519 `AUDIT_SIGNING_KEY` that signs the daily
 audit manifests; it is ignored by Git and kept for later runs. Invitation and
 verification emails go to the local runtime's `send_email` sink, which prints
-each message to the dev server's log.
+each message to the dev server's log. A sign-in link also appears there on its
+own line, `SIGN-IN LINK: <url>`. To open the newest one in your browser (macOS),
+run `pnpm sign-in-link` while `pnpm dev` runs.
 
 ## Working on kit at the same time
 

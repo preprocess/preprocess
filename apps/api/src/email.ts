@@ -42,6 +42,7 @@ export const sendMagicLinkEmail = async (
   env: Env,
   message: { email: string; url: string },
 ) => {
+  if (env.STAGE === "development") console.log(`SIGN-IN LINK: ${message.url}`);
   await sendEmail(
     env,
     message.email,

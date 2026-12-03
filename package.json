@@ -22,6 +22,7 @@
     "kit:link": "node scripts/kit-link.ts",
     "kit:unlink": "node scripts/kit-link.ts --unlink",
     "lint": "turbo run lint && pnpm check:boundaries",
+    "sign-in-link": "node scripts/sign-in-link.ts",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "validate": "pnpm format:check && pnpm lint && pnpm typecheck",
