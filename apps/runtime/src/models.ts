@@ -199,12 +199,14 @@ export const openModels = (
         reasoning: true,
         input: ["text"],
         cost: priceOf(env, id, registered),
-        contextWindow: 262144,
-        // No output cap of our own. pi-ai sends what is left of the window,
-        // which fits every catalogue model (DeepSeek and Kimi serve 1M tokens,
-        // Qwen 262,144). An organization's endpoint gets no max_tokens at
-        // all, so its server's own default applies.
-        maxTokens: registered[id] ? 0 : 262144,
+        // Each catalogue model's documented limits (packages/models
+        // endpoints); pi-ai fits max output into what is left of the window.
+        // An organization's endpoint gets no max_tokens at all, so its
+        // server's own default applies, and its window is unknown.
+        contextWindow: registered[id]
+          ? 262144
+          : ROUTES[id as AgentModel].contextWindow,
+        maxTokens: registered[id] ? 0 : ROUTES[id as AgentModel].maxTokens,
         compat: { supportsDeveloperRole: false, supportsReasoningEffort: true },
       };
     },

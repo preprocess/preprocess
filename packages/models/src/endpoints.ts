@@ -6,17 +6,38 @@ import { type ModelEndpoint, ModelError } from "./client.ts";
 // `model` is the provider's own name for it, sent on every request, pinned to
 // a dated snapshot where the provider has one: DeepSeek's -1017 rather than
 // the moving name. groundhog-1 exists only as its "latest" alias.
+// `contextWindow` and `maxTokens` are each agent model's limits as its
+// provider documents them, read 2026-12-03: Baseten's Model APIs table
+// (docs.baseten.co/inference/model-apis/overview), whose Chat Completions
+// reference caps max_tokens at 262,144
+// (docs.baseten.co/reference/inference-api/chat-completions), and the Workers
+// AI model page, which documents no output maximum, so output may use the
+// whole window (developers.cloudflare.com/workers-ai/models/qwen3.8-27b).
 export const ROUTES = {
-  "kimi-k3.1-pro": { provider: "baseten", model: "moonshotai/Kimi-K3.1-Pro" },
+  "kimi-k3.1-pro": {
+    provider: "baseten",
+    model: "moonshotai/Kimi-K3.1-Pro",
+    contextWindow: 1_000_000,
+    maxTokens: 262_144,
+  },
   "deepseek-v4.1-flash": {
     provider: "baseten",
     model: "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    contextWindow: 1_048_576,
+    maxTokens: 262_144,
   },
   "deepseek-v4.1-flash-fast": {
     provider: "baseten",
     model: "deepseek-ai/DeepSeek-V4.1-Flash-1017-Fast",
+    contextWindow: 1_048_576,
+    maxTokens: 262_144,
   },
-  "qwen3.8-27b": { provider: "workers-ai", model: "@cf/qwen/qwen3.8-27b" },
+  "qwen3.8-27b": {
+    provider: "workers-ai",
+    model: "@cf/qwen/qwen3.8-27b",
+    contextWindow: 262_144,
+    maxTokens: 262_144,
+  },
   decide: {
     provider: "baseten",
     model: "decision-models/baseten-groundhog-latest",
