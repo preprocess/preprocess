@@ -147,13 +147,14 @@ later one gets a number (`invoice-2.pdf`).
 ## Lifecycle, limits, and guardrails
 
 - **Lazy start and idle sleep:** Starts on the first sandbox tool call and
-  sleeps after `idleTimeoutMinutes`.
+  sleeps after `idleTimeoutMinutes` without one. A command that is still running
+  keeps it awake. Sleeping stops its background processes. The next sandbox call
+  wakes it. Destroyed when the case closes.
 - **Files are kept:** What the agent writes in `/workspace` is saved after each
-  command or write that changes it, and comes back when the sandbox wakes and in
-  the case's later runs. Deleting the case deletes it. Installed packages
-  outside `/workspace` are not kept.
-- **Max lifetime:** Up to 2 hours per start; the next sandbox call starts it
-  again with `/workspace` restored. Destroyed when the case closes.
+  command or write that changes it, and again before the sandbox sleeps or the
+  case closes. It comes back when the sandbox wakes and in the case's later
+  runs. Deleting the case deletes it. Installed packages outside `/workspace`
+  are not kept.
 - **Command limits:** `sandbox_exec` has no timeout unless the call sets
   `timeoutSeconds`. Long command output keeps its end and long file reads keep
   their start, up to 2,000 lines or 50 KB.
