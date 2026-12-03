@@ -70,6 +70,10 @@ const tarHeader = (type: "x" | "0", size: number) => {
   return block;
 };
 
+// The stream hands copy.sh pieces of about this size, not each header, path
+// record and padding on its own, since every write to the sandbox costs a trip.
+const PIECE = 1 << 20;
+
 const padding = (size: number) => new Uint8Array((512 - (size % 512)) % 512);
 
 // The files as one tar stream for copy.sh, their bytes read from one body
@@ -119,9 +123,28 @@ export const tarStream = (
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        const { value, done } = await blocks.next();
+        const parts: Uint8Array[] = [];
+        let size = 0;
+        let done = false;
+        while (size < PIECE && !done) {
+          const next = await blocks.next();
+          done = next.done === true;
+          if (next.value) {
+            parts.push(next.value);
+            size += next.value.byteLength;
+          }
+        }
+        if (parts.length === 1) controller.enqueue(parts[0]);
+        else if (size > 0) {
+          const piece = new Uint8Array(size);
+          let at = 0;
+          for (const part of parts) {
+            piece.set(part, at);
+            at += part.byteLength;
+          }
+          controller.enqueue(piece);
+        }
         if (done) controller.close();
-        else controller.enqueue(value);
       } catch (error) {
         void reader.cancel(error).catch(() => {});
         throw error;
