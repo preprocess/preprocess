@@ -190,6 +190,11 @@ const SANDBOX_TOOLS = [
   "sandbox_write_file",
 ];
 
+// What the thread and the case's error say when its run capture could not be
+// stored.
+const CAPTURE_FAILED =
+  "This run's record could not be stored, so its log is not available";
+
 const subject = (a: Approval) =>
   a.level === "completion"
     ? "completing the case"
@@ -1676,8 +1681,12 @@ export class CaseRuntime extends DurableObject<Env> {
     const stopped =
       next.reason === "turn_limit"
         ? `Stopped: turn limit (${meta.manifest.maxTurns ?? DEFAULT_MAX_TURNS}) reached`
-        : null;
-    if (stopped) this.post(next, "platform", "event", stopped);
+        : next.reason === "interrupted"
+          ? "Failed: the run kept stopping while the model was answering"
+          : next.reason === "model_error"
+            ? "Failed: the model returned an error"
+            : `Failed: the run ended without an answer (${next.reason})`;
+    this.post(next, "platform", "event", stopped);
     await this.destroySandbox(next);
     await this.seal(next);
     await this.report(next, {
@@ -1686,10 +1695,7 @@ export class CaseRuntime extends DurableObject<Env> {
       waitingOn: null,
       reason: null,
       answers: null,
-      error: {
-        code: "run_failed",
-        message: stopped ?? next.reason ?? "unanswered",
-      },
+      error: { code: "run_failed", message: stopped },
     });
   }
 
@@ -1706,7 +1712,16 @@ export class CaseRuntime extends DurableObject<Env> {
     this.save(next);
     this.record("case.completed", { answer: next.answer ?? "", status });
     if (status === "completed") await this.destroySandbox(next);
-    await this.seal(next);
+    const sealed = await this.seal(next);
+    if (sealed.status === "failed")
+      return this.report(sealed, {
+        type: "status",
+        status: "failed",
+        waitingOn: null,
+        reason: null,
+        answers: null,
+        error: { code: "run_failed", message: CAPTURE_FAILED },
+      });
     const first = blocking[0];
     await this.report(next, {
       type: "status",
@@ -1875,26 +1890,45 @@ export class CaseRuntime extends DurableObject<Env> {
     return this.state();
   }
 
-  private async seal(meta: Meta) {
-    const events = this.events();
-    const capture: RunCapture = {
-      format: CAPTURE_FORMAT,
-      version: CAPTURE_VERSION,
-      organizationId: meta.organizationId,
-      agentId: meta.agentId,
-      deploymentId: meta.deploymentId,
-      caseId: meta.caseId,
-      sdkVersion: meta.manifest.sdk.version,
-      model: meta.manifest.model,
-      status: meta.status === "failed" ? "failed" : "completed",
-      usage: this.usage(events),
-      events,
-    };
-    const body = new TextEncoder().encode(JSON.stringify(capture));
-    await this.env.RUNS.put(captureKey(meta), body, {
-      httpMetadata: { contentType: "application/json" },
-    });
-    this.captureBytes = body.byteLength;
+  // Stores the run capture. One that cannot be stored (PRE-250: too large to
+  // serialize) fails the case, which the thread says, and the caller still
+  // reports it with its charges: a case never stays running for it.
+  private async seal(meta: Meta): Promise<Meta> {
+    try {
+      const events = this.events();
+      const capture: RunCapture = {
+        format: CAPTURE_FORMAT,
+        version: CAPTURE_VERSION,
+        organizationId: meta.organizationId,
+        agentId: meta.agentId,
+        deploymentId: meta.deploymentId,
+        caseId: meta.caseId,
+        sdkVersion: meta.manifest.sdk.version,
+        model: meta.manifest.model,
+        status: meta.status === "failed" ? "failed" : "completed",
+        usage: this.usage(events),
+        events,
+      };
+      const body = new TextEncoder().encode(JSON.stringify(capture));
+      await this.env.RUNS.put(captureKey(meta), body, {
+        httpMetadata: { contentType: "application/json" },
+      });
+      this.captureBytes = body.byteLength;
+      return meta;
+    } catch (error) {
+      this.record("platform.error", { event: "capture", error: String(error) });
+      this.post(meta, "platform", "event", CAPTURE_FAILED);
+      if (meta.status === "failed") return meta;
+      const next: Meta = {
+        ...meta,
+        status: "failed",
+        reason: "capture_failed",
+      };
+      this.save(next);
+      this.record("case.failed", { reason: next.reason });
+      await this.destroySandbox(next);
+      return next;
+    }
   }
 
   // The size of the capture this object last stored, which storage counts.
