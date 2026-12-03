@@ -531,7 +531,9 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
       flags.cache && typeof document !== "undefined"
         ? roomsShown.get(caseId)
         : undefined;
-    if (flags.shell) {
+    // Browser navigations only: the server render keeps the awaited loader
+    // until the cold-load regression behind the shell is fixed (PRE-240).
+    if (flags.shell && typeof document !== "undefined") {
       // The shell paints from the tab's synced agent; its rights and files
       // follow as promises, and the room's work streams in after.
       const agent = syncedAgent(agentId) ?? (await pageRead).agent;
