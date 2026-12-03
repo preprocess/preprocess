@@ -202,6 +202,38 @@
     ]
   },
   {
+    "name": "sandbox-restore",
+    "match": "Restore check of a custom environment",
+    "turns": [
+      {
+        "toolCalls": [
+          {
+            "name": "sandbox_exec",
+            "arguments": {
+              "command": "restore-check"
+            }
+          }
+        ]
+      },
+      {
+        "content": "The sandbox said: {{results}}"
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "sandbox_exec",
+            "arguments": {
+              "command": "restore-check"
+            }
+          }
+        ]
+      },
+      {
+        "content": "The sandbox said: {{results}}"
+      }
+    ]
+  },
+  {
     "name": "ocr-invoice",
     "match": "Invoice 1042 - 2026-11-02",
     "turns": [
