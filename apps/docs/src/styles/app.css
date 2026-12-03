@@ -85,9 +85,11 @@ button:is(.bg-fd-primary, .bg-fd-secondary) {
   border-radius: 9999px;
 }
 
-/* The one weight above normal in the docs, kit's fontWeights.medium. */
+/* The one weight above normal in the docs, kit's fontWeights.medium, and the
+   normal weight beside it (kit's fontWeights.normal). */
 :root {
   --docs-medium: "wght" 500, "opsz" 16.75;
+  --docs-normal: "wght" 400, "opsz" 14;
 }
 
 /* The lockup, set as www.preprocess.com sets it (brand guidelines §1):
@@ -603,8 +605,9 @@ figure.docs-codeblock .line {
 }
 
 /* Below 640px a table's rows stack instead of squeezing columns: the first
-   cell leads, and every other cell follows on its own line. A three-column
-   table puts its column header in front of each value as a small muted
+   cell leads in medium, and every other cell follows on its own line in
+   normal weight, all in the foreground colour. A table of three or more
+   columns puts its column header in front of each value as a small muted
    prefix. No header row, and no word breaks inside a cell. */
 @media (width < 40rem) {
   .docs-prose
@@ -623,20 +626,23 @@ figure.docs-codeblock .line {
   .docs-prose td:not(:where(.not-typeset, .not-typeset *)) {
     padding: 0;
     border-bottom: 0;
+    color: var(--foreground);
+    font-variation-settings: var(--docs-normal);
   }
   .docs-prose tbody td:first-child:not(:where(.not-typeset, .not-typeset *)) {
     padding-left: 0;
     font-variation-settings: var(--docs-medium);
   }
-  .docs-prose tr:has(> td:nth-child(3):last-child) > td:nth-child(n + 2) {
+  .docs-prose tr:has(> td:nth-child(3)) > td:nth-child(n + 2) {
     margin-top: 4px;
   }
   .docs-prose
-    tr:has(> td:nth-child(3):last-child)
+    tr:has(> td:nth-child(3))
     > td:nth-child(n + 2)[data-label]::before {
     content: attr(data-label) ": ";
     color: var(--muted-foreground);
     font-size: 12px;
+    font-variation-settings: var(--docs-normal);
   }
 }
 
