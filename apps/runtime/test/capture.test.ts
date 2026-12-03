@@ -1,6 +1,7 @@
 // Run capture stores each model request's change since the previous request
 // and gives every read the whole context back (version 1's shape).
 
+import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
@@ -12,7 +13,7 @@ import {
   type CaptureEvent,
   type RunCapture,
 } from "../src/capture.ts";
-import type { CaseView } from "../src/case-runtime.ts";
+import type { CaseRuntime, CaseView } from "../src/case-runtime.ts";
 import type { CaseKey, StartCase } from "../src/env.ts";
 import { deploy } from "./deploy.ts";
 // Bundled by vitest.config.ts, as the deploy command uploads it.
@@ -187,4 +188,47 @@ describe("a case's model requests", () => {
     });
     expect(whole.at(-1)!.length).toBeGreaterThan(whole[0]!.length);
   });
+
+  it("keep two images read in one round, past SQLite's 8 MiB row", async () => {
+    const object = env.CASE_RUNTIME.getByName("org_delta:agt_delta:case_run");
+    const image = (n: number) => ({
+      role: "toolResult",
+      toolCallId: `call_${n}`,
+      content: [
+        {
+          type: "image",
+          data: String(n).repeat(4_700_000),
+          mimeType: "image/png",
+        },
+      ],
+    });
+    const requests = await runInDurableObject(
+      object,
+      (instance: CaseRuntime) => {
+        const before = instance
+          .view()
+          .capture.filter((e) => e.kind === "model.request");
+        const from = (before.at(-1)!.data.context as { messages: unknown[] })
+          .messages.length;
+        (
+          instance as unknown as {
+            record(
+              kind: string,
+              data: Record<string, unknown>,
+              messages: unknown[],
+            ): void;
+          }
+        ).record("model.request", { turn: 99, delta: { from } }, [
+          image(1),
+          image(2),
+        ]);
+        return instance
+          .view()
+          .capture.filter((e) => e.kind === "model.request")
+          .map((e) => (e.data.context as { messages: unknown[] }).messages);
+      },
+    );
+    expect(requests.at(-1)!.slice(-2)).toEqual([image(1), image(2)]);
+    expect(requests.at(-1)!.slice(0, -2)).toEqual(requests.at(-2));
+  }, 30_000);
 });

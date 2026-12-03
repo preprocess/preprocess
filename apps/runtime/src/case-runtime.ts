@@ -231,6 +231,7 @@ export class CaseRuntime extends DurableObject<Env> {
     ctx.storage.sql.exec(
       `CREATE TABLE IF NOT EXISTS case_meta (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS capture (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS capture_messages (seq INTEGER NOT NULL, i INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (seq, i));
        CREATE TABLE IF NOT EXISTS thread (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, grp TEXT, run INTEGER NOT NULL);${SCHEMA_TABLES}${APPROVAL_TABLES}`,
     );
     if (this.meta()?.status === "running") ctx.waitUntil(this.watch());
@@ -259,12 +260,29 @@ export class CaseRuntime extends DurableObject<Env> {
     );
   }
 
-  private record(kind: CaptureEvent["kind"], data: Record<string, unknown>) {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO capture (at, kind, data) VALUES (?, ?, ?)",
-      new Date().toISOString(),
-      kind,
-      JSON.stringify(data),
+  // A model request's new messages are stored one row each, as Pi Durable
+  // stores its entries: together they can pass SQLite's 8 MiB row limit (two
+  // images read in one round), while one message stays within it.
+  private record(
+    kind: CaptureEvent["kind"],
+    data: Record<string, unknown>,
+    messages: unknown[] = [],
+  ) {
+    const { seq } = this.ctx.storage.sql
+      .exec<{ seq: number }>(
+        "INSERT INTO capture (at, kind, data) VALUES (?, ?, ?) RETURNING seq",
+        new Date().toISOString(),
+        kind,
+        JSON.stringify(data),
+      )
+      .one();
+    messages.forEach((message, i) =>
+      this.ctx.storage.sql.exec(
+        "INSERT INTO capture_messages (seq, i, data) VALUES (?, ?, ?)",
+        seq,
+        i,
+        JSON.stringify(message),
+      ),
     );
     const entry = runLogEntry(kind, data);
     const meta = this.meta();
@@ -292,6 +310,14 @@ export class CaseRuntime extends DurableObject<Env> {
   }
 
   private events(): CaptureEvent[] {
+    const messages = new Map<number, unknown[]>();
+    for (const row of this.ctx.storage.sql.exec<{ seq: number; data: string }>(
+      "SELECT seq, data FROM capture_messages ORDER BY seq, i",
+    )) {
+      const list = messages.get(row.seq) ?? [];
+      list.push(JSON.parse(row.data));
+      messages.set(row.seq, list);
+    }
     return this.ctx.storage.sql
       .exec<{
         seq: number;
@@ -300,10 +326,20 @@ export class CaseRuntime extends DurableObject<Env> {
         data: string;
       }>("SELECT seq, at, kind, data FROM capture ORDER BY seq")
       .toArray()
-      .map((row) => ({
-        ...row,
-        data: JSON.parse(row.data) as CaptureEvent["data"],
-      }));
+      .map((row) => {
+        const data = JSON.parse(row.data) as CaptureEvent["data"];
+        const delta = data.delta as { from: number } | undefined;
+        return {
+          ...row,
+          data:
+            row.kind === "model.request" && delta && !("messages" in delta)
+              ? {
+                  ...data,
+                  delta: { ...delta, messages: messages.get(row.seq) ?? [] },
+                }
+              : data,
+        };
+      });
   }
 
   private post(
@@ -1353,17 +1389,21 @@ export class CaseRuntime extends DurableObject<Env> {
             let from = 0;
             while (from < sent.length && messages[from] === sent[from]) from++;
             sent = messages;
-            this.record("model.request", {
-              turn: current,
-              model: model.id,
-              ...(endpoints[model.id] && {
-                endpoint: endpoints[model.id]!.id,
-              }),
-              reasoning:
-                (options as { reasoning?: string } | undefined)?.reasoning ??
-                options?.reasoningEffort,
-              delta: { from, messages: modelContext.messages.slice(from) },
-            });
+            this.record(
+              "model.request",
+              {
+                turn: current,
+                model: model.id,
+                ...(endpoints[model.id] && {
+                  endpoint: endpoints[model.id]!.id,
+                }),
+                reasoning:
+                  (options as { reasoning?: string } | undefined)?.reasoning ??
+                  options?.reasoningEffort,
+                delta: { from },
+              },
+              modelContext.messages.slice(from),
+            );
             const events = fn(model, modelContext, options);
             void events.result().then(
               (message) =>
@@ -2127,6 +2167,7 @@ export class CaseRuntime extends DurableObject<Env> {
   // in RUNS, or everything it holds when the case is deleted.
   dropCapture() {
     this.ctx.storage.sql.exec("DELETE FROM capture");
+    this.ctx.storage.sql.exec("DELETE FROM capture_messages");
   }
 
   async wipe() {
