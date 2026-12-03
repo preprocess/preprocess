@@ -279,7 +279,13 @@ export function buildNotices({
           level: "announcement",
           title,
           detail,
-          ...(docsUrl ? { href: `${docsUrl}/${docs}`, external: true } : {}),
+          ...(docsUrl
+            ? {
+                href: `${docsUrl}/${docs}`,
+                external: true,
+                action: "Read docs",
+              }
+            : {}),
           date,
           dismissible: true,
         }),

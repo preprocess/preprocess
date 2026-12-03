@@ -9,6 +9,7 @@ import { useSidebar } from "@preprocess/ui/components/sidebar";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import {
   ArrowRight,
+  ArrowUpRight,
   Bell,
   CircleAlert,
   Megaphone,
@@ -49,6 +50,7 @@ function NoticeCard({
   onDismiss: (id: string) => void;
 }) {
   const Icon = ICON[notice.level];
+  const TrailingArrow = notice.external ? ArrowUpRight : ArrowRight;
   const navigate = useNavigate();
   // A notice links within the app; follow it with the router rather than
   // reloading the whole document. Modified clicks keep the browser's default.
@@ -116,7 +118,7 @@ function NoticeCard({
                 >
                   {notice.action}
                   {notice.href ? (
-                    <ArrowRight
+                    <TrailingArrow
                       aria-hidden="true"
                       size={12}
                       strokeWidth={1.5}
