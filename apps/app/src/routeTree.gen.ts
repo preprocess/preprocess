@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from "./routes/index";
 import { Route as DeviceRouteImport } from "./routes/device";
 import { Route as InboxRouteImport } from "./routes/inbox";
 import { Route as OnboardingRouteImport } from "./routes/onboarding";
+import { Route as Pre245GlyphsRouteImport } from "./routes/pre245-glyphs";
 import { Route as SettingsRouteImport } from "./routes/settings";
 import { Route as SignInRouteImport } from "./routes/sign-in";
 import { Route as SignUpRouteImport } from "./routes/sign-up";
@@ -105,6 +106,11 @@ const InboxRoute = InboxRouteImport.update({
 const OnboardingRoute = OnboardingRouteImport.update({
   id: "/onboarding",
   path: "/onboarding",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const Pre245GlyphsRoute = Pre245GlyphsRouteImport.update({
+  id: "/pre245-glyphs",
+  path: "/pre245-glyphs",
   getParentRoute: () => rootRouteImport,
 } as any);
 const SettingsRoute = SettingsRouteImport.update({
@@ -513,6 +519,7 @@ export interface FileRoutesByFullPath {
   "/device": typeof DeviceRoute;
   "/inbox": typeof InboxRoute;
   "/onboarding": typeof OnboardingRoute;
+  "/pre245-glyphs": typeof Pre245GlyphsRoute;
   "/settings": typeof SettingsRouteWithChildren;
   "/sign-in": typeof SignInRoute;
   "/sign-up": typeof SignUpRoute;
@@ -592,6 +599,7 @@ export interface FileRoutesByTo {
   "/device": typeof DeviceRoute;
   "/inbox": typeof InboxRoute;
   "/onboarding": typeof OnboardingRoute;
+  "/pre245-glyphs": typeof Pre245GlyphsRoute;
   "/settings": typeof SettingsRouteWithChildren;
   "/sign-in": typeof SignInRoute;
   "/sign-up": typeof SignUpRoute;
@@ -669,6 +677,7 @@ export interface FileRoutesById {
   "/device": typeof DeviceRoute;
   "/inbox": typeof InboxRoute;
   "/onboarding": typeof OnboardingRoute;
+  "/pre245-glyphs": typeof Pre245GlyphsRoute;
   "/settings": typeof SettingsRouteWithChildren;
   "/sign-in": typeof SignInRoute;
   "/sign-up": typeof SignUpRoute;
@@ -750,6 +759,7 @@ export interface FileRouteTypes {
     | "/device"
     | "/inbox"
     | "/onboarding"
+    | "/pre245-glyphs"
     | "/settings"
     | "/sign-in"
     | "/sign-up"
@@ -829,6 +839,7 @@ export interface FileRouteTypes {
     | "/device"
     | "/inbox"
     | "/onboarding"
+    | "/pre245-glyphs"
     | "/settings"
     | "/sign-in"
     | "/sign-up"
@@ -905,6 +916,7 @@ export interface FileRouteTypes {
     | "/device"
     | "/inbox"
     | "/onboarding"
+    | "/pre245-glyphs"
     | "/settings"
     | "/sign-in"
     | "/sign-up"
@@ -985,6 +997,7 @@ export interface RootRouteChildren {
   DeviceRoute: typeof DeviceRoute;
   InboxRoute: typeof InboxRoute;
   OnboardingRoute: typeof OnboardingRoute;
+  Pre245GlyphsRoute: typeof Pre245GlyphsRoute;
   SettingsRoute: typeof SettingsRouteWithChildren;
   SignInRoute: typeof SignInRoute;
   SignUpRoute: typeof SignUpRoute;
@@ -1038,6 +1051,13 @@ declare module "@tanstack/react-router" {
       path: "/onboarding";
       fullPath: "/onboarding";
       preLoaderRoute: typeof OnboardingRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/pre245-glyphs": {
+      id: "/pre245-glyphs";
+      path: "/pre245-glyphs";
+      fullPath: "/pre245-glyphs";
+      preLoaderRoute: typeof Pre245GlyphsRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/settings": {
@@ -1706,6 +1726,7 @@ const rootRouteChildren: RootRouteChildren = {
   DeviceRoute: DeviceRoute,
   InboxRoute: InboxRoute,
   OnboardingRoute: OnboardingRoute,
+  Pre245GlyphsRoute: Pre245GlyphsRoute,
   SettingsRoute: SettingsRouteWithChildren,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
