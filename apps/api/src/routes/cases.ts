@@ -60,6 +60,7 @@ import { markSeat, meter } from "../metering.ts";
 import { notifyLater } from "../notify.ts";
 import { ocrFile } from "../ocr.ts";
 import { drainOutbox } from "../outbox.ts";
+import { caseRef, CLOSED, deleteCases, requireOwner } from "../retention.ts";
 import { refuseOverLimit } from "../spend.ts";
 
 type Ctx = Context<{ Bindings: Env; Variables: OrgVariables }>;
@@ -1654,5 +1655,54 @@ export const caseRoutes = new OpenAPIHono<{
         }),
       );
       return c.json({ pages, model }, 200);
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "delete",
+      path: "/cases/{id}",
+      tags: ["Cases"],
+      summary: "Delete a closed case (Owner)",
+      description:
+        "Deletes the case, its files, run capture, review events, approvals and mentions, and the memory rules proposed on it except accepted ones, and removes it from eval suites. Audit events stay; exports already taken and trained checkpoints are not changed. Audited as case.deleted.",
+      request: { params: CaseParam },
+      responses: {
+        204: { description: "Deleted" },
+        403: error("Only Owners delete a case"),
+        404: error("No such case"),
+        409: error("The case is still open"),
+      },
+    }),
+    async (c) => {
+      requireOwner(c.var.caller);
+      const { id } = c.req.valid("param");
+      await withOrg(c.env, c.var.org, async (tx) => {
+        const [found] = await tx
+          .select({
+            ...caseRef,
+            deploymentId: cases.deploymentId,
+            status: cases.status,
+          })
+          .from(cases)
+          .where(eq(cases.id, id))
+          .for("update");
+        if (!found) throw new ApiError(404, "not_found", "No such case.");
+        if (!(CLOSED as readonly string[]).includes(found.status))
+          throw new ApiError(
+            409,
+            "case_open",
+            "Only a completed, failed or cancelled case can be deleted. Cancel it first.",
+          );
+        await deleteCases(c.env, tx, c.var.org, [found]);
+        await audit(tx, {
+          ...eventBase(c.var),
+          action: "case.deleted",
+          targetType: "case",
+          targetId: id,
+          caseId: id,
+          data: { agentId: found.agentId, deploymentId: found.deploymentId },
+        });
+      });
+      return c.body(null, 204);
     },
   );
