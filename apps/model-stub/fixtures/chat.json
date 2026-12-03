@@ -1,5 +1,14 @@
 [
   {
+    "name": "code-block-capture",
+    "match": "Snippet please.",
+    "turns": [
+      {
+        "content": "Here is the snippet.\n\n```ts\nconst sku = 42;\nconst stock = await fetchStock(sku);\nconsole.log(`stock for ${sku}: ${stock}`);\n```"
+      }
+    ]
+  },
+  {
     "name": "stock-check",
     "match": "Check stock for SKU A1",
     "turns": [
