@@ -44,6 +44,11 @@ env:
   AUDIT_SIGNING_KEY: ${{ secrets.AUDIT_SIGNING_KEY }}
   AUDIT_SIGNING_KEY_ID: ${{ secrets.AUDIT_SIGNING_KEY_ID }}
   EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+  # Optional: Autumn's sandbox key, the same repository secret the plans
+  # preview uses (plans.yml), so a preview shows Billing against sandbox plans.
+  # The live key never reaches pull request code. Without it the preview runs
+  # with billing off.
+  AUTUMN_SECRET_KEY: ${{ secrets.AUTUMN_SECRET_KEY }}
 
 jobs:
   preview:
@@ -106,7 +111,10 @@ jobs:
       - name: Deploy stage
         id: deploy
         if: steps.credentials.outputs.ready == 'true' && env.DESTROY != 'true'
-        run: pnpm --filter @preprocess/infra preview:deploy "$STAGE"
+        run: |
+          # An unset optional value must stay unset, not bind an empty string.
+          [ -n "$AUTUMN_SECRET_KEY" ] || unset AUTUMN_SECRET_KEY
+          pnpm --filter @preprocess/infra preview:deploy "$STAGE"
 
       - name: Smoke test
         if: steps.credentials.outputs.ready == 'true' && env.DESTROY != 'true'
