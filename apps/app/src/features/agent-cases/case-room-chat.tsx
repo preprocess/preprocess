@@ -217,19 +217,40 @@ const Markdown = lazy(() =>
   })),
 );
 
+/** Each message's server markup, read before hydration so a boundary that renders on the client keeps the reply on screen. */
+const serverBodies = new Map<string, string>();
+if (typeof document !== "undefined")
+  for (const el of document.querySelectorAll<HTMLElement>("[data-held-reply]"))
+    serverBodies.set(el.dataset.heldReply ?? "", el.innerHTML);
+
+function heldKey(content: string) {
+  let hash = 0;
+  for (let i = 0; i < content.length; i++)
+    hash = (Math.imul(31, hash) + content.charCodeAt(i)) | 0;
+  return String(hash >>> 0);
+}
+
 /** A message's markdown, which loads as its own chunk on client navigation. */
 function MessageBody({ content }: { content: string }) {
+  const key = heldKey(content);
+  const held = serverBodies.get(key);
   return (
-    <Suspense
-      fallback={
-        <div aria-busy="true" className="flex flex-col gap-2 py-1">
-          <SkeletonLine width={260} />
-          <SkeletonLine width={180} />
-        </div>
-      }
-    >
-      <Markdown content={content} />
-    </Suspense>
+    <div data-held-reply={key}>
+      <Suspense
+        fallback={
+          held ? (
+            <div dangerouslySetInnerHTML={{ __html: held }} />
+          ) : (
+            <div aria-busy="true" className="flex flex-col gap-2 py-1">
+              <SkeletonLine width={260} />
+              <SkeletonLine width={180} />
+            </div>
+          )
+        }
+      >
+        <Markdown content={content} />
+      </Suspense>
+    </div>
   );
 }
 
