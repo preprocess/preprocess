@@ -1,23 +1,11 @@
 // A case's uploaded files for its agent (PRE-211). A sandbox gets read-only
 // copies at /workspace/files/<name> on its first command, again after each
-// wake, and when files are added, and small text files go straight into the prompt. The bytes come from
-// the API, which reads them in the organization's scope and only for the case
+// wake, and when files are added. The bytes come from the API, which reads them in the organization's scope and only for the case
 // they belong to, so no agent reaches another case's files.
 
 import type { CaseFile } from "./env.ts";
 
 export const FILES_DIR = "/workspace/files";
-
-// Text files up to this size go into the prompt whole.
-export const INLINE_BYTES = 16_000;
-
-const TEXT =
-  /^text\/|^application\/(json|xml|yaml|x-yaml|toml|csv|sql|x-ndjson|javascript|x-sh)\b|\+(json|xml)\b/i;
-
-export const inlined = (file: CaseFile) =>
-  file.size !== undefined &&
-  file.size <= INLINE_BYTES &&
-  TEXT.test(file.contentType);
 
 // Each file's path in a sandbox: its name made safe for one path segment,
 // numbered when two of the case's files share a name. Files only join the end
