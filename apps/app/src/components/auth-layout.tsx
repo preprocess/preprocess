@@ -119,7 +119,7 @@ export const authLinkClass =
 /** The click-through acceptance under the sign-in and sign-up forms (PRE-161). */
 function TermsNotice() {
   return (
-    <p className="pt-8 text-caption text-muted-foreground">
+    <p className="pt-8 text-center text-caption text-muted-foreground">
       By continuing, you agree to the{" "}
       <a className={authLinkClass} href="https://preprocess.com/terms">
         Terms
