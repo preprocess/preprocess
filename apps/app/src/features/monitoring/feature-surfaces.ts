@@ -36,6 +36,7 @@ const SURFACES: Partial<Record<keyof FileRoutesById, Surface>> = {
   "/settings/organization/models": "settings_models",
   "/settings/organization/policies": "settings_policies",
   "/settings/organization/audit": "settings_audit_logs",
+  "/settings/organization/retention": "settings_retention",
   "/settings/organization/identity": "settings_identity",
   "/settings/organization/license": "settings_license",
   "/settings/organization/api-keys": "developers_api_keys",

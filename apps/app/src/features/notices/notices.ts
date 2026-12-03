@@ -5,6 +5,10 @@ import {
   type License,
 } from "../settings/license-seed";
 import type { RemovedGroup } from "../settings/directory-sync-seed";
+import {
+  type AuditVerification,
+  breakDetail,
+} from "../settings/audit-verification";
 import { ANNOUNCEMENTS } from "./announcements";
 
 export type NoticeLevel = "error" | "warning" | "announcement";
@@ -218,6 +222,24 @@ const removedGroupNotice = (group: RemovedGroup): Notice => ({
   dismissible: true,
 });
 
+// Owners only, while the daily check finds the audit chain broken; it clears
+// when a later check passes.
+const auditBreakNotice = (
+  verification: AuditVerification | undefined,
+): Notice | null =>
+  verification && !verification.ok
+    ? {
+        id: "audit-chain-broken",
+        level: "error",
+        title: "Audit chain broke",
+        ...(verification.firstBreak
+          ? { detail: breakDetail(verification.firstBreak) }
+          : {}),
+        href: "/settings/organization/audit",
+        action: "Open audit log",
+      }
+    : null;
+
 // Billing and the license key are the Owner's: an Admin can't open Billing,
 // and License is read-only for them, so their notices say who can act.
 const askOwner = ({ id, level, title, detail }: Notice): Notice => ({
@@ -242,6 +264,7 @@ export function buildNotices({
   dismissed,
   announcements = true,
   removedGroups = [],
+  auditVerification = null,
 }: {
   billing: Billing | null;
   /** Self-hosted only; null on our cloud and for Members. */
@@ -253,6 +276,8 @@ export function buildNotices({
   announcements?: boolean;
   /** Synced groups the identity provider removed. */
   removedGroups?: readonly RemovedGroup[];
+  /** The audit chain's last daily check; read for Owners only. */
+  auditVerification?: AuditVerification;
 }): Notice[] {
   const fromBilling = billing?.started
     ? (administers ? MANAGER_NOTICES : MEMBER_NOTICES)
@@ -282,9 +307,13 @@ export function buildNotices({
   const fromDirectorySync = removedGroups
     .map(removedGroupNotice)
     .filter(({ id }) => !dismissed.has(id));
+  const fromAudit = owns
+    ? [auditBreakNotice(auditVerification)].filter((n) => n !== null)
+    : [];
   const newest = (notice: Notice) => notice.date ?? "9999-12-31";
   return [
     ...fromBilling,
+    ...fromAudit,
     ...fromLicense,
     ...fromDirectorySync,
     ...fromAnnouncements,

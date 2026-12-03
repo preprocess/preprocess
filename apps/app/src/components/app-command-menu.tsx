@@ -58,6 +58,7 @@ type AppPath =
   | "/settings/organization/members"
   | "/settings/organization/groups"
   | "/settings/organization/audit"
+  | "/settings/organization/retention"
   | "/settings/organization/identity"
   | "/settings/organization/api-keys"
   | "/settings/organization/integrations"
@@ -106,10 +107,18 @@ const PAGES: readonly {
   },
   {
     to: "/settings/organization/audit",
-    label: "Audit & data",
+    label: "Audit log",
     group: "Security",
     icon: Shield,
-    keywords: ["audit", "events", "verify", "retention", "data"],
+    keywords: ["audit", "events", "integrity"],
+    roles: ADMIN_ROLES,
+  },
+  {
+    to: "/settings/organization/retention",
+    label: "Data retention",
+    group: "Security",
+    icon: Shield,
+    keywords: ["retention", "data", "delete", "storage"],
     roles: ADMIN_ROLES,
   },
   {

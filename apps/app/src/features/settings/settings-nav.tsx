@@ -40,6 +40,7 @@ type Page = {
     | "/settings/organization/policies"
     | "/settings/organization/identity"
     | "/settings/organization/audit"
+    | "/settings/organization/retention"
     | "/settings/organization/observability"
     | "/settings/organization/billing"
     | "/settings/organization/api-keys"
@@ -141,7 +142,12 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
       },
       {
         to: "/settings/organization/audit",
-        label: "Audit & data",
+        label: "Audit log",
+        roles: ADMIN_ROLES,
+      },
+      {
+        to: "/settings/organization/retention",
+        label: "Data retention",
         roles: ADMIN_ROLES,
       },
     ],

@@ -4,6 +4,7 @@ import { currentScenario } from "../../scenarios/current-scenario";
 import { useOrganizationId } from "../auth/auth-context";
 import { ApiError, apiFetch, orgApi } from "../auth/client";
 import { billingQuery } from "../billing/billing-api";
+import { auditVerificationQuery } from "../settings/audit-verification";
 import { seededRemovedGroups } from "../settings/directory-sync-api";
 import type { RemovedGroup } from "../settings/directory-sync-seed";
 import type { License } from "../settings/license-seed";
@@ -57,6 +58,12 @@ export function useNotices() {
             )
           ).groups,
   });
+  // Owners hear about a broken audit chain wherever they are.
+  const audit = useQuery({
+    ...auditVerificationQuery(organizationId),
+    enabled: !seeded && owner === true,
+    retry: false,
+  });
   const dismissed = useQuery({
     queryKey: DISMISSED,
     queryFn: () => apiFetch<Dismissed>("/v1/me/notices/dismissed"),
@@ -84,6 +91,7 @@ export function useNotices() {
     dismissed: new Set(dismissed.data?.ids),
     announcements: Boolean(dismissed.data) && (seeded?.announcements ?? true),
     removedGroups: removedGroups.data ?? [],
+    auditVerification: seeded ? null : (audit.data ?? null),
   });
 
   const dismiss = (id: string) => {

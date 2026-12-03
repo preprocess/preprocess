@@ -1,12 +1,11 @@
 "use client";
 
-// Audit & data › Audit log: whether the hash chain and its signed daily
-// manifests still agree, then every recorded action, newest first, filtered
-// by the API.
+// Security › Audit log: whether the daily check found the hash chain and its
+// signed daily manifests in agreement, then every recorded action, newest
+// first, filtered by the API.
 
 import { Badge } from "@preprocess/ui/components/badge";
 import { Button } from "@preprocess/ui/components/button";
-import { LoadingButton } from "@preprocess/ui/components/loading-button";
 import {
   Select,
   SelectContent,
@@ -25,7 +24,6 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
-  useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -42,6 +40,11 @@ import {
   SettingsSkeletonRows,
   SkeletonLine,
 } from "./kit";
+import {
+  auditVerificationQuery,
+  breakDetail,
+  formatDay,
+} from "./audit-verification";
 import { SettingsStacked } from "./settings-widgets";
 
 type AuditEvent = {
@@ -54,13 +57,6 @@ type AuditEvent = {
   targetType: string | null;
   targetId: string | null;
 };
-
-type Verification = {
-  ok: boolean;
-  checkedThroughSeq: number;
-  firstBreak?: { seq: number; day?: string | null };
-  verifiedAt: string;
-} | null;
 
 const PAGE = 50;
 
@@ -107,12 +103,6 @@ const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
   a.getMonth() === b.getMonth() &&
   a.getDate() === b.getDate();
-const manifestDay = new Intl.DateTimeFormat("en", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-const count = new Intl.NumberFormat("en");
 
 // Who acted, as the API filters it: a person or API key by id, or the
 // platform and directory sync by kind.
@@ -132,20 +122,19 @@ function eventsQuery(filters: Filters, before: number | undefined) {
   return params.toString();
 }
 
+// Scrolls to the event's row in whichever list is showing (the table, or
+// the stacked list on a narrow screen).
+const showEvent = (seq: number) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-event-seq="${seq}"]`)]
+    .find((row) => row.offsetParent !== null)
+    ?.scrollIntoView({ behavior: "smooth", block: "center" });
+
 function Integrity({ organizationId }: { organizationId: string }) {
-  const queryClient = useQueryClient();
-  const queryKey = ["audit-verification", organizationId];
-  const verification = useQuery({
-    queryKey,
-    meta: { notices: ["settings:audit-logs"] },
-    queryFn: () =>
-      orgApi<Verification>(organizationId, "/audit-events/verification"),
-  });
-  const last = verification.data;
+  const last = useQuery(auditVerificationQuery(organizationId)).data;
   return (
     <SettingsRows>
       <SettingsRow
-        description="Hash chain, signed daily"
+        description="Hash chain, checked daily after each signed manifest"
         label="Integrity"
         value={
           last === undefined ? (
@@ -159,8 +148,8 @@ function Integrity({ organizationId }: { organizationId: string }) {
               <Badge color="green" variant="dot">
                 Verified
               </Badge>
-              <span className="text-caption text-muted-foreground tabular-nums">
-                {`${when.format(new Date(last.verifiedAt))} · ${count.format(last.checkedThroughSeq)} events`}
+              <span className="text-caption text-muted-foreground">
+                {`Verified through ${formatDay(last.checkedThroughDay ?? last.verifiedAt.slice(0, 10))}`}
               </span>
             </span>
           ) : (
@@ -168,29 +157,27 @@ function Integrity({ organizationId }: { organizationId: string }) {
               <Badge color="red" variant="dot">
                 Chain broken
               </Badge>
-              <span className="text-caption text-destructive">
-                {`Event #${count.format(last.firstBreak?.seq ?? 0)} doesn't match the signed manifest for ${manifestDay.format(new Date(last.firstBreak?.day ? `${last.firstBreak.day}T00:00:00Z` : last.verifiedAt))}.`}
-              </span>
+              {last.firstBreak ? (
+                <>
+                  <span className="text-caption text-destructive">
+                    {breakDetail(last.firstBreak)}
+                  </span>
+                  <a
+                    className="text-caption text-foreground underline underline-offset-2"
+                    href={`#event-${last.firstBreak.seq}`}
+                    onClick={(click) => {
+                      click.preventDefault();
+                      showEvent(last.firstBreak!.seq);
+                    }}
+                  >
+                    Show event
+                  </a>
+                </>
+              ) : null}
             </span>
           )
         }
-      >
-        <LoadingButton
-          className="w-auto"
-          onAction={async () => {
-            await orgApi(organizationId, "/audit-events/verify", {
-              method: "POST",
-            });
-            await queryClient.invalidateQueries({ queryKey });
-          }}
-          pendingLabel="Verifying…"
-          size="compact"
-          successLabel="Verified"
-          variant="secondary"
-        >
-          Verify chain
-        </LoadingButton>
-      </SettingsRow>
+      />
     </SettingsRows>
   );
 }
@@ -388,6 +375,7 @@ function Events({ organizationId }: { organizationId: string }) {
                 return (
                   <li
                     className="flex flex-col gap-0.5 px-5 py-3"
+                    data-event-seq={event.seq}
                     key={event.id}
                   >
                     <span className="flex items-baseline justify-between gap-3">
@@ -422,7 +410,11 @@ function Events({ organizationId }: { organizationId: string }) {
               </TableHeader>
               <TableBody>
                 {list.map((event, index) => (
-                  <TableRow index={index} key={event.id}>
+                  <TableRow
+                    data-event-seq={event.seq}
+                    index={index}
+                    key={event.id}
+                  >
                     <TableCell className="text-muted-foreground tabular-nums">
                       <time dateTime={event.occurredAt}>
                         {when.format(new Date(event.occurredAt))}

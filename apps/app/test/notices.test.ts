@@ -9,6 +9,7 @@ import {
   removedGroupNoticeId,
   type Billing,
 } from "../src/features/notices/notices";
+import type { AuditVerification } from "../src/features/settings/audit-verification";
 import { seededLicense } from "../src/features/settings/license-seed";
 
 const RELOAD = {
@@ -301,5 +302,69 @@ describe("removed group notices", () => {
     expect(
       withGroups([contractors], [removedGroupNoticeId(contractors.id)]),
     ).toEqual([]);
+  });
+});
+
+describe("audit chain notice", () => {
+  const broken: AuditVerification = {
+    ok: false,
+    checkedThroughSeq: 411,
+    checkedThroughDay: "2026-11-27",
+    firstBreak: { seq: 412, day: "2026-11-28" },
+    verifiedAt: "2026-12-02T00:05:00.000Z",
+  };
+  const audit = (auditVerification: AuditVerification, owns: boolean) =>
+    buildNotices({
+      billing: null,
+      administers: true,
+      owns,
+      dismissed: new Set(),
+      announcements: false,
+      auditVerification,
+    });
+
+  it("tells Owners the chain broke, naming the event and day", () => {
+    expect(audit(broken, true)).toEqual([
+      {
+        id: "audit-chain-broken",
+        level: "error",
+        title: "Audit chain broke",
+        detail: "Event #412 on Nov 28 doesn't match its signed manifest.",
+        href: "/settings/organization/audit",
+        action: "Open audit log",
+      },
+    ]);
+  });
+
+  it("shows nothing to Admins", () => {
+    expect(audit(broken, false)).toEqual([]);
+  });
+
+  it("clears once a later check passes, and before the first one", () => {
+    expect(
+      audit(
+        {
+          ok: true,
+          checkedThroughSeq: 500,
+          checkedThroughDay: "2026-12-02",
+          verifiedAt: "2026-12-03T00:05:00.000Z",
+        },
+        true,
+      ),
+    ).toEqual([]);
+    expect(audit(null, true)).toEqual([]);
+  });
+
+  it("comes before warnings", () => {
+    expect(
+      buildNotices({
+        billing: billing({ pastDue: true }),
+        administers: true,
+        owns: true,
+        dismissed: new Set(),
+        announcements: false,
+        auditVerification: broken,
+      }).map(({ id }) => id),
+    ).toEqual(["audit-chain-broken", "past-due"]);
   });
 });
