@@ -506,12 +506,11 @@ export async function loadAgentsPage() {
 export async function loadCaseRoomPage(agentId: string, caseId: string) {
   if (currentScenario()["case-work"] === "live") {
     const { caseRoomFast } = await import("../../lib/case-room-fast");
-    const fast = await caseRoomFast().catch(() => false);
     const room = liveCaseRoom(caseId);
     // Its failure shows where the room shows it, not as an unhandled one.
     room.catch(() => undefined);
-    const [work, page, directory, seed] = await Promise.all([
-      fast ? room : null,
+    const [fast, page, directory, seed] = await Promise.all([
+      caseRoomFast().catch(() => false),
       liveCaseRoomPage({ data: { agent: agentId, caseId } }),
       caseDirectory(),
       syncSeed(),
@@ -521,7 +520,7 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
       room,
       // Settled when the flag is on, so the document carries the thread and
       // a preloaded navigation doesn't skeleton. Null on the old path.
-      work,
+      work: fast ? await room : null,
       access: page.access,
       files: page.files,
       directory,
