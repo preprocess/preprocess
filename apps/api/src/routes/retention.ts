@@ -1,28 +1,18 @@
-// Retention (spec 16a): the organization's periods, and an Owner deleting one
-// closed case by hand. The settings screen waits for its design (PLAT-44).
+// Retention (spec 16a): the organization's periods. An Owner deleting one
+// closed case by hand is DELETE /cases/{id}, in the cases routes. The
+// settings screen waits for its design (PLAT-44).
 
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { audit } from "@preprocess/db/audit";
 import { withOrg } from "@preprocess/db/client";
 import type { Tx } from "@preprocess/db/client";
-import { cases } from "@preprocess/db/schema/cases";
 import { MIN_RETENTION_DAYS } from "@preprocess/db/schema/retention";
 import type { RetentionKind } from "@preprocess/db/schema/retention";
-import { eq } from "drizzle-orm";
 
 import { trackEvent } from "../analytics.ts";
-import { eventBase } from "../caller.ts";
 import type { OrgVariables } from "../caller.ts";
 import { ApiError } from "../cases.ts";
 import type { Env } from "../env.ts";
-import {
-  caseRef,
-  CLOSED,
-  deleteCases,
-  readRetention,
-  requireOwner,
-  setRetention,
-} from "../retention.ts";
+import { readRetention, setRetention } from "../retention.ts";
 
 // Each period as retention_changed names it.
 const SETTINGS = {
@@ -33,7 +23,6 @@ const SETTINGS = {
 } as const satisfies Record<RetentionKind, string>;
 
 const OrgParam = z.object({ org: z.string() });
-const CaseParam = OrgParam.extend({ id: z.string() });
 
 const json = <T extends z.ZodType>(schema: T, description: string) => ({
   content: { "application/json": { schema } },
@@ -192,54 +181,5 @@ export const retentionRoutes = new OpenAPIHono<{
           },
         );
       return c.json(result, 200);
-    },
-  )
-  .openapi(
-    createRoute({
-      method: "delete",
-      path: "/cases/{id}",
-      tags: ["Cases"],
-      summary: "Delete a closed case (Owner)",
-      description:
-        "Deletes the case, its files, run capture, review events, approvals and mentions, and the memory rules proposed on it except accepted ones, and removes it from eval suites. Audit events stay; exports already taken and trained checkpoints are not changed. Audited as case.deleted.",
-      request: { params: CaseParam },
-      responses: {
-        204: { description: "Deleted" },
-        403: error("Only Owners delete a case"),
-        404: error("No such case"),
-        409: error("The case is still open"),
-      },
-    }),
-    async (c) => {
-      requireOwner(c.var.caller);
-      const { id } = c.req.valid("param");
-      await withOrg(c.env, c.var.org, async (tx) => {
-        const [found] = await tx
-          .select({
-            ...caseRef,
-            deploymentId: cases.deploymentId,
-            status: cases.status,
-          })
-          .from(cases)
-          .where(eq(cases.id, id))
-          .for("update");
-        if (!found) throw new ApiError(404, "not_found", "No such case.");
-        if (!(CLOSED as readonly string[]).includes(found.status))
-          throw new ApiError(
-            409,
-            "case_open",
-            "Only a completed, failed or cancelled case can be deleted. Cancel it first.",
-          );
-        await deleteCases(c.env, tx, c.var.org, [found]);
-        await audit(tx, {
-          ...eventBase(c.var),
-          action: "case.deleted",
-          targetType: "case",
-          targetId: id,
-          caseId: id,
-          data: { agentId: found.agentId, deploymentId: found.deploymentId },
-        });
-      });
-      return c.body(null, 204);
     },
   );
