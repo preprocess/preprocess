@@ -23,7 +23,6 @@ import type { IconName } from "@preprocess/ui/lib/icon-context";
 import { User } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import type { UIMessage } from "ai";
-import { AnimatePresence } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Markdown } from "../../components/agent-elements/markdown";
@@ -39,6 +38,9 @@ import { useCaseWork, useCaseWorkPending } from "./case-work-context";
 const REPLY_DELAY_MS = 700;
 /** Output lines a tool step shows before the rest folds away. */
 const TOOL_OUTPUT_LINES = 6;
+
+/** Messages already in the thread at load skip the entry fade, so the server HTML shows them. */
+const NO_ENTRY = { initial: false } as const;
 
 type Part = UIMessage["parts"][number];
 
@@ -152,7 +154,8 @@ function continuesRun<T>(
 function AssistantMessage({
   message,
   continued,
-}: Readonly<{ message: UIMessage; continued: boolean }>) {
+  settled,
+}: Readonly<{ message: UIMessage; continued: boolean; settled: boolean }>) {
   const steps = message.parts.flatMap((part, index) => {
     const step = toolStep(part, index);
     return step ? [step] : [];
@@ -197,6 +200,7 @@ function AssistantMessage({
           className="max-w-full [&_[data-slot=chat-message-body]]:whitespace-normal"
           continued={continued && steps.length === 0}
           from="assistant"
+          {...(settled ? NO_ENTRY : null)}
         >
           <Markdown content={text} />
         </ChatMessage>
@@ -247,10 +251,12 @@ function ThreadEntry({
   message,
   sender,
   continued,
+  settled,
 }: Readonly<{
   message: RoomMessage;
   sender: Sender | null;
   continued: boolean;
+  settled: boolean;
 }>) {
   if (!sender)
     return (
@@ -264,6 +270,7 @@ function ThreadEntry({
         avatar={<SenderAvatar sender={sender} />}
         continued={continued}
         from="user"
+        {...(settled ? NO_ENTRY : null)}
       >
         {message.text}
       </ChatMessage>
@@ -274,6 +281,7 @@ function ThreadEntry({
       className="max-w-full [&_[data-slot=chat-message-body]]:whitespace-normal"
       continued={continued}
       from="assistant"
+      {...(settled ? NO_ENTRY : null)}
     >
       <Markdown content={message.text} />
     </ChatMessage>
@@ -296,6 +304,7 @@ function LiveCaseRoomChat({
   const { user } = useAuth();
   const you = youSender(user);
   const senders = thread.map((message) => roomSender(message, you));
+  const [atLoad] = useState(() => new Set(thread.map((message) => message.id)));
   const continued = continuesRun(senders, (sender) =>
     sender ? senderKey(sender) : null,
   );
@@ -331,16 +340,15 @@ function LiveCaseRoomChat({
           viewportClassName="scroll-fade"
         >
           <div className="@container mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-4 pt-2">
-            <AnimatePresence initial={false}>
-              {thread.map((message, index) => (
-                <ThreadEntry
-                  continued={continued[index]}
-                  key={message.id}
-                  message={message}
-                  sender={senders[index]}
-                />
-              ))}
-            </AnimatePresence>
+            {thread.map((message, index) => (
+              <ThreadEntry
+                continued={continued[index]}
+                key={message.id}
+                message={message}
+                sender={senders[index]}
+                settled={atLoad.has(message.id)}
+              />
+            ))}
           </div>
         </ScrollArea>
       </div>
@@ -395,6 +403,9 @@ function SeededCaseRoomChat({ className }: Readonly<{ className?: string }>) {
   const { user } = useAuth();
   const you = youSender(user);
   const continued = continuesRun(messages, (message) => message.role);
+  const [atLoad] = useState(
+    () => new Set(messages.map((message) => message.id)),
+  );
 
   useEffect(() => () => window.clearTimeout(replyTimer.current), []);
 
@@ -432,26 +443,26 @@ function SeededCaseRoomChat({ className }: Readonly<{ className?: string }>) {
           viewportClassName="scroll-fade"
         >
           <div className="@container mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-4 pt-2">
-            <AnimatePresence initial={false}>
-              {messages.map((message, index) =>
-                message.role === "user" ? (
-                  <ChatMessage
-                    avatar={<SenderAvatar sender={you} />}
-                    continued={continued[index]}
-                    from="user"
-                    key={message.id}
-                  >
-                    {textOf(message)}
-                  </ChatMessage>
-                ) : (
-                  <AssistantMessage
-                    continued={continued[index]}
-                    key={message.id}
-                    message={message}
-                  />
-                ),
-              )}
-            </AnimatePresence>
+            {messages.map((message, index) =>
+              message.role === "user" ? (
+                <ChatMessage
+                  avatar={<SenderAvatar sender={you} />}
+                  continued={continued[index]}
+                  from="user"
+                  key={message.id}
+                  {...(atLoad.has(message.id) ? NO_ENTRY : null)}
+                >
+                  {textOf(message)}
+                </ChatMessage>
+              ) : (
+                <AssistantMessage
+                  continued={continued[index]}
+                  key={message.id}
+                  message={message}
+                  settled={atLoad.has(message.id)}
+                />
+              ),
+            )}
             {streaming ? <ThinkingIndicator className="px-0" /> : null}
           </div>
         </ScrollArea>
