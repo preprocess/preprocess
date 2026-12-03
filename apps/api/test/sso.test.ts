@@ -286,6 +286,28 @@ const isMember = (org: string, userId: string) =>
       ).length === 1,
   );
 
+// An Owner invites the address, and the person signs up and accepts.
+const joinAt = async (
+  owner: Client,
+  org: string,
+  name: string,
+  email: string,
+) => {
+  const invited = await owner.call<{ id: string }>(
+    "/api/auth/organization/invite-member",
+    { body: { email, role: "member", organizationId: org } },
+  );
+  expect(invited.status).toBe(200);
+  const person = await signUp(name, environment, email);
+  const accepted = await person.client.call(
+    "/api/auth/organization/accept-invitation",
+    { body: { invitationId: invited.body.id } },
+  );
+  expect(accepted.status).toBe(200);
+  expect(await isMember(org, person.userId)).toBe(true);
+  return person;
+};
+
 const userByEmail = (email: string) =>
   withoutOrg(environment, "test", (tx) =>
     tx.select().from(user).where(eq(user.email, email)),
@@ -734,9 +756,18 @@ describe("SSO sign-in", () => {
     expect(await userByEmail(outside)).toHaveLength(0);
   });
 
-  it("is required only after a verified domain and a passed test, then ends other sessions, except Owners'", async () => {
+  it("is required only after a verified domain and a passed test, then ends its other members' sessions, except Owners'", async () => {
     const { org, owner, domain } = await organization();
-    const jo = await signUp("Jo Member", environment, `jo@${domain}`);
+    const jo = await joinAt(owner.client, org, "Jo Member", `jo@${domain}`);
+    // Kim is at the same domain but a member of another organization only.
+    const other = await signUp("Otto Owner", environment);
+    const otherOrg = await createOrganization(other.client, "Elsewhere");
+    const kim = await joinAt(
+      other.client,
+      otherOrg,
+      "Kim Kay",
+      `kim@${domain}`,
+    );
     await owner.client.call(`/v1/orgs/${org}/sso`, {
       method: "PUT",
       body: oidc(),
@@ -763,10 +794,18 @@ describe("SSO sign-in", () => {
       to: { requireSso: true },
       endedSessions: 1,
     });
-    // Jo's email-link session is over; the Owner's and the SSO one aren't.
+    // Jo's email-link session is over; the Owner's, the SSO one and Kim's
+    // aren't.
     expect(
       (await jo.client.call<unknown>("/api/auth/get-session")).body,
     ).toBeNull();
+    expect(
+      (
+        await kim.client.call<{ user: { id: string } } | null>(
+          "/api/auth/get-session",
+        )
+      ).body?.user.id,
+    ).toBe(kim.userId);
     expect((await settings(owner.client, org)).status).toBe(200);
     expect(
       (await sso.client.call<{ user: unknown } | null>("/api/auth/get-session"))
