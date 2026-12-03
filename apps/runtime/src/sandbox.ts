@@ -72,13 +72,6 @@ export const SANDBOX_BINDING = {
   large: "SANDBOX_LARGE",
 } as const satisfies Record<SandboxSize, string>;
 
-// The longest one start of a sandbox stays up, whatever runs in it. Kept
-// when our other caps went (PRE-211): SandboxMeter's alarm checks the
-// container every CHECK_MS, which keeps this object active, so the runtime's
-// inactivity timeout never fires and nothing else stops the container of a
-// case left waiting until the case closes.
-export const LIFETIME_MS = 2 * 60 * 60 * 1000;
-
 export const WORKSPACE = "/workspace";
 const USER = "sandbox";
 const UID = "1000:1000";
@@ -166,6 +159,10 @@ export const sandboxName = (c: {
 // The case whose /workspace a sandbox keeps.
 type CaseRef = { organizationId: string; agentId: string; caseId: string };
 
+// A case sandbox's idle time: when a sandbox call last ended, and how long
+// it may sit after one before it saves /workspace and sleeps.
+type Idle = { case: CaseRef; ms: number; at: number };
+
 // Where a case's saved /workspace lives in BUNDLES.
 const workspacePrefix = (c: CaseRef) =>
   `${c.organizationId}/workspaces/${c.agentId}/${c.caseId}/`;
@@ -183,8 +180,16 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     super(ctx, env);
     this.meter = new SandboxMeter(ctx, env.PLATFORM);
     // An evicted object that comes back to a running container watches it
-    // again; the heartbeat alarm covers a stop nobody saw.
-    if (ctx.container?.running) this.watch();
+    // again and sets its inactivity timeout again, which a restart drops; the
+    // heartbeat alarm covers a stop nobody saw.
+    const container = ctx.container;
+    if (container?.running) {
+      void ctx.blockConcurrencyWhile(async () => {
+        const idle = await ctx.storage.get<Idle>("sandbox:idle");
+        if (idle) await container.setInactivityTimeout(idle.ms);
+      });
+      this.watch();
+    }
   }
 
   private container() {
@@ -292,7 +297,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
 
   private async stopped(type: "sleep" | "crash") {
     if (this.destroying) return;
-    await this.ctx.storage.delete("sandbox:startedAt");
+    await this.ctx.storage.delete("sandbox:idle");
     const at = new Date();
     const owner = await this.ctx.storage.get<SandboxOwner>("sandbox:open");
     await this.meter.end(type, at);
@@ -402,12 +407,22 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       woken ? "wake" : "start",
       startedAt,
     );
-    await this.ctx.storage.put("sandbox:startedAt", Date.now());
+    await this.ctx.storage.put<Idle>("sandbox:idle", {
+      case: {
+        organizationId: config.organizationId,
+        agentId: config.agentId,
+        caseId: config.caseId,
+      },
+      ms: config.sandbox.idleTimeoutMinutes * 60_000,
+      at: Date.now(),
+    });
     // A started container's disk is new: no case file is in it yet.
     await this.ctx.storage.delete("files:copied");
     this.log(owner, "sandbox.start", startedAt, woken ? "wake" : "start");
     this.watch();
     try {
+      // The backstop for the alarm's idle check: it stops the container once
+      // this object has left memory.
       await container.setInactivityTimeout(
         config.sandbox.idleTimeoutMinutes * 60_000,
       );
@@ -701,82 +716,122 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     input: { command: string; cwd?: string; timeoutSeconds?: number },
     maxBytes?: number,
   ): Promise<ExecResult & { installFailed?: string }> {
-    const installFailed = await this.ensure(config);
-    await this.copyFiles(config);
-    const container = this.container();
-    const process = await container.exec(["bash", "-lc", input.command], {
-      env: processEnv(config.sandbox),
-      user: USER,
-      cwd: input.cwd ?? WORKSPACE,
+    return this.using(async () => {
+      const installFailed = await this.ensure(config);
+      await this.copyFiles(config);
+      const container = this.container();
+      const process = await container.exec(["bash", "-lc", input.command], {
+        env: processEnv(config.sandbox),
+        user: USER,
+        cwd: input.cwd ?? WORKSPACE,
+      });
+      const killed = { timedOut: false };
+      const timer =
+        input.timeoutSeconds === undefined
+          ? undefined
+          : setTimeout(() => {
+              killed.timedOut = true;
+              process.kill(9);
+            }, input.timeoutSeconds * 1000);
+      try {
+        const output = await process.output();
+        const { timedOut } = killed;
+        const stdout = end(output.stdout, maxBytes);
+        const stderr = end(output.stderr, maxBytes);
+        return {
+          stdout: stdout.text,
+          stderr: stderr.text,
+          exitCode: timedOut ? null : output.exitCode,
+          ...(timedOut && { timedOut: true as const }),
+          ...((stdout.cut || stderr.cut) && { truncated: true as const }),
+          ...(installFailed !== null && { installFailed }),
+        };
+      } finally {
+        clearTimeout(timer);
+        this.save(config);
+      }
     });
-    const killed = { timedOut: false };
-    const timer =
-      input.timeoutSeconds === undefined
-        ? undefined
-        : setTimeout(() => {
-            killed.timedOut = true;
-            process.kill(9);
-          }, input.timeoutSeconds * 1000);
-    try {
-      const output = await process.output();
-      const { timedOut } = killed;
-      const stdout = end(output.stdout, maxBytes);
-      const stderr = end(output.stderr, maxBytes);
-      return {
-        stdout: stdout.text,
-        stderr: stderr.text,
-        exitCode: timedOut ? null : output.exitCode,
-        ...(timedOut && { timedOut: true as const }),
-        ...((stdout.cut || stderr.cut) && { truncated: true as const }),
-        ...(installFailed !== null && { installFailed }),
-      };
-    } finally {
-      clearTimeout(timer);
-      this.save(config);
-    }
   }
 
   async readFile(config: SandboxConfig, path: string) {
-    await this.ensure(config);
-    await this.copyFiles(config);
-    const response = await new Files(this.container()).readFile(path, {
-      cwd: WORKSPACE,
-      user: UID,
+    return this.using(async () => {
+      await this.ensure(config);
+      await this.copyFiles(config);
+      const response = await new Files(this.container()).readFile(path, {
+        cwd: WORKSPACE,
+        user: UID,
+      });
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return { bytes: bytes.byteLength, content: decoder.decode(bytes) };
     });
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return { bytes: bytes.byteLength, content: decoder.decode(bytes) };
   }
 
   async writeFile(config: SandboxConfig, path: string, content: string) {
-    await this.ensure(config);
-    await this.copyFiles(config);
-    await new Files(this.container()).writeFile(path, content, {
-      cwd: WORKSPACE,
-      user: UID,
+    return this.using(async () => {
+      await this.ensure(config);
+      await this.copyFiles(config);
+      await new Files(this.container()).writeFile(path, content, {
+        cwd: WORKSPACE,
+        user: UID,
+      });
+      this.save(config);
+      return { bytes: new TextEncoder().encode(content).byteLength };
     });
-    this.save(config);
-    return { bytes: new TextEncoder().encode(content).byteLength };
   }
 
-  // The case closed: its /workspace is saved once more, for what changed
-  // since the last save (a background job's output), and the container goes
-  // once that save is done; its interval closes now. The saved /workspace
-  // stays for the case's next run. Without the case, as when a start failed,
+  // The case closed: the sandbox stops for good. The saved /workspace stays
+  // for the case's next run. Without the case, as when a start failed,
   // nothing new is saved.
   async destroy(closed?: CaseRef) {
+    return this.stop("destroy", closed);
+  }
+
+  // Sandbox calls running now. A call in progress keeps this object in
+  // memory, so the count needs no storage.
+  private busy = 0;
+  // The container's destroy while it runs: a call that comes in then waits
+  // for it, and starts a new container.
+  private stopping: Promise<void> | null = null;
+
+  // One sandbox call: the sandbox does not sleep while it runs, and its idle
+  // time starts again when it ends.
+  private async using<T>(run: () => Promise<T>): Promise<T> {
+    this.busy++;
+    try {
+      await this.stopping;
+      return await run();
+    } finally {
+      this.busy--;
+      const idle = await this.ctx.storage.get<Idle>("sandbox:idle");
+      if (idle)
+        await this.ctx.storage.put<Idle>("sandbox:idle", {
+          ...idle,
+          at: Date.now(),
+        });
+    }
+  }
+
+  // Stops the container to sleep or for good. With the case, /workspace is
+  // saved once more first, for what changed since the last save (a
+  // background job's output), and the container goes once that save is
+  // done; its interval closes now. A call that came in during the save keeps
+  // a sleeping sandbox awake.
+  private async stop(type: "sleep" | "destroy", closed?: CaseRef) {
     if (closed && this.ctx.container?.running) this.save(closed);
     await this.saving;
-    await this.ctx.storage.delete("sandbox:startedAt");
+    if (type === "sleep" && this.busy) return;
+    await this.ctx.storage.delete("sandbox:idle");
     if (!this.ctx.container?.running) return this.meter.end("crash");
     const owner = await this.ctx.storage.get<SandboxOwner>("sandbox:open");
     this.destroying = true;
     try {
-      await this.ctx.container.destroy();
+      await (this.stopping = this.ctx.container.destroy());
       const at = new Date();
-      await this.meter.end("destroy", at);
-      if (owner) this.log(owner, "sandbox.stop", at, "destroy");
+      await this.meter.end(type, at);
+      if (owner) this.log(owner, "sandbox.stop", at, type);
     } finally {
       this.destroying = false;
+      this.stopping = null;
     }
   }
 
@@ -797,9 +852,11 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     }
   }
 
-  // Every heartbeat: a container past its lifetime is destroyed; otherwise
-  // the meter heartbeats, or closes a container found gone at its last
-  // heartbeat.
+  // Every check: a case sandbox idle for its idle time, with no call
+  // running, saves /workspace and sleeps (Cloudflare's alarm-enforced idle
+  // stop: the inactivity timeout cannot start while this object is in
+  // memory, and gives no time to save when it fires). Then the meter
+  // heartbeats, or closes a container found gone at its last heartbeat.
   override async alarm() {
     const queued = await this.ctx.storage.get<QueuedLayer>("layer:queued");
     if (queued) {
@@ -815,9 +872,9 @@ export abstract class CaseSandbox extends DurableObject<Env> {
         await this.env.PLATFORM?.sandboxLayerBuilt({ deployment, result });
       return;
     }
-    const startedAt = await this.ctx.storage.get<number>("sandbox:startedAt");
-    if (startedAt !== undefined && Date.now() - startedAt >= LIFETIME_MS)
-      return this.destroy();
+    const idle = await this.ctx.storage.get<Idle>("sandbox:idle");
+    if (idle && !this.busy && Date.now() - idle.at >= idle.ms)
+      await this.stop("sleep", idle.case);
     await this.meter.check(this.ctx.container?.running ?? false);
   }
 }

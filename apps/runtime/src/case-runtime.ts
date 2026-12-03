@@ -831,7 +831,7 @@ export class CaseRuntime extends DurableObject<Env> {
       Object.values(sandbox.packages).some((l) => l.length)
         ? " and this agent's packages"
         : ""
-    }. What you write in /workspace is kept: it is there again in the case's later runs. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
+    }, and sleeps after ${sandbox.idleTimeoutMinutes} minutes without a sandbox call, which stops its background processes. What you write in /workspace is kept: it is there again when it wakes and in the case's later runs. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
     return [
       defineTool({
         name: "sandbox_exec",
