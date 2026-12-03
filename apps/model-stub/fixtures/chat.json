@@ -234,6 +234,38 @@
     ]
   },
   {
+    "name": "sandbox-restore-inline",
+    "match": "Restore check of a sandbox",
+    "turns": [
+      {
+        "toolCalls": [
+          {
+            "name": "sandbox_exec",
+            "arguments": {
+              "command": "echo Vz0vd29ya3NwYWNlCmVjaG8gImNoZWNrIGF0ICQoZGF0ZSAtdSArJVQpIgppZiBbICEgLWUgJFcvbWFkZS50eHQgXTsgdGhlbgogIGVjaG8gIlBIQVNFIDE6IGZyZXNoIHNhbmRib3giCiAgZWNobyAiZW52LnR4dCBhcyBwcm92aWRlZDogJChjYXQgJFcvZW52LnR4dCAyPiYxKSIKICBlY2hvIGNhc2UtbWFkZSA+ICRXL21hZGUudHh0CiAgaWYgWyAtZSAkVy9lbnYudHh0IF07IHRoZW4gZWNobyBlZGl0ZWQtYnktY2FzZSA+ICRXL2Vudi50eHQ7IGZpCiAgbWtkaXIgLXAgJFcvZCAmJiBlY2hvIG5lc3RlZCA+ICRXL2Qvbi50eHQKICBlY2hvICIjIGVkaXRlZC1ieS1jYXNlIiA+PiAkVy8uYmFzaHJjCiAgcm0gLWYgJFcvLmJhc2hfbG9nb3V0CmVsc2UKICBlY2hvICJQSEFTRSAyOiBzYW5kYm94IGFmdGVyIHJlc3RvcmUiCmZpCmVjaG8gIm1hZGUudHh0OiAkKGNhdCAkVy9tYWRlLnR4dCAyPiYxKSIKZWNobyAiZW52LnR4dDogJChjYXQgJFcvZW52LnR4dCAyPiYxKSIKZWNobyAiZC9uLnR4dDogJChjYXQgJFcvZC9uLnR4dCAyPiYxKSIKZWNobyAiLmJhc2hyYyBsYXN0IGxpbmU6ICQodGFpbCAtbiAxICRXLy5iYXNocmMgMj4mMSkiCmlmIFsgLWUgJFcvLmJhc2hfbG9nb3V0IF07IHRoZW4gZWNobyAiLmJhc2hfbG9nb3V0OiBwcmVzZW50IjsgZWxzZSBlY2hvICIuYmFzaF9sb2dvdXQ6IGRlbGV0ZWQiOyBmaQpscyAtbGEgJFcKbW91bnQgfCBncmVwIC1FICIgb24gL3dvcmtzcGFjZSB8IG9uIC91c3IgIiB8fCB0cnVlCg== | base64 -d | sh"
+            }
+          }
+        ]
+      },
+      {
+        "content": "The sandbox said: {{results}}"
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "sandbox_exec",
+            "arguments": {
+              "command": "echo Vz0vd29ya3NwYWNlCmVjaG8gImNoZWNrIGF0ICQoZGF0ZSAtdSArJVQpIgppZiBbICEgLWUgJFcvbWFkZS50eHQgXTsgdGhlbgogIGVjaG8gIlBIQVNFIDE6IGZyZXNoIHNhbmRib3giCiAgZWNobyAiZW52LnR4dCBhcyBwcm92aWRlZDogJChjYXQgJFcvZW52LnR4dCAyPiYxKSIKICBlY2hvIGNhc2UtbWFkZSA+ICRXL21hZGUudHh0CiAgaWYgWyAtZSAkVy9lbnYudHh0IF07IHRoZW4gZWNobyBlZGl0ZWQtYnktY2FzZSA+ICRXL2Vudi50eHQ7IGZpCiAgbWtkaXIgLXAgJFcvZCAmJiBlY2hvIG5lc3RlZCA+ICRXL2Qvbi50eHQKICBlY2hvICIjIGVkaXRlZC1ieS1jYXNlIiA+PiAkVy8uYmFzaHJjCiAgcm0gLWYgJFcvLmJhc2hfbG9nb3V0CmVsc2UKICBlY2hvICJQSEFTRSAyOiBzYW5kYm94IGFmdGVyIHJlc3RvcmUiCmZpCmVjaG8gIm1hZGUudHh0OiAkKGNhdCAkVy9tYWRlLnR4dCAyPiYxKSIKZWNobyAiZW52LnR4dDogJChjYXQgJFcvZW52LnR4dCAyPiYxKSIKZWNobyAiZC9uLnR4dDogJChjYXQgJFcvZC9uLnR4dCAyPiYxKSIKZWNobyAiLmJhc2hyYyBsYXN0IGxpbmU6ICQodGFpbCAtbiAxICRXLy5iYXNocmMgMj4mMSkiCmlmIFsgLWUgJFcvLmJhc2hfbG9nb3V0IF07IHRoZW4gZWNobyAiLmJhc2hfbG9nb3V0OiBwcmVzZW50IjsgZWxzZSBlY2hvICIuYmFzaF9sb2dvdXQ6IGRlbGV0ZWQiOyBmaQpscyAtbGEgJFcKbW91bnQgfCBncmVwIC1FICIgb24gL3dvcmtzcGFjZSB8IG9uIC91c3IgIiB8fCB0cnVlCg== | base64 -d | sh"
+            }
+          }
+        ]
+      },
+      {
+        "content": "The sandbox said: {{results}}"
+      }
+    ]
+  },
+  {
     "name": "ocr-invoice",
     "match": "Invoice 1042 - 2026-11-02",
     "turns": [
