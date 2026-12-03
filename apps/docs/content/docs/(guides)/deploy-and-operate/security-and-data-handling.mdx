@@ -128,8 +128,9 @@ append-only audit log that cannot be edited or deleted.
 
 - **Read:** **Settings → Security → Audit log** or
   `GET /v1/orgs/{org}/audit-events` (Owners and Admins, all plans).
-- **Verify:** `POST /v1/orgs/{org}/audit-events/verify` verifies the full hash
-  chain and every daily signed manifest.
+- **Verify:** Preprocess verifies the hash chain against each daily signed
+  manifest every day. Read the latest result with
+  `GET /v1/orgs/{org}/audit-events/verification`.
 - **Independent verification:** Fetch public Ed25519 keys from
   `GET /v1/audit/keys` to verify exported manifests offline.
 - **Export:** Owners on Enterprise and licensed self-hosted plans can export CSV

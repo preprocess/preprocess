@@ -82,9 +82,10 @@ Each organization's audit log forms a gap-free SHA-256 hash chain anchored daily
 to immutable, Ed25519-signed manifests (including zero-event days so truncation
 is detectable).
 
-- **Verify in Preprocess:** Owners and Admins can run
-  `POST /v1/orgs/{org}/audit-events/verify` (or click verify in **Settings →
-  Security → Audit log**) to check the entire chain and every daily signature.
+- **Verified every day:** After each day is signed, Preprocess checks the chain
+  and the day's signature. Owners and Admins see the result under **Settings →
+  Security → Audit log** or with `GET /v1/orgs/{org}/audit-events/verification`.
+  If the chain breaks, Owners see a notice naming the event and its day.
 - **Verify offline:** Fetch the public Ed25519 signing keys from
   `GET /v1/audit/keys` to verify signed manifests independently.
 

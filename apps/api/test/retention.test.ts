@@ -23,6 +23,11 @@ import { eq, inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Env, Runtime } from "../src/env.ts";
+import {
+  anchorOrganization,
+  dayOf,
+  recordVerification,
+} from "../src/audit-anchor.ts";
 import { sweepRetention } from "../src/retention.ts";
 import type { Client } from "./helpers.ts";
 import {
@@ -608,12 +613,11 @@ describe("the daily sweep", () => {
       verifyAuditChain(tx, a.org),
     );
     expect(result.ok).toBe(true);
-    // The same check the API offers, which also matches signed daily copies.
-    const verify = await owner.call<{ ok: boolean }>(
-      `/v1/orgs/${a.org}/audit-events/verify`,
-      { method: "POST" },
-    );
-    expect(verify.body.ok).toBe(true);
+    // The daily job's check, which also matches signed daily copies.
+    await anchorOrganization(environment, a.org, dayOf(new Date()));
+    expect(await recordVerification(environment, a.org)).toMatchObject({
+      ok: true,
+    });
   });
 
   it("never touches another organization's rows or R2 keys", async () => {

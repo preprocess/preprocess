@@ -7,21 +7,28 @@
 // A day with no events still gets a manifest, so a truncated tail shows.
 // Writing is idempotent per (o, d): an existing manifest is verified, not
 // rewritten. A cron trigger anchors every organization through yesterday,
-// catching up any days a missed run left.
+// catching up any days a missed run left, then verifies the chain against
+// the days it signed.
 
 import {
   canonical,
   readAuditEvents,
   toHex,
+  verifyAuditChain,
   ZERO_HASH,
 } from "@preprocess/db/audit";
-import type { AuditRow } from "@preprocess/db/audit";
+import type { AuditRow, ChainBreak } from "@preprocess/db/audit";
 import { orgId, withOrg, withoutOrg } from "@preprocess/db/client";
 import type { Tx } from "@preprocess/db/client";
-import { auditEvents, auditHeads } from "@preprocess/db/schema/audit";
+import {
+  auditEvents,
+  auditHeads,
+  auditVerifications,
+} from "@preprocess/db/schema/audit";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 
 import type { Env } from "./env.ts";
+import { pokeSync } from "./sync/publish.ts";
 
 export type AuditManifest = {
   v: 1;
@@ -51,6 +58,8 @@ const base64 = (bytes: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const fromBase64 = (text: string) =>
   Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const fromHex = (hex: string) =>
+  Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16));
 const sha256Hex = async (text: string) =>
   toHex(
     new Uint8Array(
@@ -218,6 +227,187 @@ export const anchorOrganization = async (
   return anchored;
 };
 
+export type Verification = {
+  ok: boolean;
+  checkedThroughSeq: number;
+  checkedThroughDay: string | null;
+  anchorsChecked: number;
+  firstBreak?: {
+    seq: number;
+    reason: ChainBreak["reason"];
+    day: string | null;
+  };
+};
+
+// Checks the chain from the last day verified (its signed head, which is
+// trusted) through the newest signed day, and each new day's manifest
+// against the events. A break keeps the last good day, so the next run walks
+// from there again and clears the break once the chain agrees. Returns null
+// before the organization's first signed day.
+export const verifyOrganization = async (
+  env: Env,
+  org: string,
+): Promise<Verification | null> => {
+  const { stored, through, firstDay } = await withOrg(
+    env,
+    orgId(org),
+    async (tx) => {
+      const [stored] = await tx.select().from(auditVerifications);
+      const [head] = await tx
+        .select({ anchoredThrough: auditHeads.anchoredThrough })
+        .from(auditHeads);
+      const [first] = await readAuditEvents(tx, org, { limit: 1 });
+      return {
+        stored,
+        through: head?.anchoredThrough ?? null,
+        firstDay: first ? first.occurredAt.slice(0, 10) : null,
+      };
+    },
+  );
+  if (!through || !firstDay) return null;
+
+  const goodDay = stored?.checkedThroughDay ?? null;
+  const base = goodDay ? (stored?.anchorsChecked ?? 0) : 0;
+  const broken = (
+    checkedThroughSeq: number,
+    anchorsChecked: number,
+    firstBreak: NonNullable<Verification["firstBreak"]>,
+  ): Verification => ({
+    ok: false,
+    checkedThroughSeq,
+    checkedThroughDay: goodDay,
+    anchorsChecked: base + anchorsChecked,
+    firstBreak,
+  });
+
+  let from = { seq: 0, hash: ZERO_HASH };
+  if (goodDay) {
+    const trusted = await (
+      await env.AUDIT.get(manifestKey(org, goodDay))
+    )?.json<AuditManifest>();
+    if (!trusted)
+      return broken(stored?.checkedThroughSeq ?? 0, 0, {
+        seq: 0,
+        reason: "anchor_missing",
+        day: goodDay,
+      });
+    if (!(await checkSignature(env, trusted)))
+      return broken(stored?.checkedThroughSeq ?? 0, 0, {
+        seq: trusted.lastSeq,
+        reason: "anchor_mismatch",
+        day: goodDay,
+      });
+    from = { seq: trusted.lastSeq, hash: fromHex(trusted.headHash) };
+  }
+
+  const heads = new Map<number, string>([[from.seq, toHex(from.hash)]]);
+  const { chain, breakDay } = await withOrg(env, orgId(org), async (tx) => {
+    const chain = await verifyAuditChain(tx, org, from, (row) =>
+      heads.set(row.seq, toHex(row.hash)),
+    );
+    if (!chain.firstBreak) return { chain, breakDay: null };
+    const { seq } = chain.firstBreak;
+    const rows = await readAuditEvents(tx, org, {
+      seqs: [seq, chain.checkedThroughSeq],
+    });
+    const at = rows.find((row) => row.seq === seq) ?? rows[0];
+    return { chain, breakDay: at ? at.occurredAt.slice(0, 10) : null };
+  });
+  if (chain.firstBreak)
+    return broken(chain.checkedThroughSeq, 0, {
+      ...chain.firstBreak,
+      day: breakDay,
+    });
+
+  let anchorsChecked = 0;
+  for (
+    let day = goodDay ? nextDay(goodDay) : firstDay;
+    day <= through;
+    day = nextDay(day)
+  ) {
+    const manifest = await (
+      await env.AUDIT.get(manifestKey(org, day))
+    )?.json<AuditManifest>();
+    if (!manifest)
+      return broken(chain.checkedThroughSeq, anchorsChecked, {
+        seq: 0,
+        reason: "anchor_missing",
+        day,
+      });
+    const expected =
+      manifest.lastSeq === 0 ? toHex(ZERO_HASH) : heads.get(manifest.lastSeq);
+    if (
+      !(await checkSignature(env, manifest)) ||
+      expected !== manifest.headHash
+    )
+      return broken(chain.checkedThroughSeq, anchorsChecked, {
+        seq: manifest.lastSeq,
+        reason: "anchor_mismatch",
+        day,
+      });
+    anchorsChecked++;
+  }
+  return {
+    ok: true,
+    checkedThroughSeq: chain.checkedThroughSeq,
+    checkedThroughDay: through,
+    anchorsChecked: base + anchorsChecked,
+  };
+};
+
+// Verifies one organization and keeps the result for the audit log page and
+// the Owners' notice. A break is a result, not an error.
+export const recordVerification = async (env: Env, org: string) => {
+  const result = await verifyOrganization(env, org);
+  if (!result) return null;
+  const stored = {
+    verifiedAt: new Date(),
+    ok: result.ok,
+    checkedThroughSeq: result.checkedThroughSeq,
+    checkedThroughDay: result.checkedThroughDay,
+    anchorsChecked: result.anchorsChecked,
+    breakSeq: result.firstBreak?.seq ?? null,
+    breakReason: result.firstBreak?.reason ?? null,
+    breakDay: result.firstBreak?.day ?? null,
+  };
+  await withOrg(env, orgId(org), (tx) =>
+    tx
+      .insert(auditVerifications)
+      .values({ organizationId: org, ...stored })
+      .onConflictDoUpdate({
+        target: auditVerifications.organizationId,
+        set: stored,
+      }),
+  );
+  await pokeSync(env, org, ["settings:audit-logs"]);
+  return result;
+};
+
+// One organization's part of the cron job: anchor it through `through`,
+// then verify it unless it was deleted. Verification never fails the job: a
+// break is recorded as a result, and an error is logged.
+export const anchorAndVerify = async (
+  env: Env,
+  org: string,
+  through: string,
+  deleted: boolean,
+) => {
+  try {
+    return await anchorOrganization(env, org, through);
+  } finally {
+    if (!deleted)
+      await recordVerification(env, org).catch((error: unknown) =>
+        console.error(
+          JSON.stringify({
+            job: "audit-verify",
+            organizationId: org,
+            error: String(error),
+          }),
+        ),
+      );
+  }
+};
+
 // Organizations anchored at once. Each holds a database connection while it
 // works, so the cron uses at most this many however many organizations exist.
 const ANCHOR_CONCURRENCY = 4;
@@ -246,12 +436,13 @@ export const anchorAll = async (env: Env, now: Date) => {
           try {
             results[i] = {
               status: "fulfilled",
-              value: await anchorOrganization(
+              value: await anchorAndVerify(
                 env,
                 h.organization_id,
                 h.deleted_at && dayOf(new Date(h.deleted_at)) < yesterday
                   ? dayOf(new Date(h.deleted_at))
                   : yesterday,
+                h.deleted_at !== null,
               ),
             };
           } catch (reason) {

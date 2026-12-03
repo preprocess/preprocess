@@ -70,9 +70,10 @@ export const deletedOrganizations = pgTable("deleted_organizations", {
   finalHash: bytea().notNull(),
 });
 
-// The last chain verification an Owner or Admin ran, so Audit & data shows it
-// without walking the chain again. Not part of the chain; leaves with the
-// organization.
+// The last chain verification, run by the daily anchor job after it signs a
+// manifest, so the audit log shows it without walking the chain again. The
+// next run starts from checkedThroughDay's signed manifest. Not part of the
+// chain; leaves with the organization.
 export const auditVerifications = pgTable(
   "audit_verifications",
   {
@@ -81,6 +82,9 @@ export const auditVerifications = pgTable(
     ok: boolean().notNull(),
     checkedThroughSeq: bigint({ mode: "number" }).notNull(),
     anchorsChecked: integer().notNull(),
+    // The last signed day the chain was checked against; null on rows
+    // written before verification ran in the daily job.
+    checkedThroughDay: text(),
     breakSeq: bigint({ mode: "number" }),
     breakReason: text(),
     breakDay: text(),

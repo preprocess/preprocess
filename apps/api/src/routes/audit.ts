@@ -1,9 +1,10 @@
-// The audit log (doc 02): list and verify are free and readable by Owners and
-// Admins; export is paid, refused on the free plan, and for Owners only. The
-// last verification is kept, so it can be shown without walking the chain.
+// The audit log (doc 02): the list and the last verification are free and
+// readable by Owners and Admins; export is paid, refused on the free plan,
+// and for Owners only. The daily anchor job verifies the chain and keeps the
+// result, so it is shown without walking the chain.
 
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { readAuditEvents, toHex, verifyAuditChain } from "@preprocess/db/audit";
+import { readAuditEvents, toHex } from "@preprocess/db/audit";
 import type { AuditRow } from "@preprocess/db/audit";
 import { withOrg } from "@preprocess/db/client";
 import { auditEvents, auditVerifications } from "@preprocess/db/schema/audit";
@@ -27,8 +28,7 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
 import { trackEvent } from "../analytics.ts";
-import { checkSignature, manifestKey } from "../audit-anchor.ts";
-import type { AuditManifest } from "../audit-anchor.ts";
+import { recordVerification } from "../audit-anchor.ts";
 import { eventBase, requireAdmin } from "../caller.ts";
 import type { OrgVariables } from "../caller.ts";
 import type { Env } from "../env.ts";
@@ -69,6 +69,10 @@ const Verification = z
   .object({
     ok: z.boolean(),
     checkedThroughSeq: z.number(),
+    checkedThroughDay: z.string().nullable().optional().openapi({
+      description:
+        "The last signed day (YYYY-MM-DD) the chain was verified through",
+    }),
     anchorsChecked: z.number(),
     firstBreak: z
       .object({
@@ -86,11 +90,29 @@ const Verification = z
   })
   .openapi("AuditVerification");
 
-type VerificationResult = {
-  ok: boolean;
-  checkedThroughSeq: number;
-  anchorsChecked: number;
-  firstBreak?: { seq: number; reason: BreakReason; day?: string | null };
+// The last verification the daily anchor job (or the deprecated POST
+// /audit-events/verify) kept, or null before the first.
+const storedVerification = async (env: Env, org: OrgId) => {
+  const [row] = await withOrg(env, org, (tx) =>
+    tx.select().from(auditVerifications),
+  );
+  if (!row) return null;
+  return {
+    ok: row.ok,
+    checkedThroughSeq: row.checkedThroughSeq,
+    checkedThroughDay: row.checkedThroughDay,
+    anchorsChecked: row.anchorsChecked,
+    ...(row.breakSeq !== null && row.breakReason
+      ? {
+          firstBreak: {
+            seq: row.breakSeq,
+            reason: row.breakReason as BreakReason,
+            day: row.breakDay,
+          },
+        }
+      : {}),
+    verifiedAt: row.verifiedAt.toISOString(),
+  };
 };
 
 // Who acted: the four actor types, with directory sync (SCIM, a platform
@@ -218,11 +240,6 @@ const pageEvents = async (
 };
 
 // The UTC day an event happened, to name the manifest that covers it.
-const dayOfSeq = async (tx: Tx, org: OrgId, seq: number) => {
-  const [row] = await readAuditEvents(tx, org, { seqs: [seq] });
-  return row ? row.occurredAt.slice(0, 10) : null;
-};
-
 // The longest range one export may cover.
 export const EXPORT_MAX_DAYS = 90;
 const EXPORT_PAGE = 500;
@@ -304,108 +321,6 @@ const toEvent = (row: AuditRow) => ({
   hash: toHex(row.hash),
 });
 
-// Walk the whole chain, then check each signed daily manifest against it.
-const verifyChain = async (
-  env: Env,
-  org: OrgId,
-): Promise<VerificationResult> => {
-  const { chain, heads, breakDay } = await withOrg(env, org, async (tx) => {
-    const chain = await verifyAuditChain(tx, org);
-    const breakDay = chain.firstBreak
-      ? ((await dayOfSeq(tx, org, chain.firstBreak.seq)) ??
-        (await dayOfSeq(tx, org, chain.checkedThroughSeq)))
-      : null;
-    const heads = new Map<number, string>();
-    let after = 0;
-    for (;;) {
-      const page = await readAuditEvents(tx, org, { afterSeq: after });
-      for (const row of page) heads.set(row.seq, toHex(row.hash));
-      if (page.length < 1000) break;
-      after = page.at(-1)!.seq;
-    }
-    return { chain, heads, breakDay };
-  });
-  if (!chain.ok)
-    return {
-      ok: false,
-      checkedThroughSeq: chain.checkedThroughSeq,
-      anchorsChecked: 0,
-      ...(chain.firstBreak
-        ? { firstBreak: { ...chain.firstBreak, day: breakDay } }
-        : {}),
-    };
-
-  const days: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const listed = await env.AUDIT.list({
-      prefix: `audit/${org}/`,
-      ...(cursor ? { cursor } : {}),
-    });
-    for (const object of listed.objects)
-      if (object.key.endsWith("/manifest.json"))
-        days.push(object.key.split("/").slice(2, 5).join("-"));
-    cursor = listed.truncated ? listed.cursor : undefined;
-  } while (cursor);
-  days.sort();
-
-  let anchorsChecked = 0;
-  let previous: string | null = null;
-  for (const day of days) {
-    const manifest = await (
-      await env.AUDIT.get(manifestKey(org, day))
-    )?.json<AuditManifest>();
-    const expected =
-      manifest && manifest.lastSeq === 0
-        ? "0".repeat(64)
-        : manifest && heads.get(manifest.lastSeq);
-    const contiguous =
-      previous === null ||
-      new Date(`${day}T00:00:00Z`).getTime() -
-        new Date(`${previous}T00:00:00Z`).getTime() ===
-        86_400_000;
-    if (!manifest || !contiguous)
-      return {
-        ok: false,
-        checkedThroughSeq: chain.checkedThroughSeq,
-        anchorsChecked,
-        firstBreak: {
-          seq: manifest?.firstSeq ?? 0,
-          reason: "anchor_missing" as const,
-          day:
-            manifest || previous === null
-              ? day
-              : new Date(
-                  new Date(`${previous}T00:00:00Z`).getTime() + 86_400_000,
-                )
-                  .toISOString()
-                  .slice(0, 10),
-        },
-      };
-    if (
-      !(await checkSignature(env, manifest)) ||
-      expected !== manifest.headHash
-    )
-      return {
-        ok: false,
-        checkedThroughSeq: chain.checkedThroughSeq,
-        anchorsChecked,
-        firstBreak: {
-          seq: manifest.lastSeq,
-          reason: "anchor_mismatch" as const,
-          day,
-        },
-      };
-    anchorsChecked++;
-    previous = day;
-  }
-  return {
-    ok: true,
-    checkedThroughSeq: chain.checkedThroughSeq,
-    anchorsChecked,
-  };
-};
-
 export const auditRoutes = new OpenAPIHono<{
   Bindings: Env;
   Variables: OrgVariables;
@@ -480,52 +395,24 @@ export const auditRoutes = new OpenAPIHono<{
       method: "post",
       path: "/audit-events/verify",
       tags: ["Audit"],
+      deprecated: true,
+      description:
+        "Deprecated: use GET /audit-events/verification. The chain is verified every day after the signed daily copy; this runs the same check now and stores its result.",
       request: { params: OrgParam },
       responses: {
         200: {
-          content: { "application/json": { schema: Verification } },
-          description: "Whether the chain and its signed daily copies agree",
+          content: {
+            "application/json": { schema: Verification.nullable() },
+          },
+          description:
+            "The stored verification, as GET /audit-events/verification returns it; null before the first signed day",
         },
       },
     }),
     async (c) => {
       requireAdmin(c.var.caller);
-      const org = c.var.org;
-      const result = await verifyChain(c.env, org);
-      const stored = {
-        verifiedAt: new Date(),
-        ok: result.ok,
-        checkedThroughSeq: result.checkedThroughSeq,
-        anchorsChecked: result.anchorsChecked,
-        breakSeq: result.firstBreak?.seq ?? null,
-        breakReason: result.firstBreak?.reason ?? null,
-        breakDay: result.firstBreak?.day ?? null,
-      };
-      await withOrg(c.env, org, (tx) =>
-        tx
-          .insert(auditVerifications)
-          .values({ organizationId: org, ...stored })
-          .onConflictDoUpdate({
-            target: auditVerifications.organizationId,
-            set: stored,
-          }),
-      );
-      return c.json(
-        {
-          ok: result.ok,
-          checkedThroughSeq: result.checkedThroughSeq,
-          anchorsChecked: result.anchorsChecked,
-          ...(result.firstBreak
-            ? {
-                firstBreak: {
-                  seq: result.firstBreak.seq,
-                  reason: result.firstBreak.reason,
-                },
-              }
-            : {}),
-        },
-        200,
-      );
+      await recordVerification(c.env, c.var.org);
+      return c.json(await storedVerification(c.env, c.var.org), 200);
     },
   )
   .openapi(
@@ -545,29 +432,7 @@ export const auditRoutes = new OpenAPIHono<{
     }),
     async (c) => {
       requireAdmin(c.var.caller);
-      const org = c.var.org;
-      const [row] = await withOrg(c.env, org, (tx) =>
-        tx.select().from(auditVerifications),
-      );
-      if (!row) return c.json(null, 200);
-      return c.json(
-        {
-          ok: row.ok,
-          checkedThroughSeq: row.checkedThroughSeq,
-          anchorsChecked: row.anchorsChecked,
-          ...(row.breakSeq !== null && row.breakReason
-            ? {
-                firstBreak: {
-                  seq: row.breakSeq,
-                  reason: row.breakReason as BreakReason,
-                  day: row.breakDay,
-                },
-              }
-            : {}),
-          verifiedAt: row.verifiedAt.toISOString(),
-        },
-        200,
-      );
+      return c.json(await storedVerification(c.env, c.var.org), 200);
     },
   )
   .openapi(

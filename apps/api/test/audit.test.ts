@@ -5,16 +5,10 @@ import {
   anchorOrganization,
   dayOf,
   manifestKey,
+  recordVerification,
 } from "../src/audit-anchor.ts";
 import type { AuditManifest } from "../src/audit-anchor.ts";
 import { addMember, Client, createOrganization, signUp } from "./helpers.ts";
-
-type Verification = {
-  ok: boolean;
-  checkedThroughSeq: number;
-  anchorsChecked: number;
-  firstBreak?: { seq: number; reason: string };
-};
 
 const setup = async () => {
   const owner = await signUp("Auditor");
@@ -70,13 +64,11 @@ describe("audit log", () => {
     // Idempotent per (organization, day).
     expect(await anchorDay(environment, org, today)).toEqual(manifest);
 
-    const verified = await owner.client.call<Verification>(
-      `/v1/orgs/${org}/audit-events/verify`,
-      { body: {} },
-    );
-    expect(verified.body).toEqual({
+    await anchorOrganization(environment, org, today);
+    expect(await recordVerification(environment, org)).toEqual({
       ok: true,
       checkedThroughSeq: 5,
+      checkedThroughDay: today,
       anchorsChecked: 1,
     });
 
@@ -91,6 +83,7 @@ describe("audit log", () => {
     const environment = owner.client.environment;
     const day = dayOf(new Date());
     const manifest = await anchorDay(environment, org, day);
+    await anchorOrganization(environment, org, day);
     await environment.AUDIT.put(
       manifestKey(org, day),
       JSON.stringify({
@@ -98,13 +91,9 @@ describe("audit log", () => {
         headHash: "0".repeat(64),
       } satisfies AuditManifest),
     );
-    const verified = await owner.client.call<Verification>(
-      `/v1/orgs/${org}/audit-events/verify`,
-      { body: {} },
-    );
-    expect(verified.body).toMatchObject({
+    expect(await recordVerification(environment, org)).toMatchObject({
       ok: false,
-      firstBreak: { reason: "anchor_mismatch" },
+      firstBreak: { reason: "anchor_mismatch", day },
     });
   });
 
@@ -120,11 +109,10 @@ describe("audit log", () => {
       await environment.AUDIT.get(manifestKey(org, tomorrow))
     )?.json<AuditManifest>();
     expect(empty).toMatchObject({ firstSeq: null, count: 0, lastSeq: 5 });
-    const verified = await owner.client.call<Verification>(
-      `/v1/orgs/${org}/audit-events/verify`,
-      { body: {} },
-    );
-    expect(verified.body).toMatchObject({ ok: true, anchorsChecked: 2 });
+    expect(await recordVerification(environment, org)).toMatchObject({
+      ok: true,
+      anchorsChecked: 2,
+    });
   });
 });
 

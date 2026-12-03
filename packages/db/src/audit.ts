@@ -188,58 +188,76 @@ export type ChainBreak = {
   reason: "hash_mismatch" | "gap" | "anchor_mismatch" | "anchor_missing";
 };
 
-// Walks the chain in seq order from the start (or from the event before
-// `from`) and recomputes every hash. Returns the first break, if any.
+// Walks the chain in seq order from the start, or from a point already
+// trusted (`from`: a seq and its hash), and recomputes every hash. Returns
+// the first break, if any. `onEvent` sees each event checked.
 export const verifyAuditChain = async (
   tx: Tx,
   organizationId: string,
+  from: { seq: number; hash: Uint8Array } = { seq: 0, hash: ZERO_HASH },
+  onEvent?: (row: AuditRow) => void,
 ): Promise<{
   ok: boolean;
   checkedThroughSeq: number;
   headHash: Uint8Array;
   firstBreak?: ChainBreak;
 }> => {
-  let prevSeq = 0;
-  let prevHash: Uint8Array = ZERO_HASH;
+  let prevSeq = from.seq;
+  let prevHash: Uint8Array = from.hash;
+  // Events appended while the walk runs move the head on, so a head past the
+  // walk only breaks the chain when no event follows the walk's end.
   for (;;) {
-    const page = await readAuditEvents(tx, organizationId, {
-      afterSeq: prevSeq,
-      limit: 1000,
-    });
-    for (const row of page) {
-      if (row.seq !== prevSeq + 1)
-        return {
-          ok: false,
-          checkedThroughSeq: prevSeq,
-          headHash: prevHash,
-          firstBreak: { seq: prevSeq + 1, reason: "gap" },
-        };
-      const expected = await chainHash(prevHash, bodyOf(row));
-      if (
-        toHex(row.prevHash) !== toHex(prevHash) ||
-        toHex(row.hash) !== toHex(expected)
-      )
-        return {
-          ok: false,
-          checkedThroughSeq: prevSeq,
-          headHash: prevHash,
-          firstBreak: { seq: row.seq, reason: "hash_mismatch" },
-        };
-      prevSeq = row.seq;
-      prevHash = row.hash;
+    for (;;) {
+      const page = await readAuditEvents(tx, organizationId, {
+        afterSeq: prevSeq,
+        limit: 1000,
+      });
+      for (const row of page) {
+        if (row.seq !== prevSeq + 1)
+          return {
+            ok: false,
+            checkedThroughSeq: prevSeq,
+            headHash: prevHash,
+            firstBreak: { seq: prevSeq + 1, reason: "gap" },
+          };
+        const expected = await chainHash(prevHash, bodyOf(row));
+        if (
+          toHex(row.prevHash) !== toHex(prevHash) ||
+          toHex(row.hash) !== toHex(expected)
+        )
+          return {
+            ok: false,
+            checkedThroughSeq: prevSeq,
+            headHash: prevHash,
+            firstBreak: { seq: row.seq, reason: "hash_mismatch" },
+          };
+        onEvent?.(row);
+        prevSeq = row.seq;
+        prevHash = row.hash;
+      }
+      if (page.length < 1000) break;
     }
-    if (page.length < 1000) break;
-  }
-  const [head] = await tx
-    .select()
-    .from(auditHeads)
-    .where(eq(auditHeads.organizationId, organizationId));
-  if (head && (head.seq !== prevSeq || toHex(head.hash) !== toHex(prevHash)))
+    const [head] = await tx
+      .select()
+      .from(auditHeads)
+      .where(eq(auditHeads.organizationId, organizationId));
+    if (!head || (head.seq === prevSeq && toHex(head.hash) === toHex(prevHash)))
+      return { ok: true, checkedThroughSeq: prevSeq, headHash: prevHash };
+    if (
+      head.seq > prevSeq &&
+      (
+        await readAuditEvents(tx, organizationId, {
+          afterSeq: prevSeq,
+          limit: 1,
+        })
+      ).length > 0
+    )
+      continue;
     return {
       ok: false,
       checkedThroughSeq: prevSeq,
       headHash: prevHash,
       firstBreak: { seq: prevSeq + 1, reason: "gap" },
     };
-  return { ok: true, checkedThroughSeq: prevSeq, headHash: prevHash };
+  }
 };

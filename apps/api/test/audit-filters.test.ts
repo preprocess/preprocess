@@ -3,7 +3,13 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { anchorDay, dayOf, manifestKey } from "../src/audit-anchor.ts";
+import {
+  anchorDay,
+  anchorOrganization,
+  dayOf,
+  manifestKey,
+  recordVerification,
+} from "../src/audit-anchor.ts";
 import type { AuditManifest } from "../src/audit-anchor.ts";
 import {
   addMember,
@@ -207,11 +213,8 @@ describe("the last verification", () => {
     expect((await read(plain)).status).toBe(403);
 
     const before = Date.now();
-    await anchorDay(fresh.client.environment, own, dayOf(new Date()));
-    const ran = await helper.call(`/v1/orgs/${own}/audit-events/verify`, {
-      body: {},
-    });
-    expect(ran.status).toBe(200);
+    await anchorOrganization(fresh.client.environment, own, dayOf(new Date()));
+    await recordVerification(fresh.client.environment, own);
     const kept = await read(fresh.client);
     expect(kept.status).toBe(200);
     expect(kept.body).toMatchObject({
@@ -235,6 +238,7 @@ describe("the last verification", () => {
     const environment = fresh.client.environment;
     const day = dayOf(new Date());
     const manifest = await anchorDay(environment, own, day);
+    await anchorOrganization(environment, own, day);
     await environment.AUDIT.put(
       manifestKey(own, day),
       JSON.stringify({
@@ -242,9 +246,7 @@ describe("the last verification", () => {
         headHash: "0".repeat(64),
       } satisfies AuditManifest),
     );
-    await fresh.client.call(`/v1/orgs/${own}/audit-events/verify`, {
-      body: {},
-    });
+    await recordVerification(environment, own);
     const kept = await fresh.client.call<Verification>(
       `/v1/orgs/${own}/audit-events/verification`,
     );
