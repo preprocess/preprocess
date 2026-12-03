@@ -382,7 +382,7 @@ function Summary({ trace, steps }: { trace: Trace; steps: Step[] }) {
   const sum = (pick: (s: Step) => number | null) =>
     steps.reduce((total, s) => total + (pick(s) ?? 0), 0);
   const cells: [string, string][] = [
-    ["Started", formatStarted(trace.run.startedAt)],
+    ["Started", formatStarted(trace.run.startedAt, { seconds: true })],
     ["Duration", formatDuration(trace.run.durationMs)],
     [
       "Model calls",
@@ -515,12 +515,12 @@ export function TracePage({
 }: {
   runId: string;
   span: string | undefined;
-  agent: string | undefined;
+  agent: string;
 }) {
   const navigate = useNavigate();
   const trace = useTrace(runId);
   const data = trace.data;
-  const back = agent ? (
+  const back = (
     <Link
       className="flex w-fit items-center gap-1 text-caption text-muted-foreground transition-colors hover:text-foreground"
       params={{ agentId: agent }}
@@ -528,14 +528,6 @@ export function TracePage({
     >
       <ArrowLeft aria-hidden="true" className="size-3.5" />
       {agent} · Observability
-    </Link>
-  ) : (
-    <Link
-      className="flex w-fit items-center gap-1 text-caption text-muted-foreground transition-colors hover:text-foreground"
-      to="/settings/organization/observability"
-    >
-      <ArrowLeft aria-hidden="true" className="size-3.5" />
-      Observability
     </Link>
   );
   return (

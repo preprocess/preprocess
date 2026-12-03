@@ -125,9 +125,8 @@ const GROUPS: readonly { label: string; pages: readonly Page[] }[] = [
       },
       {
         to: "/settings/organization/observability",
-        label: "Observability",
-        roles: BUILDER_ROLES,
-        wide: true,
+        label: "OTel Export",
+        roles: ADMIN_ROLES,
       },
     ],
   },

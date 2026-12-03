@@ -1,17 +1,23 @@
-import { createFileRoute, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 
-import { TracePage } from "../../../../features/observability/trace-page";
-import {
-  currentSettingsPage,
-  deniedTo,
-} from "../../../../features/settings/settings-nav";
-import {
-  SettingsChrome,
-  SettingsPageHeader,
-} from "../../../../features/settings/settings-widgets";
-import { SettingsNoAccess } from "../../../../features/settings/sso-shared";
-import { useSettingsRole } from "../../../../features/settings/use-role";
+const server = createServerOnlyFn(
+  () => import("../../../../server/api.server"),
+);
 
+// The agent a run belongs to, by slug; null when the run can't be read.
+const runAgent = createServerFn({ method: "GET" })
+  .validator((runId: string) => runId)
+  .handler(async ({ data }) => {
+    const { activeOrgJson } = await server();
+    const page = await activeOrgJson<{
+      items: { id: string; agentSlug: string }[];
+    }>("/runs?limit=1&search=" + encodeURIComponent(data)).catch(() => null);
+    return page?.items.find((run) => run.id === data)?.agentSlug ?? null;
+  });
+
+// A trace's old address in Settings: the trace is on its agent's
+// Observability section now.
 export const Route = createFileRoute(
   "/settings/organization_/observability/$runId",
 )({
@@ -21,33 +27,14 @@ export const Route = createFileRoute(
     ...(typeof search.span === "string" && { span: search.span }),
     ...(typeof search.agent === "string" && { agent: search.agent }),
   }),
-  component: RunTrace,
+  loader: async ({ params, location }) => {
+    const search = location.search as { span?: string; agent?: string };
+    const agent = search.agent ?? (await runAgent({ data: params.runId }));
+    if (!agent) throw redirect({ to: "/agents" });
+    throw redirect({
+      to: "/agents/$agentId/observability/$runId",
+      params: { agentId: agent, runId: params.runId },
+      search: search.span ? { span: search.span } : {},
+    });
+  },
 });
-
-// A run's trace, a detail page in the settings shell under Observability.
-function RunTrace() {
-  const { runId } = Route.useParams();
-  const { span, agent } = Route.useSearch();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const page = currentSettingsPage(pathname);
-  const denied = deniedTo(page, useSettingsRole());
-  return (
-    <SettingsChrome wide={page?.wide}>
-      {denied ? (
-        <div className="flex flex-col gap-12">
-          <SettingsPageHeader
-            detail={
-              <p className="text-caption text-muted-foreground">
-                {page?.group}
-              </p>
-            }
-            title={page?.label ?? ""}
-          />
-          <SettingsNoAccess />
-        </div>
-      ) : (
-        <TracePage agent={agent} runId={runId} span={span} />
-      )}
-    </SettingsChrome>
-  );
-}

@@ -299,6 +299,10 @@ export function formatDuration(ms: number) {
 const timeOfDay = new Intl.DateTimeFormat("en", {
   hour: "numeric",
   minute: "2-digit",
+});
+const timeWithSeconds = new Intl.DateTimeFormat("en", {
+  hour: "numeric",
+  minute: "2-digit",
   second: "2-digit",
 });
 const dateAndTime = new Intl.DateTimeFormat("en", {
@@ -308,10 +312,15 @@ const dateAndTime = new Intl.DateTimeFormat("en", {
   minute: "2-digit",
 });
 
-/** The time today, else the date and time. */
-export function formatStarted(iso: string, now = new Date()) {
+/**
+ * The time today ("4:56 PM"), else the date and time ("Dec 2, 3:00 PM").
+ * `seconds` adds them to today's time, as a trace shows it.
+ */
+export function formatStarted(
+  iso: string,
+  { now = new Date(), seconds = false }: { now?: Date; seconds?: boolean } = {},
+) {
   const at = new Date(iso);
-  return at.toDateString() === now.toDateString()
-    ? timeOfDay.format(at)
-    : dateAndTime.format(at);
+  if (at.toDateString() !== now.toDateString()) return dateAndTime.format(at);
+  return (seconds ? timeWithSeconds : timeOfDay).format(at);
 }

@@ -271,29 +271,19 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
   );
 }
 
-/**
- * Logs as rows in one card; a row opens to show its details. With
- * `agentNames` (agent id to name) each message names its agent, or Platform.
- */
+/** Logs as rows in one card; a row opens to show its details. */
 export function LogList({
   logs,
   agentSlug,
-  agentNames,
 }: Readonly<{
   logs: readonly Log[];
   agentSlug?: string;
-  agentNames?: ReadonlyMap<string, string>;
 }>) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <SettingsCard className="flex flex-col divide-y divide-border/60 [contain:inline-size]">
       {logs.map((log) => (
         <LogRow
-          agentName={
-            agentNames
-              ? ((log.agentId && agentNames.get(log.agentId)) ?? "Platform")
-              : undefined
-          }
           agentSlug={agentSlug}
           key={log.id}
           log={log}
@@ -310,13 +300,11 @@ function LogRow({
   open,
   onToggle,
   agentSlug,
-  agentName,
 }: Readonly<{
   log: Log;
   open: boolean;
   onToggle: () => void;
   agentSlug?: string;
-  agentName?: string;
 }>) {
   const at = new Date(log.at);
   const badge = LEVEL_BADGE[log.level];
@@ -336,15 +324,25 @@ function LogRow({
       ? ([
           [
             "Trace",
-            <Link
-              className="underline-offset-2 hover:underline"
-              key="trace"
-              params={{ runId: log.runId }}
-              search={agentSlug ? { agent: agentSlug } : {}}
-              to="/settings/organization/observability/$runId"
-            >
-              {log.traceId ?? log.runId}
-            </Link>,
+            agentSlug ? (
+              <Link
+                className="underline-offset-2 hover:underline"
+                key="trace"
+                params={{ agentId: agentSlug, runId: log.runId }}
+                to="/agents/$agentId/observability/$runId"
+              >
+                {log.traceId ?? log.runId}
+              </Link>
+            ) : (
+              <Link
+                className="underline-offset-2 hover:underline"
+                key="trace"
+                params={{ runId: log.runId }}
+                to="/settings/organization/observability/$runId"
+              >
+                {log.traceId ?? log.runId}
+              </Link>
+            ),
           ],
         ] as [string, ReactNode][])
       : log.traceId
@@ -390,7 +388,7 @@ function LogRow({
             open ? "break-words whitespace-pre-wrap" : "truncate",
           )}
         >
-          {agentName ? `${agentName} · ${log.message}` : log.message}
+          {log.message}
         </span>
         <ChevronDown
           aria-hidden="true"

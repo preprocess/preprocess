@@ -1,23 +1,16 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import {
-  type ObservabilityTab,
-  ObservabilityPage,
-} from "../../../features/observability/observability-page";
+import { OtelExportPanel } from "../../../features/settings/otel-export-panel";
 
-const TABS: readonly ObservabilityTab[] = ["runs", "logs", "export"];
-
+// Developers › OTel Export. Runs and logs are on each agent's Observability
+// section, so their old tabs here go to the agents.
 export const Route = createFileRoute("/settings/organization/observability")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { tab?: ObservabilityTab } =>
-    TABS.includes(search.tab as ObservabilityTab)
-      ? { tab: search.tab as ObservabilityTab }
-      : {},
-  component: OrganizationObservability,
+  ): { tab?: "runs" | "logs" } =>
+    search.tab === "runs" || search.tab === "logs" ? { tab: search.tab } : {},
+  beforeLoad: ({ search }) => {
+    if (search.tab) throw redirect({ to: "/agents" });
+  },
+  component: OtelExportPanel,
 });
-
-function OrganizationObservability() {
-  const { tab } = Route.useSearch();
-  return <ObservabilityPage tab={tab ?? "runs"} />;
-}

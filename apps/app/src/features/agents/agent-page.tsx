@@ -62,6 +62,7 @@ export function AgentPage({
   actions,
   trailing,
   fill = false,
+  wide = false,
   children,
 }: Readonly<{
   /** Controls after the breadcrumb, such as a list's search. */
@@ -70,6 +71,8 @@ export function AgentPage({
   trailing?: ReactNode;
   /** The content fills the pane and scrolls itself, like a list. */
   fill?: boolean;
+  /** The wider content column, for a page whose layout needs the width. */
+  wide?: boolean;
   agent: OrgAgentDetail;
   tab: AgentSection;
   /** The detail page's own crumb, after its section's. */
@@ -161,7 +164,12 @@ export function AgentPage({
             className="min-h-0 flex-1"
             viewportClassName="scroll-fade"
           >
-            <div className="mx-auto flex w-full max-w-4xl flex-col gap-10 px-6 py-8">
+            <div
+              className={cn(
+                "mx-auto flex w-full flex-col gap-10 px-6 py-8",
+                wide ? "max-w-6xl" : "max-w-4xl",
+              )}
+            >
               {children}
             </div>
           </ScrollArea>

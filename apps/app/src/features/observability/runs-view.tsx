@@ -166,11 +166,10 @@ function useDebounced(value: string, ms: number) {
 }
 
 /**
- * Runs across the organization, or one agent's (`agent`, its slug): the
- * health strip over the When filter, the filters, and the runs newest first.
- * A row opens the run's trace.
+ * One agent's runs (`agent`, its slug): the health strip over the When
+ * filter, the filters, and the runs newest first. A row opens the run's trace.
  */
-export function RunsView({ agent }: { agent?: string }) {
+export function RunsView({ agent }: { agent: string }) {
   const organizationId = useOrganizationId();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -182,8 +181,8 @@ export function RunsView({ agent }: { agent?: string }) {
   const search = useDebounced(query.trim(), 250);
   const scope = { agent };
   const filters: RunFilters = {
-    agent: agent ?? (picked === ALL ? undefined : picked),
-    deployment: agent && picked !== ALL ? picked : undefined,
+    agent,
+    deployment: picked === ALL ? undefined : picked,
     status,
     when,
     search,
@@ -193,20 +192,13 @@ export function RunsView({ agent }: { agent?: string }) {
   // Whether any run exists at all, asked only when this window has none.
   const windowEmpty = health.data?.runs === 0 && !health.isPlaceholderData;
   const ever = useQuery({
-    queryKey: ["runs-ever", organizationId, agent ?? ""],
+    queryKey: ["runs-ever", organizationId, agent],
     enabled: windowEmpty,
     queryFn: () =>
       orgApi<{ items: Run[] }>(
         organizationId,
-        "/runs?limit=1" + (agent ? "&agent=" + encodeURIComponent(agent) : ""),
+        "/runs?limit=1&agent=" + encodeURIComponent(agent),
       ),
-  });
-  const agents = useQuery({
-    queryKey: ["agents", organizationId],
-    meta: { notices: ["agents"] },
-    enabled: !agent,
-    queryFn: () =>
-      orgApi<{ id: string; slug: string }[]>(organizationId, "/agents"),
   });
   const items = (runs.data?.pages.flatMap((p) => p.items) ?? []).filter((run) =>
     runMatches(run, { ...filters, search: query.trim() }),
@@ -218,7 +210,7 @@ export function RunsView({ agent }: { agent?: string }) {
           .getQueryData<{ pages: { items: Run[] }[] }>([
             "runs",
             organizationId,
-            agent ?? "",
+            agent,
             "",
             "any",
             when,
@@ -240,9 +232,8 @@ export function RunsView({ agent }: { agent?: string }) {
 
   const open = (run: Run) =>
     void navigate({
-      to: "/settings/organization/observability/$runId",
-      params: { runId: run.id },
-      search: agent ? { agent } : {},
+      to: "/agents/$agentId/observability/$runId",
+      params: { agentId: agent, runId: run.id },
     });
 
   return (
@@ -262,32 +253,16 @@ export function RunsView({ agent }: { agent?: string }) {
             value={query}
           />
           <div className="flex flex-wrap gap-2">
-            {agent ? (
-              <FilterSelect
-                className="max-sm:min-w-0 sm:w-40"
-                label="Deployment"
-                onChange={setPicked}
-                options={[
-                  { value: ALL, label: "All deployments" },
-                  ...deployments.map((d) => ({ value: d, label: d })),
-                ]}
-                value={picked}
-              />
-            ) : (
-              <FilterSelect
-                className="max-sm:min-w-0 sm:w-40"
-                label="Agent"
-                onChange={setPicked}
-                options={[
-                  { value: ALL, label: "All agents" },
-                  ...(agents.data ?? []).map((a) => ({
-                    value: a.slug,
-                    label: a.slug,
-                  })),
-                ]}
-                value={picked}
-              />
-            )}
+            <FilterSelect
+              className="max-sm:min-w-0 sm:w-40"
+              label="Deployment"
+              onChange={setPicked}
+              options={[
+                { value: ALL, label: "All deployments" },
+                ...deployments.map((d) => ({ value: d, label: d })),
+              ]}
+              value={picked}
+            />
             <FilterSelect
               className="max-sm:min-w-0 sm:w-40"
               label="Status"
@@ -370,7 +345,7 @@ export function RunsView({ agent }: { agent?: string }) {
                     </span>
                     <span className="truncate text-caption text-muted-foreground tabular-nums">
                       {[
-                        agent ? shortId(run.deploymentId) : run.agentSlug,
+                        shortId(run.deploymentId),
                         formatDuration(run.durationMs),
                         formatCost(run.costMicroUsd),
                         formatStarted(run.startedAt),
@@ -389,11 +364,7 @@ export function RunsView({ agent }: { agent?: string }) {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Case</TableHead>
-                      {agent ? (
-                        <TableHead className="w-28">Deployment</TableHead>
-                      ) : (
-                        <TableHead className="w-40">Agent</TableHead>
-                      )}
+                      <TableHead className="w-28">Deployment</TableHead>
                       <TableHead className="w-44">Status</TableHead>
                       <TableHead className="w-20 text-right">
                         Duration
@@ -430,22 +401,11 @@ export function RunsView({ agent }: { agent?: string }) {
                             </span>
                           </span>
                         </TableCell>
-                        {agent ? (
-                          <TableCell className="max-w-0">
-                            <code className="block truncate font-mono text-caption text-foreground">
-                              {shortId(run.deploymentId)}
-                            </code>
-                          </TableCell>
-                        ) : (
-                          <TableCell className="max-w-0">
-                            <span className="flex min-w-0 flex-col">
-                              <span className="truncate">{run.agentSlug}</span>
-                              <span className="truncate text-caption text-muted-foreground">
-                                {shortId(run.deploymentId)}
-                              </span>
-                            </span>
-                          </TableCell>
-                        )}
+                        <TableCell className="max-w-0">
+                          <code className="block truncate font-mono text-caption text-foreground">
+                            {shortId(run.deploymentId)}
+                          </code>
+                        </TableCell>
                         <TableCell>
                           <RunStatusBadge status={run.status} />
                         </TableCell>

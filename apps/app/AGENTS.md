@@ -38,12 +38,14 @@ Organization only. Runtime's Policies page holds Guardrails, Defaults, Network
 and Sandboxes as anchored sections, and each setting has one editor: the
 spending limit is edited in Billing, by the Owner only. A merged-away route
 redirects to its new page and section, and the command menu follows. The old
-`/developers/*` settings URLs redirect there. Observability
-(`/settings/organization/observability`, for Owners, Admins and Developers)
-holds Runs, Logs and, for Owners and Admins, Export, with each run's trace at
-`/settings/organization/observability/$runId`; a page marked `wide` in the nav
-uses the wider settings chrome. Scrolling panes use `ScrollArea` with
-`scroll-fade`.
+`/developers/*` settings URLs redirect there. Runs, traces and logs are per
+agent (PRE-224): the agent's Observability section
+(`/agents/$agentId/observability`) holds Runs and Logs, with each run's trace at
+`/agents/$agentId/observability/$runId`. Settings keeps only OTel Export
+(`/settings/organization/observability`, Owners and Admins); its old Runs and
+Logs tabs and `/settings/organization/observability/$runId` redirect. A page
+marked `wide` in the nav uses the wider settings chrome. Scrolling panes use
+`ScrollArea` with `scroll-fade`.
 
 Agents inherit the organization's secrets and network rules. An agent may
 override a network rule for itself, and the UI marks it "Overrides

@@ -4,17 +4,11 @@ import { Tabs, TabsItem } from "@preprocess/ui/components/tabs";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 
-import { OrgLogs } from "../logs/org-logs";
-import { OtelExportPanel } from "../settings/otel-export-panel";
-import { useSettingsRole } from "../settings/use-role";
-import { RunsView } from "./runs-view";
-
-export type ObservabilityTab = "runs" | "logs" | "export";
+export type ObservabilityTab = "runs" | "logs";
 
 const LABEL: Record<ObservabilityTab, string> = {
   runs: "Runs",
   logs: "Logs",
-  export: "Export",
 };
 
 /**
@@ -62,31 +56,5 @@ export function ObservabilityTabs({
       </div>
       {children(shown)}
     </div>
-  );
-}
-
-/**
- * Settings › Observability (PRE-186): runs and traces across agents, run
- * logs, and OpenTelemetry export for Owners and Admins.
- */
-export function ObservabilityPage({ tab }: { tab: ObservabilityTab }) {
-  const role = useSettingsRole();
-  const exports = role === "owner" || role === "admin";
-  const tabs: ObservabilityTab[] = exports
-    ? ["runs", "logs", "export"]
-    : ["runs", "logs"];
-  const selected = tabs.includes(tab) ? tab : "runs";
-  return (
-    <ObservabilityTabs selected={selected} tabs={tabs}>
-      {(shown) =>
-        shown === "logs" ? (
-          <OrgLogs />
-        ) : shown === "export" ? (
-          <OtelExportPanel />
-        ) : (
-          <RunsView />
-        )
-      }
-    </ObservabilityTabs>
   );
 }

@@ -166,18 +166,17 @@ const PAGES: readonly {
   },
   {
     to: "/settings/organization/observability",
-    label: "Observability",
+    label: "OTel Export",
     group: "Developers",
     icon: Gauge,
-    roles: BUILDER_ROLES,
+    roles: ADMIN_ROLES,
     keywords: [
-      "runs",
-      "traces",
-      "logs",
-      "health",
       "opentelemetry",
       "otel",
       "export",
+      "collector",
+      "traces",
+      "logs",
     ],
   },
   {

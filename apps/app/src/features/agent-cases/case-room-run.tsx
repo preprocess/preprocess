@@ -53,9 +53,10 @@ type Logs =
  * whenever the room's work is, keeping the shown logs meanwhile.
  */
 function CaseRunLogs({
+  agentId,
   caseId,
   room,
-}: Readonly<{ caseId: string; room: CaseRoomState }>) {
+}: Readonly<{ agentId: string; caseId: string; room: CaseRoomState }>) {
   const organizationId = useOrganizationId();
   const [state, setState] = useState<Logs>({ kind: "loading" });
   useEffect(() => {
@@ -93,14 +94,17 @@ function CaseRunLogs({
           No logs for this case yet.
         </span>
       ) : (
-        <LogList logs={state.logs} />
+        <LogList agentSlug={agentId} logs={state.logs} />
       )}
     </section>
   );
 }
 
 /** Each run's trace, for those who may open Observability. */
-function OpenTraces({ caseId }: Readonly<{ caseId: string }>) {
+function OpenTraces({
+  agentId,
+  caseId,
+}: Readonly<{ agentId: string; caseId: string }>) {
   const role = useSettingsRole();
   const runs = useCaseRuns(
     caseId,
@@ -119,8 +123,8 @@ function OpenTraces({ caseId }: Readonly<{ caseId: string }>) {
           ) : null}
           <Button asChild size="compact" variant="secondary">
             <Link
-              params={{ runId: run.id }}
-              to="/settings/organization/observability/$runId"
+              params={{ agentId, runId: run.id }}
+              to="/agents/$agentId/observability/$runId"
             >
               Open trace
             </Link>
@@ -136,7 +140,7 @@ function OpenTraces({ caseId }: Readonly<{ caseId: string }>) {
 export function CaseRoomRun() {
   const work = useCaseWork();
   const pending = useCaseWorkPending();
-  const { caseId } = useParams({ strict: false });
+  const { agentId, caseId } = useParams({ strict: false });
   const live = currentScenario()["case-work"] === "live";
   if (pending) return <CaseWorkSkeleton shape="thread" />;
   if (!work || (work.room.thread.length === 0 && !live)) return null;
@@ -144,7 +148,9 @@ export function CaseRoomRun() {
   return (
     <ScrollArea className="min-h-0 flex-1" viewportClassName="scroll-fade">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-5 py-5">
-        {live && caseId ? <OpenTraces caseId={caseId} /> : null}
+        {live && agentId && caseId ? (
+          <OpenTraces agentId={agentId} caseId={caseId} />
+        ) : null}
         <span className="text-body text-muted-foreground">
           {room.run === 1 ? "1 run" : `${room.run} runs`}
         </span>
@@ -171,7 +177,9 @@ export function CaseRoomRun() {
             </li>
           ))}
         </ol>
-        {live && caseId ? <CaseRunLogs caseId={caseId} room={room} /> : null}
+        {live && agentId && caseId ? (
+          <CaseRunLogs agentId={agentId} caseId={caseId} room={room} />
+        ) : null}
       </div>
     </ScrollArea>
   );

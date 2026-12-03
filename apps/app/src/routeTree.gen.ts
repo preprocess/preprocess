@@ -77,6 +77,7 @@ import { Route as SettingsOrganizationSandboxesRouteImport } from "./routes/sett
 import { Route as SettingsOrganizationSecretsRouteImport } from "./routes/settings/organization/secrets";
 import { Route as SettingsOrganizationSsoRouteImport } from "./routes/settings/organization/sso";
 import { Route as AgentsAgentIdEvaluationsIndexRouteImport } from "./routes/agents/$agentId/evaluations/index";
+import { Route as AgentsAgentIdObservabilityRunIdRouteImport } from "./routes/agents/$agentId/observability_/$runId";
 import { Route as AgentsAgentIdTrainingIndexRouteImport } from "./routes/agents/$agentId/training/index";
 import { Route as AgentsAgentIdCasesIndexRouteImport } from "./routes/agents/$agentId_/cases/index";
 import { Route as AgentsAgentIdCasesCaseIdRouteImport } from "./routes/agents/$agentId_/cases/$caseId";
@@ -454,6 +455,12 @@ const AgentsAgentIdEvaluationsIndexRoute =
     path: "/evaluations/",
     getParentRoute: () => AgentsAgentIdRoute,
   } as any);
+const AgentsAgentIdObservabilityRunIdRoute =
+  AgentsAgentIdObservabilityRunIdRouteImport.update({
+    id: "/observability_/$runId",
+    path: "/observability/$runId",
+    getParentRoute: () => AgentsAgentIdRoute,
+  } as any);
 const AgentsAgentIdTrainingIndexRoute =
   AgentsAgentIdTrainingIndexRouteImport.update({
     id: "/training/",
@@ -576,6 +583,7 @@ export interface FileRoutesByFullPath {
   "/agents/$agentId/": typeof AgentsAgentIdIndexRoute;
   "/settings/account/": typeof SettingsAccountIndexRoute;
   "/settings/organization/": typeof SettingsOrganizationIndexRoute;
+  "/agents/$agentId/observability/$runId": typeof AgentsAgentIdObservabilityRunIdRoute;
   "/agents/$agentId/cases/$caseId": typeof AgentsAgentIdCasesCaseIdRoute;
   "/settings/organization/groups/$groupId": typeof SettingsOrganizationGroupsGroupIdRoute;
   "/settings/organization/observability/$runId": typeof SettingsOrganizationObservabilityRunIdRoute;
@@ -652,6 +660,7 @@ export interface FileRoutesByTo {
   "/agents/$agentId": typeof AgentsAgentIdIndexRoute;
   "/settings/account": typeof SettingsAccountIndexRoute;
   "/settings/organization": typeof SettingsOrganizationIndexRoute;
+  "/agents/$agentId/observability/$runId": typeof AgentsAgentIdObservabilityRunIdRoute;
   "/agents/$agentId/cases/$caseId": typeof AgentsAgentIdCasesCaseIdRoute;
   "/settings/organization/groups/$groupId": typeof SettingsOrganizationGroupsGroupIdRoute;
   "/settings/organization/observability/$runId": typeof SettingsOrganizationObservabilityRunIdRoute;
@@ -732,6 +741,7 @@ export interface FileRoutesById {
   "/agents/$agentId/": typeof AgentsAgentIdIndexRoute;
   "/settings/account/": typeof SettingsAccountIndexRoute;
   "/settings/organization/": typeof SettingsOrganizationIndexRoute;
+  "/agents/$agentId/observability_/$runId": typeof AgentsAgentIdObservabilityRunIdRoute;
   "/agents/$agentId_/cases/$caseId": typeof AgentsAgentIdCasesCaseIdRoute;
   "/settings/organization_/groups/$groupId": typeof SettingsOrganizationGroupsGroupIdRoute;
   "/settings/organization_/observability/$runId": typeof SettingsOrganizationObservabilityRunIdRoute;
@@ -813,6 +823,7 @@ export interface FileRouteTypes {
     | "/agents/$agentId/"
     | "/settings/account/"
     | "/settings/organization/"
+    | "/agents/$agentId/observability/$runId"
     | "/agents/$agentId/cases/$caseId"
     | "/settings/organization/groups/$groupId"
     | "/settings/organization/observability/$runId"
@@ -889,6 +900,7 @@ export interface FileRouteTypes {
     | "/agents/$agentId"
     | "/settings/account"
     | "/settings/organization"
+    | "/agents/$agentId/observability/$runId"
     | "/agents/$agentId/cases/$caseId"
     | "/settings/organization/groups/$groupId"
     | "/settings/organization/observability/$runId"
@@ -968,6 +980,7 @@ export interface FileRouteTypes {
     | "/agents/$agentId/"
     | "/settings/account/"
     | "/settings/organization/"
+    | "/agents/$agentId/observability_/$runId"
     | "/agents/$agentId_/cases/$caseId"
     | "/settings/organization_/groups/$groupId"
     | "/settings/organization_/observability/$runId"
@@ -1488,6 +1501,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AgentsAgentIdEvaluationsIndexRouteImport;
       parentRoute: typeof AgentsAgentIdRoute;
     };
+    "/agents/$agentId/observability_/$runId": {
+      id: "/agents/$agentId/observability_/$runId";
+      path: "/observability/$runId";
+      fullPath: "/agents/$agentId/observability/$runId";
+      preLoaderRoute: typeof AgentsAgentIdObservabilityRunIdRouteImport;
+      parentRoute: typeof AgentsAgentIdRoute;
+    };
     "/agents/$agentId/training/": {
       id: "/agents/$agentId/training/";
       path: "/training";
@@ -1666,6 +1686,7 @@ interface AgentsAgentIdRouteChildren {
   AgentsAgentIdSettingsRoute: typeof AgentsAgentIdSettingsRoute;
   AgentsAgentIdVariablesRoute: typeof AgentsAgentIdVariablesRoute;
   AgentsAgentIdIndexRoute: typeof AgentsAgentIdIndexRoute;
+  AgentsAgentIdObservabilityRunIdRoute: typeof AgentsAgentIdObservabilityRunIdRoute;
   AgentsAgentIdEvaluationsIndexRoute: typeof AgentsAgentIdEvaluationsIndexRoute;
   AgentsAgentIdTrainingIndexRoute: typeof AgentsAgentIdTrainingIndexRoute;
   AgentsAgentIdTrainingDatasetsDatasetIdRoute: typeof AgentsAgentIdTrainingDatasetsDatasetIdRoute;
@@ -1687,6 +1708,7 @@ const AgentsAgentIdRouteChildren: AgentsAgentIdRouteChildren = {
   AgentsAgentIdSettingsRoute: AgentsAgentIdSettingsRoute,
   AgentsAgentIdVariablesRoute: AgentsAgentIdVariablesRoute,
   AgentsAgentIdIndexRoute: AgentsAgentIdIndexRoute,
+  AgentsAgentIdObservabilityRunIdRoute: AgentsAgentIdObservabilityRunIdRoute,
   AgentsAgentIdEvaluationsIndexRoute: AgentsAgentIdEvaluationsIndexRoute,
   AgentsAgentIdTrainingIndexRoute: AgentsAgentIdTrainingIndexRoute,
   AgentsAgentIdTrainingDatasetsDatasetIdRoute:

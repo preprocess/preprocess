@@ -23,6 +23,7 @@ const SURFACES: Partial<Record<keyof FileRoutesById, Surface>> = {
   "/agents/$agentId/evaluations/$suiteId/runs/$runId": "agent_evaluation_run",
   "/agents/$agentId/memories": "agent_memories",
   "/agents/$agentId/observability": "agent_observability",
+  "/agents/$agentId/observability_/$runId": "agent_observability",
   "/agents/$agentId/settings": "agent_settings",
   "/agents/$agentId/training/": "agent_training",
   "/agents/$agentId/training/datasets/$datasetId": "agent_dataset",
@@ -43,7 +44,6 @@ const SURFACES: Partial<Record<keyof FileRoutesById, Surface>> = {
   "/settings/organization/integrations": "developers_integrations",
   "/settings/organization/secrets": "developers_secrets",
   "/settings/organization/observability": "observability",
-  "/settings/organization_/observability/$runId": "observability",
 };
 
 export const surfaceOf = (routeId: string) =>

@@ -512,7 +512,7 @@ const TILE: Record<Tile, { label: string; icon: IconComponent; href: string }> =
     observability: {
       label: "Observability",
       icon: Gauge,
-      href: "/settings/organization/observability",
+      href: "/agents",
     },
     billing: {
       label: "Billing",
