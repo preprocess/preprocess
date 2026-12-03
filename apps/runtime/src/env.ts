@@ -244,13 +244,6 @@ export type Platform = {
     organizationId: string;
     fileId: string;
   }): Promise<{ markdown: string; pages: number; costMicroUsd: number }>;
-  // A case's own file (PRE-211): null for a file of another case or
-  // organization.
-  caseFile(file: {
-    organizationId: string;
-    caseId: string;
-    fileId: string;
-  }): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null>;
   // The case's own files among fileIds in one read, in that order, their
   // bytes one after another in body.
   caseFiles(request: {

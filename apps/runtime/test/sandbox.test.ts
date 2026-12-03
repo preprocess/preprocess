@@ -36,10 +36,6 @@ const runtime = (exports as unknown as { default: unknown }).default as {
   deleteSandboxLayer(organizationId: string, key: string): Promise<boolean>;
 };
 const platform = env.PLATFORM as unknown as {
-  putCaseFile(
-    f: { organizationId: string; caseId: string; fileId: string },
-    text: string,
-  ): Promise<void>;
   sandboxEvents(): Promise<SandboxEvent[]>;
   layerResults(): Promise<
     { deployment: { deploymentId: string }; result: { error?: string } }[]
@@ -234,17 +230,12 @@ const strings = (value: unknown): string[] =>
       : [];
 
 describe("sandbox tools in a case", () => {
-  it("gives the first prompt each file's sandbox path and the text of small text files", async () => {
+  it("gives the first prompt each file's sandbox path and none of its contents", async () => {
     const key = {
       organizationId: "org_sbx",
       agentId: "agt_sbx",
       caseId: "case_files",
     };
-    await platform.putCaseFile({ ...key, fileId: "fil_note" }, "Total: 42 EUR");
-    await platform.putCaseFile(
-      { ...key, fileId: "fil_big" },
-      "never read for the prompt",
-    );
     const view = await run(key, "Check the totals.", {
       input: {
         text: "Check the totals.",
@@ -279,9 +270,7 @@ describe("sandbox tools in a case", () => {
         "Check the totals.",
         "",
         "Files:",
-        '<file name="note.txt" path="/workspace/files/note.txt">',
-        "Total: 42 EUR",
-        "</file>",
+        "- note.txt (text/plain) at /workspace/files/note.txt",
         "- note.txt (application/pdf) at /workspace/files/note-2.txt",
         "- rows.csv (text/csv) at /workspace/files/rows.csv",
       ].join("\n"),

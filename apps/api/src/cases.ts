@@ -454,23 +454,6 @@ export const agentGroups = async (
   }));
 };
 
-// One of a case's files for its agent (PRE-211): the bytes only when the file
-// belongs to that case in that organization, so an agent reaches no other
-// case's files. Null for any other file.
-export const readCaseFile = async (
-  env: Env,
-  file: { organizationId: string; caseId: string; fileId: string },
-) => {
-  const [row] = await withOrg(env, orgId(file.organizationId), (tx) =>
-    tx
-      .select({ r2Key: files.r2Key })
-      .from(files)
-      .where(and(eq(files.id, file.fileId), eq(files.caseId, file.caseId))),
-  );
-  const object = row && (await env.FILES.get(row.r2Key));
-  return object ? { size: object.size, body: object.body } : null;
-};
-
 const READ_AHEAD = 6;
 
 // A case's files for its sandbox in one read (PRE-211): those of fileIds

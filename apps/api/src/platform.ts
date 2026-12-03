@@ -138,17 +138,6 @@ export class Platform extends WorkerEntrypoint<Env> {
     };
   }
 
-  // A case's own file for its agent's prompt and sandbox (PRE-211); null for a
-  // file of another case or organization.
-  async caseFile(file: {
-    organizationId: string;
-    caseId: string;
-    fileId: string;
-  }) {
-    const { readCaseFile } = await import("./cases.ts");
-    return readCaseFile(this.env, file);
-  }
-
   // A case's own files for its sandbox in one read (PRE-211): the ones of
   // fileIds that belong to the case, in that order, their bytes one after
   // another in body.
