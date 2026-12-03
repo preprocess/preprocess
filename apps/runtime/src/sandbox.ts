@@ -249,6 +249,14 @@ export abstract class CaseSandbox extends DurableObject<Env> {
           });
         await this.ctx.storage.put(BACKUP, record);
         if (previous) await backups.delete(previous);
+        await this.env.PLATFORM?.workspaceSaved({
+          organizationId: config.organizationId,
+          agentId: config.agentId,
+          caseId: config.caseId,
+          bytes: record.size,
+        }).catch((error: unknown) =>
+          console.error("the sandbox's saved size was not recorded", error),
+        );
       } while (this.saveAgain);
     };
     this.saving = run()

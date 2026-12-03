@@ -514,6 +514,7 @@ export class CaseRuntime extends DurableObject<Env> {
         ...(this.captureBytes !== undefined && {
           captureBytes: this.captureBytes,
         }),
+        ...this.workspaceBytes(meta),
         ...((event.status === "completed" || event.status === "failed") && {
           stats: this.stats(meta),
         }),
@@ -1933,6 +1934,33 @@ export class CaseRuntime extends DurableObject<Env> {
 
   // The size of the capture this object last stored, which storage counts.
   private captureBytes: number | undefined;
+
+  // The bytes a Computer-mode case's workspace keeps in this object, which
+  // storage counts: each file content it holds outside the case's files
+  // mount, once. The case's files count as documents. None before its first
+  // file tool runs; a Sandbox-mode case's saves report their own size.
+  private workspaceBytes(meta: Meta) {
+    if (meta.manifest.sandbox) return {};
+    const sql = this.ctx.storage.sql;
+    const made = sql
+      .exec(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vfs_blob_bytes'",
+      )
+      .toArray().length;
+    if (!made) return {};
+    return {
+      workspaceBytes: sql
+        .exec<{
+          bytes: number;
+        }>(
+          `SELECT coalesce(sum(length(b.bytes)), 0) AS bytes FROM vfs_blob_bytes b
+           WHERE EXISTS (SELECT 1 FROM vfs_chunks c
+             JOIN vfs_nodes n ON n.inode = c.inode
+             WHERE c.hash = b.hash AND n.mount_root IS NULL)`,
+        )
+        .one().bytes,
+    };
+  }
 
   // Rerun: re-evaluate everything and resume the agent with what changed
   // since its last run (design doc 05). A person's answers stay theirs; the

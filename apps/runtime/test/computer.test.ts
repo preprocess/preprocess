@@ -86,6 +86,13 @@ describe("Computer mode file tools", () => {
         .map((e) => e.data.name),
     ).toEqual(["ls", "read", "write", "write", "read"]);
 
+    // Storage counts what the case wrote to its workspace; its own files
+    // count as documents, not here.
+    const status = view.capture
+      .filter((e) => e.kind === "case.event" && e.data.type === "status")
+      .at(-1);
+    expect(status!.data.workspaceBytes).toBe("Two notes, both short.".length);
+
     // The prompt gave the files' paths in the workspace.
     expect(JSON.stringify(view.capture)).toContain(
       "- notes.txt (text/plain) at /workspace/files/notes.txt",
