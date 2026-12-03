@@ -641,12 +641,14 @@ function TopBar({ appUrl, tree }: { appUrl: string; tree: PageTree.Root }) {
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <Button
-          className="gap-1.5 text-muted-foreground hover:text-foreground"
+          className="pl-3 text-muted-foreground hover:text-foreground"
           render={<a href={supportHref} />}
           variant="ghost"
         >
-          <CircleHelp size={14} />
-          Support
+          <span className="inline-flex items-center gap-1.5">
+            <CircleHelp size={14} />
+            Support
+          </span>
         </Button>
         <GitHubLink />
         <OpenApp appUrl={appUrl} />
