@@ -79,8 +79,9 @@ itself is broken, missing or confusing, such as an error it can't explain or a
 tool that doesn't do what these docs say. It takes a `category` (`bug`, `idea`,
 `question` or `other`) and a `message` of up to 5,000 characters. It can also
 name the `agent` (by id or slug) and the `case` it's about, and the `client`
-sending it. Each API key can send 20 an hour. Don't put secrets or customer data
-in a message.
+sending it. Each API key or person can send 20 an hour. Don't put secrets or
+customer data in a message. On a self-hosted install, feedback is saved in your
+organization and isn't sent to Preprocess.
 
 Some decisions belong to people, so the server leaves them out: approving or
 rejecting, accepting or dismissing a memory rule, and deciding a guardrail
