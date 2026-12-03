@@ -719,8 +719,9 @@ export const creditsRemaining = async (env: Env, org: OrgId) => {
 };
 
 // An Enterprise organization can't be deleted while its contract runs
-// (PRE-203, Chip: "block it until contract ends"). The end is the active
-// subscription's current period end, which for the annual Enterprise plan is
+// (PRE-203, Chip: "block it until contract ends"). An Enterprise subscription
+// that is active, trialing or past due counts as running: a failed payment
+// doesn't end the contract. The end is the subscription's current period end, which for the annual Enterprise plan is
 // the end of the contract year; it is left out when Autumn gives none, or one
 // already past. Once the subscription ends the organization is on no
 // Enterprise plan and deletes like the others.
@@ -744,21 +745,24 @@ export const endBillingForDeletion = async (env: Env, org: string) => {
   const billing = autumn(env);
   if (!billing) return;
   const customer = await billing.customer(org);
+  const enterprise = customer.subscriptions.find(
+    (s) =>
+      s.plan_id === "enterprise" &&
+      (s.status === "active" ||
+        s.status === "trialing" ||
+        s.status === "past_due"),
+  );
+  if (enterprise) {
+    const end = enterprise.current_period_end;
+    throw new EnterpriseDeletion(
+      end && end > Date.now() ? new Date(end) : null,
+    );
+  }
   const plan = readPlan(customer);
   if (plan.started && plan.name === "internal") {
     await billing.endNow(org, "internal");
     console.log("billing: ended Internal for a deleted organization", org);
     return;
-  }
-  if (plan.started && plan.name === "enterprise") {
-    const end = customer.subscriptions.find(
-      (s) =>
-        s.plan_id === "enterprise" &&
-        (s.status === "active" || s.status === "trialing"),
-    )?.current_period_end;
-    throw new EnterpriseDeletion(
-      end && end > Date.now() ? new Date(end) : null,
-    );
   }
   if (!plan.started || plan.name !== "team") return;
   await reportUsage(env, org);

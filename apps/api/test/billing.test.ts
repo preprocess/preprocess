@@ -1803,6 +1803,34 @@ describe("deleting an organization", () => {
     }
   });
 
+  it("refuses to delete an Enterprise organization whose payment is past due", async () => {
+    const kept = await organizationWithAgent("Latepayco");
+    stubAutumn();
+    customer = {
+      subscriptions: [
+        {
+          plan_id: "enterprise",
+          status: "past_due",
+          current_period_end: Date.UTC(2099, 2, 15),
+        },
+      ],
+      flags: {},
+      balances: {},
+    };
+    failUpdate = false;
+    calls = [];
+    const refused = await deleting(kept.owner, kept.org);
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({
+      message:
+        "This organization is on an active Enterprise contract that ends on March 15, 2099, so it can't be deleted yet. To close it sooner, contact support@preprocess.com.",
+    });
+    expect(await exists(kept.org)).toBe(true);
+    expect(calls.filter((c) => c.route !== "customers.get_or_create")).toEqual(
+      [],
+    );
+  });
+
   it("deletes an Enterprise organization once its contract has ended", async () => {
     const gone = await organizationWithAgent("Pastco");
     stubAutumn();
