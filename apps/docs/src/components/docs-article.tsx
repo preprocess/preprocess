@@ -85,14 +85,14 @@ export function DocsArticle({
       <div className="docs-article @container">
         <div
           className={cn(
-            "flex w-full gap-8 px-5 pt-4 pb-8 lg:pt-12 lg:pb-16",
+            "flex w-full gap-8 px-5 pt-4 pb-8 lg:pt-12 lg:pb-16 xl:gap-16",
             layout === "api" ? "lg:px-10" : "lg:pr-12 lg:pl-16",
           )}
         >
           <article
             className={cn(
               "w-full min-w-0",
-              layout === "api" ? "mx-auto max-w-[1048px]" : "max-w-[680px]",
+              layout === "api" ? "mx-auto max-w-[1048px]" : "flex-1",
             )}
           >
             {layout === "home" ? (

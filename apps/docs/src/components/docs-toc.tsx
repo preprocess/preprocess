@@ -32,14 +32,11 @@ function useCurrentSection() {
   return useItems().find((item) => item.active)?.original.title;
 }
 
-// The right column from xl: Copy page, then the page's contents.
+// The right column from xl: the page's contents, then Copy page.
 export function RightColumn() {
   const hasToc = useTOCItems().length > 0;
   return (
-    <div className="flex max-h-full min-h-0 flex-col gap-6">
-      <div className="-ml-3">
-        <CopyPage />
-      </div>
+    <div className="flex max-h-full min-h-0 flex-col">
       {hasToc ? (
         <nav
           aria-label="On this page"
@@ -54,6 +51,9 @@ export function RightColumn() {
           <TOCList />
         </nav>
       ) : null}
+      <div className={cn("-ml-3 shrink-0", hasToc && "mt-4")}>
+        <CopyPage />
+      </div>
     </div>
   );
 }

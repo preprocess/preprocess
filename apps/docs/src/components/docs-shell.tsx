@@ -39,6 +39,7 @@ import {
   ArrowUpRight,
   Braces,
   ChevronRight,
+  CircleHelp,
   FileText,
   Hash,
   Menu,
@@ -614,6 +615,13 @@ function DocsSearch({
   );
 }
 
+// The sidebar, the content column and the right rail sit as one group that
+// centres above groupWidth. The section tabs start where the column does:
+// after the sidebar and one gutter.
+const sidebarWidth = 256;
+const gutter = 64;
+const groupWidth = 1712;
+
 // Wide screens: the lockup, the section tabs and the way into the app on one
 // bar, with no border under it.
 function TopBar({ appUrl, tree }: { appUrl: string; tree: PageTree.Root }) {
@@ -623,13 +631,21 @@ function TopBar({ appUrl, tree }: { appUrl: string; tree: PageTree.Root }) {
         <Wordmark />
         <span className="sr-only">Docs</span>
       </PageLink>
-      <SectionTabs tree={tree} />
+      <div
+        className="absolute top-1/2 -translate-y-1/2"
+        style={{
+          left: `calc(max(0px, (100% - ${groupWidth}px) / 2) + ${sidebarWidth + gutter}px)`,
+        }}
+      >
+        <SectionTabs tree={tree} />
+      </div>
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <Button
-          className="text-muted-foreground hover:text-foreground"
+          className="gap-1.5 text-muted-foreground hover:text-foreground"
           render={<a href={supportHref} />}
           variant="ghost"
         >
+          <CircleHelp size={16} />
           Support
         </Button>
         <GitHubLink />
@@ -828,7 +844,7 @@ export function DocsShell({
               tree={tree}
             />
             <SidebarProvider
-              className="min-h-0 flex-1"
+              className="mx-auto min-h-0 w-full max-w-[1712px] flex-1"
               mobileBreakpoint={1024}
               persist={false}
               shortcut={null}
