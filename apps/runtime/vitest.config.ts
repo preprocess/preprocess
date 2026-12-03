@@ -28,6 +28,7 @@ bundle("../model-stub/src/index.ts", "model-stub.js");
 bundle("test/fixtures/sample-agent.ts", "sample-agent.js");
 bundle("test/fixtures/invoice-agent.ts", "invoice-agent.js");
 bundle("test/fixtures/failing-agent.ts", "failing-agent.js");
+bundle("test/fixtures/turn-limit-agent.ts", "turn-limit-agent.js");
 bundle("test/fixtures/approval-agent.ts", "approval-agent.js");
 bundle("test/fixtures/sandbox-agent.ts", "sandbox-agent.js");
 bundle("test/fixtures/medium-sandbox-agent.ts", "medium-sandbox-agent.js");

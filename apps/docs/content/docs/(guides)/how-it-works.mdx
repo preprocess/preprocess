@@ -97,7 +97,8 @@ required reviews, named checks, and the `success` rule—and sets the case statu
   team handoffs remain.
 - **`waiting`:** a check failed, a field needs human review, an approval is
   pending, or a tool called `ctx.waitOn(...)`.
-- **`failed`:** the run hit an unrecoverable error or exceeded `timeoutSeconds`.
+- **`failed`:** the run hit an unrecoverable error, exceeded `timeoutSeconds`,
+  or reached its `maxTurns` turn limit.
 
 If the case is waiting on a team, it appears in that group's inbox and triggers
 email notifications (unless muted).
