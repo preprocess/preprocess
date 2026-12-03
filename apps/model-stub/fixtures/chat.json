@@ -248,5 +248,66 @@
         "content": "Stub model: the deployment works."
       }
     ]
+  },
+  {
+    "name": "computer-files",
+    "match": "Summarise the case notes",
+    "turns": [
+      {
+        "toolCalls": [
+          {
+            "name": "ls",
+            "arguments": {
+              "path": "/workspace/files"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "read",
+            "arguments": {
+              "path": "/workspace/files/notes.txt"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "write",
+            "arguments": {
+              "path": "/workspace/files/notes.txt",
+              "content": "changed"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "write",
+            "arguments": {
+              "path": "/workspace/out/summary.txt",
+              "content": "Two notes, both short."
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "read",
+            "arguments": {
+              "path": "/workspace/out/summary.txt"
+            }
+          }
+        ]
+      },
+      {
+        "content": "Summarised. Results: {{results}}"
+      }
+    ]
   }
 ]
