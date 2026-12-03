@@ -25,7 +25,6 @@ import { cn } from "@preprocess/ui/lib/utils";
 import type { UIMessage } from "ai";
 import {
   lazy,
-  memo,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -212,6 +211,8 @@ function AssistantMessage({
   );
 }
 
+// Starts the markdown chunk with the chat, so it resolves before hydration.
+void import("../../components/agent-elements/markdown");
 const Markdown = lazy(() =>
   import("../../components/agent-elements/markdown").then((module) => ({
     default: module.Markdown,
@@ -219,11 +220,7 @@ const Markdown = lazy(() =>
 );
 
 /** A message's markdown, which loads as its own chunk on client navigation. */
-const MessageBody = memo(function MessageBody({
-  content,
-}: {
-  content: string;
-}) {
+function MessageBody({ content }: { content: string }) {
   return (
     <Suspense
       fallback={
@@ -236,7 +233,7 @@ const MessageBody = memo(function MessageBody({
       <Markdown content={content} />
     </Suspense>
   );
-});
+}
 
 /** Keeps the newest message in view as the thread grows. */
 function useStickToBottom(...deps: readonly unknown[]) {
