@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
-import { captureKey, type RunCapture } from "./capture.ts";
+import { captureKey, expandContexts, type RunCapture } from "./capture.ts";
 import type { CaseState, CaseView, ReviewNote } from "./case-runtime.ts";
 import { agentWorker, storeBundle, type Bundle } from "./dispatch.ts";
 import type {
@@ -139,7 +139,9 @@ export default class Runtime extends WorkerEntrypoint<Env> {
   // is none. The API reads it here so RUNS keeps one owner.
   async readCapture(c: CaseKey): Promise<RunCapture | null> {
     const object = await this.env.RUNS.get(captureKey(c));
-    return object ? object.json<RunCapture>() : null;
+    if (!object) return null;
+    const capture = await object.json<RunCapture>();
+    return { ...capture, events: expandContexts(capture.events) };
   }
 
   async deleteCase(c: CaseKey) {
