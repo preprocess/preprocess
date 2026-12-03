@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@preprocess/ui/components/table";
+import { cn } from "@preprocess/ui/lib/utils";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -122,14 +123,31 @@ function eventsQuery(filters: Filters, before: number | undefined) {
   return params.toString();
 }
 
-// Scrolls to the event's row in whichever list is showing (the table, or
-// the stacked list on a narrow screen).
-const showEvent = (seq: number) =>
-  [...document.querySelectorAll<HTMLElement>(`[data-event-seq="${seq}"]`)]
-    .find((row) => row.offsetParent !== null)
-    ?.scrollIntoView({ behavior: "smooth", block: "center" });
+// Centres the event's row in whichever list is showing (the table, or the
+// stacked list on a narrow screen) and moves focus to it.
+const showEvent = (seq: number) => {
+  const row = [
+    ...document.querySelectorAll<HTMLElement>(`[data-event-seq="${seq}"]`),
+  ].find((element) => element.offsetParent !== null);
+  if (!row) return;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  row.scrollIntoView({
+    behavior: reduced ? "instant" : "smooth",
+    block: "center",
+  });
+  row.focus({ preventScroll: true });
+};
 
-function Integrity({ organizationId }: { organizationId: string }) {
+const ROW_FOCUS =
+  "outline-none focus-visible:ring-1 focus-visible:ring-(--focus-ring) focus-visible:ring-inset";
+
+function Integrity({
+  onShow,
+  organizationId,
+}: {
+  onShow: (seq: number) => void;
+  organizationId: string;
+}) {
   const last = useQuery(auditVerificationQuery(organizationId)).data;
   return (
     <SettingsRows>
@@ -167,7 +185,7 @@ function Integrity({ organizationId }: { organizationId: string }) {
                     href={`#event-${last.firstBreak.seq}`}
                     onClick={(click) => {
                       click.preventDefault();
-                      showEvent(last.firstBreak!.seq);
+                      onShow(last.firstBreak!.seq);
                     }}
                   >
                     Show event
@@ -260,8 +278,17 @@ function useActors(organizationId: string) {
   return { options, name };
 }
 
-function Events({ organizationId }: { organizationId: string }) {
+function Events({
+  marked,
+  onMark,
+  organizationId,
+}: {
+  marked: number | null;
+  onMark: (seq: number | null) => void;
+  organizationId: string;
+}) {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  useEffect(() => onMark(null), [filters, onMark]);
   const [search, setSearch] = useState("");
   useEffect(() => {
     const timer = setTimeout(
@@ -374,9 +401,16 @@ function Events({ organizationId }: { organizationId: string }) {
                 const at = new Date(event.occurredAt);
                 return (
                   <li
-                    className="flex flex-col gap-0.5 px-5 py-3"
+                    aria-current={event.seq === marked ? "true" : undefined}
+                    className={cn(
+                      "flex flex-col gap-0.5 px-5 py-3",
+                      ROW_FOCUS,
+                      event.seq === marked && "bg-active",
+                    )}
                     data-event-seq={event.seq}
                     key={event.id}
+                    onClick={() => event.seq !== marked && onMark(null)}
+                    tabIndex={-1}
                   >
                     <span className="flex items-baseline justify-between gap-3">
                       <code className="min-w-0 truncate font-mono text-caption text-foreground">
@@ -411,9 +445,16 @@ function Events({ organizationId }: { organizationId: string }) {
               <TableBody>
                 {list.map((event, index) => (
                   <TableRow
+                    aria-current={event.seq === marked ? "true" : undefined}
+                    className={cn(
+                      ROW_FOCUS,
+                      event.seq === marked && "bg-active",
+                    )}
                     data-event-seq={event.seq}
                     index={index}
                     key={event.id}
+                    onClick={() => event.seq !== marked && onMark(null)}
+                    tabIndex={-1}
                   >
                     <TableCell className="text-muted-foreground tabular-nums">
                       <time dateTime={event.occurredAt}>
@@ -466,10 +507,21 @@ function Events({ organizationId }: { organizationId: string }) {
 
 export function AuditLogPanel() {
   const organizationId = useOrganizationId();
+  const [marked, setMarked] = useState<number | null>(null);
   return (
     <SettingsStacked>
-      <Integrity organizationId={organizationId} />
-      <Events organizationId={organizationId} />
+      <Integrity
+        onShow={(seq) => {
+          setMarked(seq);
+          showEvent(seq);
+        }}
+        organizationId={organizationId}
+      />
+      <Events
+        marked={marked}
+        onMark={setMarked}
+        organizationId={organizationId}
+      />
     </SettingsStacked>
   );
 }
