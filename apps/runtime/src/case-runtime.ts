@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { Workspace } from "@cloudflare/computer";
 import {
   createRegistry,
   defineExtension,
@@ -32,8 +33,9 @@ import {
   APPROVAL_TABLES,
   Approvals,
 } from "./approvals.ts";
-import { filePaths, FILES_DIR } from "./case-files.ts";
+import { caseFilesMount, filePaths, FILES_DIR } from "./case-files.ts";
 import { agentWorker } from "./dispatch.ts";
+import { fileTools } from "./file-tools.ts";
 import type {
   CaseEvent,
   CaseFile,
@@ -856,6 +858,32 @@ export class CaseRuntime extends DurableObject<Env> {
       );
   }
 
+  // A Computer-mode case's workspace (PRE-211), in this object's own storage
+  // beside pi's, so deleting the case deletes it. A new one when the case's
+  // files change, since a workspace checks its mounts' versions once.
+  private workspace: { files: string; workspace: Workspace } | undefined;
+
+  private caseWorkspace() {
+    const meta = this.meta()!;
+    const files = meta.input.files ?? [];
+    const key = files.map((f) => f.id).join(",");
+    if (this.workspace?.files !== key)
+      this.workspace = {
+        files: key,
+        workspace: new Workspace({
+          storage: this.ctx.storage,
+          mounts: {
+            [FILES_DIR]: caseFilesMount(this.env.PLATFORM, {
+              organizationId: meta.organizationId,
+              caseId: meta.caseId,
+              files,
+            }),
+          },
+        }),
+      };
+    return this.workspace.workspace;
+  }
+
   private sandboxTools(meta: Meta) {
     const sandbox = meta.manifest.sandbox;
     if (!sandbox) return [];
@@ -1107,8 +1135,14 @@ export class CaseRuntime extends DurableObject<Env> {
       }),
       ...(meta.manifest.searchCases ? [this.searchTool()] : []),
     ];
-    const sandboxTools = this.sandboxTools(meta);
-    if (!schema.enabled) return [...groupTools, ...sandboxTools];
+    // Sandbox mode's tools, or Computer mode's on the case's workspace.
+    const modeTools = meta.manifest.sandbox
+      ? this.sandboxTools(meta)
+      : fileTools(
+          () => this.caseWorkspace(),
+          (kind, data) => this.record(kind, data),
+        );
+    if (!schema.enabled) return [...groupTools, ...modeTools];
 
     const pathsParam = {
       type: "object",
@@ -1118,7 +1152,7 @@ export class CaseRuntime extends DurableObject<Env> {
     };
     return [
       ...groupTools,
-      ...sandboxTools,
+      ...modeTools,
       defineTool({
         name: "schema_overview",
         description:
@@ -1447,8 +1481,7 @@ export class CaseRuntime extends DurableObject<Env> {
 
   // The case's input for the agent's first run. OCR reads the files before
   // the first model call when the agent switched it on; otherwise the agent
-  // learns the files' names, and with a sandbox their paths, and reads them
-  // there. Null when the spending limit halted the
+  // learns the files' names and paths, and reads them there. Null when the spending limit halted the
   // case.
   private async firstPrompt(meta: Meta) {
     const files = meta.input.files ?? [];
@@ -1464,10 +1497,10 @@ export class CaseRuntime extends DurableObject<Env> {
   }
 
   // One file for a prompt: its text by OCR when the agent switched OCR on,
-  // else its name. With a sandbox, also its path there.
+  // else its name, and its path in the sandbox or workspace.
   private async filePart(meta: Meta, file: CaseFile, path: string) {
-    const at = meta.manifest.sandbox ? ` path="${path}"` : "";
-    const named = `- ${file.name} (${file.contentType})${meta.manifest.sandbox ? ` at ${path}` : ""}`;
+    const at = ` path="${path}"`;
+    const named = `- ${file.name} (${file.contentType}) at ${path}`;
     if (!meta.manifest.ocr || !this.env.PLATFORM) return named;
     try {
       const { markdown, pages, costMicroUsd } = await this.env.PLATFORM.ocrFile(
@@ -2180,6 +2213,7 @@ export class CaseRuntime extends DurableObject<Env> {
       await this.sandbox(meta).forget(meta);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    this.workspace = undefined;
   }
 
   state(): CaseState {

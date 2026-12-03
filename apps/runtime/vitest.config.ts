@@ -98,6 +98,7 @@ export default {
 const allowed = new Map();
 const events = [];
 const layers = [];
+const fileReads = [];
 // What \`deploy\` in test/deploy.ts gives each deployment, under a version that
 // moves on every change, as the API's secrets version does.
 const secrets = new Map();
@@ -119,6 +120,17 @@ export class Platform extends WorkerEntrypoint {
     return "ok";
   }
   async ocrFile() { throw new Error("no OCR in the runtime tests"); }
+  // A case's files: each id's bytes are "contents of <id>", and tests read
+  // back what was asked for with caseFileReads().
+  async caseFiles(request) {
+    fileReads.push(request);
+    const bytes = request.fileIds.map((id) => new TextEncoder().encode("contents of " + id));
+    return {
+      files: request.fileIds.map((id, i) => ({ id, size: bytes[i].byteLength })),
+      body: new Blob(bytes).stream(),
+    };
+  }
+  async caseFileReads() { return fileReads; }
   async evalEvent() {}
   // Sandbox lifecycle events, which tests read back with sandboxEvents().
   async sandboxGate(organizationId, size) {

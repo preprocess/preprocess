@@ -1,11 +1,15 @@
 // A case's uploaded files for its agent (PRE-211). A sandbox gets read-only
 // copies at /workspace/files/<name> on its first command, again after each
-// wake, and when files are added. The bytes come from the API, which reads them in the organization's scope and only for the case
+// wake, and when files are added; a Computer-mode workspace gets them at the
+// same paths. The bytes come from the API, which reads them in the organization's scope and only for the case
 // they belong to, so no agent reaches another case's files.
 
-import type { CaseFile } from "./env.ts";
+import type { EagerMount } from "@cloudflare/computer";
 
-export const FILES_DIR = "/workspace/files";
+import type { CaseFile, Env } from "./env.ts";
+
+export const WORKSPACE_DIR = "/workspace";
+export const FILES_DIR = `${WORKSPACE_DIR}/files`;
 
 // Each file's path in a sandbox: its name made safe for one path segment,
 // numbered when two of the case's files share a name. Files only join the end
@@ -31,6 +35,57 @@ export const filePaths = (files: CaseFile[]) => {
   }
   return paths;
 };
+
+// A Computer-mode case's files (PRE-211): read-only at their filePaths in the
+// case's workspace, copied in on the workspace's first use through the same
+// case-scoped read as a sandbox's. The version is the case's file list, so a
+// file added later copies the files in again.
+export const caseFilesMount = (
+  platform: Env["PLATFORM"],
+  c: { organizationId: string; caseId: string; files: CaseFile[] },
+): EagerMount => ({
+  kind: "case-files",
+  strategy: "eager",
+  mode: "read-only",
+  version: c.files.map((f) => f.id).join(","),
+  async materialize(api) {
+    if (c.files.length === 0) return;
+    if (!platform) throw new Error("case files need the platform");
+    const paths = filePaths(c.files);
+    const found = await platform.caseFiles({
+      organizationId: c.organizationId,
+      caseId: c.caseId,
+      fileIds: c.files.map((f) => f.id),
+    });
+    const reader = found.body.getReader();
+    let held: Uint8Array = new Uint8Array(0);
+    try {
+      for (const file of found.files) {
+        let left = file.size;
+        await api.writeFile(
+          paths.get(file.id)!,
+          new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              if (left === 0) return controller.close();
+              if (held.byteLength === 0) {
+                const { value, done } = await reader.read();
+                if (done)
+                  throw new Error(`file ${file.id} ended ${left} bytes early`);
+                held = value;
+              }
+              const chunk = held.subarray(0, left);
+              held = held.subarray(chunk.byteLength);
+              left -= chunk.byteLength;
+              controller.enqueue(chunk);
+            },
+          }),
+        );
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+  },
+});
 
 const encoder = new TextEncoder();
 
