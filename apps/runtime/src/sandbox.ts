@@ -160,12 +160,12 @@ export const sandboxName = (c: {
   caseId: string;
 }) => `${c.organizationId}:${c.agentId}:${c.caseId}`;
 
+// The case whose /workspace a sandbox keeps.
+type CaseRef = { organizationId: string; agentId: string; caseId: string };
+
 // Where a case's saved /workspace lives in BUNDLES.
-const workspacePrefix = (c: {
-  organizationId: string;
-  agentId: string;
-  caseId: string;
-}) => `${c.organizationId}/workspaces/${c.agentId}/${c.caseId}/`;
+const workspacePrefix = (c: CaseRef) =>
+  `${c.organizationId}/workspaces/${c.agentId}/${c.caseId}/`;
 
 type Exports = {
   Outbound(options: { props: OutboundProps }): Fetcher;
@@ -193,7 +193,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     return container;
   }
 
-  private backups(config: SandboxConfig) {
+  private backups(config: CaseRef) {
     return new DirectoryBackup(
       this.container(),
       (this.ctx.exports as unknown as Exports).DirectoryBackupGateway,
@@ -208,7 +208,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
   private saving: Promise<void> | null = null;
   private saveAgain = false;
 
-  private save(config: SandboxConfig) {
+  private save(config: CaseRef) {
     if (this.saving) return void (this.saveAgain = true);
     const container = this.container();
     const backups = this.backups(config);
@@ -759,9 +759,13 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     return { bytes: new TextEncoder().encode(content).byteLength };
   }
 
-  // The case closed: the container goes once its last save is done, and its
-  // interval closes now. The saved /workspace stays for the case's next run.
-  async destroy() {
+  // The case closed: its /workspace is saved once more, for what changed
+  // since the last save (a background job's output), and the container goes
+  // once that save is done; its interval closes now. The saved /workspace
+  // stays for the case's next run. Without the case, as when a start failed,
+  // nothing new is saved.
+  async destroy(closed?: CaseRef) {
+    if (closed && this.ctx.container?.running) this.save(closed);
     await this.saving;
     await this.ctx.storage.delete("sandbox:startedAt");
     if (!this.ctx.container?.running) return this.meter.end("crash");
@@ -778,7 +782,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
   }
 
   // The case was deleted: the container and every save of its /workspace go.
-  async forget(c: { organizationId: string; agentId: string; caseId: string }) {
+  async forget(c: CaseRef) {
     await this.destroy();
     await this.ctx.storage.delete(BACKUP);
     const prefix = workspacePrefix(c);

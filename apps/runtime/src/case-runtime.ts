@@ -807,7 +807,11 @@ export class CaseRuntime extends DurableObject<Env> {
   private async destroySandbox(meta: Meta) {
     if (!meta.manifest.sandbox || meta.eval) return;
     await this.sandbox(meta)
-      .destroy()
+      .destroy({
+        organizationId: meta.organizationId,
+        agentId: meta.agentId,
+        caseId: meta.caseId,
+      })
       .catch((error: unknown) =>
         this.record("platform.error", {
           event: "sandbox.destroy",
