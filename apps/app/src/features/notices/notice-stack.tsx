@@ -121,7 +121,7 @@ function NoticeCard({
                     <TrailingArrow
                       aria-hidden="true"
                       size={12}
-                      strokeWidth={1.5}
+                      strokeWidth={notice.external ? 1.15 : 1.5}
                     />
                   ) : null}
                 </span>
