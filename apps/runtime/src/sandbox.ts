@@ -24,11 +24,17 @@ import {
   type DirectoryBackupRecord,
 } from "@cloudflare/sandbox";
 import { initLogs, wideEvent } from "@preprocess/logs";
-import { CHECK_MS, SandboxMeter, type SandboxOwner } from "@preprocess/sandbox";
-import type {
-  SandboxManifest,
-  SandboxPreset,
-  SandboxSize,
+import {
+  CHECK_MS,
+  SandboxMeter,
+  type SandboxEvent,
+  type SandboxOwner,
+} from "@preprocess/sandbox";
+import {
+  SANDBOX_IDLE_MINUTES,
+  type SandboxManifest,
+  type SandboxPreset,
+  type SandboxSize,
 } from "@preprocess/sdk/protocol";
 import { DurableObject } from "cloudflare:workers";
 
@@ -872,7 +878,26 @@ export abstract class CaseSandbox extends DurableObject<Env> {
         await this.env.PLATFORM?.sandboxLayerBuilt({ deployment, result });
       return;
     }
-    const idle = await this.ctx.storage.get<Idle>("sandbox:idle");
+    let idle = await this.ctx.storage.get<Idle>("sandbox:idle");
+    // A case container started before idle sleep shipped has no record, nor
+    // its agent's idle minutes: its idle time starts now, at the default.
+    const open = idle
+      ? undefined
+      : await this.ctx.storage.get<Omit<SandboxEvent, "type" | "at">>(
+          "sandbox:open",
+        );
+    if (open?.kind === "case" && open.agent && open.caseId) {
+      idle = {
+        case: {
+          organizationId: open.organizationId,
+          agentId: open.agent,
+          caseId: open.caseId,
+        },
+        ms: SANDBOX_IDLE_MINUTES.default * 60_000,
+        at: Date.now(),
+      };
+      await this.ctx.storage.put<Idle>("sandbox:idle", idle);
+    }
     if (idle && !this.busy && Date.now() - idle.at >= idle.ms)
       await this.stop("sleep", idle.case);
     await this.meter.check(this.ctx.container?.running ?? false);

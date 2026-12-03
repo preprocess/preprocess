@@ -192,6 +192,38 @@ describe("sandbox metering", () => {
     expect((await reported(key)).at(-1)?.type).toBe("crash");
   });
 
+  it("starts the idle time of a container started before idle sleep", async () => {
+    const key = {
+      organizationId: "org_sbx",
+      agentId: "agt_sbx",
+      caseId: "case_unrecorded",
+    };
+    await runInDurableObject(
+      env.SANDBOX_SMALL.getByName(sandboxName(key)),
+      async (sandbox, state) => {
+        await new SandboxMeter(state, env.PLATFORM).begin(
+          {
+            organizationId: key.organizationId,
+            agent: key.agentId,
+            caseId: key.caseId,
+          },
+          "case",
+          "small",
+        );
+        const before = Date.now();
+        await sandbox.alarm();
+        const idle = await state.storage.get<{
+          case: CaseKey;
+          ms: number;
+          at: number;
+        }>("sandbox:idle");
+        expect(idle?.case).toEqual(key);
+        expect(idle?.ms).toBe(5 * 60_000);
+        expect(idle?.at).toBeGreaterThanOrEqual(before);
+      },
+    );
+  });
+
   it("keeps a sandbox awake while a call runs or before its idle time", async () => {
     const key = {
       organizationId: "org_sbx",
