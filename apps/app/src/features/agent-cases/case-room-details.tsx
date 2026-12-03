@@ -11,8 +11,7 @@ import {
   assigneesLabel,
 } from "./assignee-stack";
 import { CaseStatusIcon } from "./case-status-icon";
-import { HALT_REASONS } from "./case-room-state";
-import { groupName } from "./case-room-review";
+import { groupName, HALT_REASONS } from "./case-room-state";
 import { useCaseWork } from "./case-work-context";
 
 /** The open case, for views deep in the workspace panes. */

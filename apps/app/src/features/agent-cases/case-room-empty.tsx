@@ -10,7 +10,7 @@ import {
 
 import { ReviewTabArt, RunTabArt } from "../../components/empty-art";
 
-import type { INPUT_TAB } from "./case-input-workspace";
+import type { INPUT_TAB } from "./case-input-tabs";
 import type { RoomViewId } from "./case-room-tabs";
 
 export type CaseRoomEmptyViewId = Exclude<RoomViewId, typeof INPUT_TAB>;

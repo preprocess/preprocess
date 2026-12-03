@@ -38,6 +38,8 @@ function AgentCasesPage() {
   useEffect(() => {
     const idle = window.requestIdleCallback(() => {
       void import("./$caseId");
+      void import("../../../../features/agent-cases/case-input-workspace");
+      void import("../../../../components/agent-elements/markdown");
     });
     return () => window.cancelIdleCallback(idle);
   }, []);

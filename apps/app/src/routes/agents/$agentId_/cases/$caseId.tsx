@@ -23,7 +23,6 @@ import {
   useAuth,
   useOrganizationId,
 } from "../../../../features/auth/auth-context";
-import { FLUE_LAB_INPUT_SAMPLES } from "../../../../features/agent-cases/flue-lab-input-samples";
 import { currentScenario } from "../../../../scenarios/current-scenario";
 import { useOrgCases } from "../../../../features/agent-cases/live-cases";
 import {
@@ -51,7 +50,15 @@ export const Route = createFileRoute("/agents/$agentId_/cases/$caseId")({
   loader: async ({ params }) => {
     const page = await loadCaseRoomPage(params.agentId, params.caseId);
     if (!page.agent) throw notFound();
-    return { ...page, agent: page.agent };
+    // Seeded input so the viewers are exercisable, for seeded cases only.
+    // Builds outside dev load none.
+    const inputSamples =
+      import.meta.env.DEV && currentScenario()["case-work"] !== "live"
+        ? (
+            await import("../../../../features/agent-cases/flue-lab-input-samples")
+          ).FLUE_LAB_INPUT_SAMPLES
+        : undefined;
+    return { ...page, agent: page.agent, inputSamples };
   },
   component: AgentCasePage,
   errorComponent: CaseLinkNotValid,
@@ -72,6 +79,7 @@ function AgentCasePage() {
     directory,
     seed,
     seeded,
+    inputSamples,
   } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
   const settledAgent = useSettled(agentRead);
@@ -135,13 +143,7 @@ function AgentCasePage() {
       caseItem={item}
       caseRef={caseRef}
       initialView={view}
-      // Seeded input so the viewers are exercisable, for seeded cases only.
-      // Builds outside dev serve none.
-      inputSamples={
-        import.meta.env.DEV && currentScenario()["case-work"] !== "live"
-          ? FLUE_LAB_INPUT_SAMPLES
-          : undefined
-      }
+      inputSamples={inputSamples}
       neighbors={neighbors}
       work={
         room
