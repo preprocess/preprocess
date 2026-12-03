@@ -23,15 +23,9 @@ import type { IconName } from "@preprocess/ui/lib/icon-context";
 import { User } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import type { UIMessage } from "ai";
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { Markdown } from "../../components/agent-elements/markdown";
 import { ChatEmpty } from "../../components/chat-empty";
 import { PreprocessMark } from "../../components/preprocess-mark";
 import { useAuth } from "../auth/auth-context";
@@ -39,7 +33,6 @@ import { currentScenario } from "../../scenarios/current-scenario";
 import type { RoomMessage } from "./case-room-state";
 import { caseRoomTranscript, seededReply } from "./case-room-transcripts";
 import { CaseWorkSkeleton } from "./case-room-skeleton";
-import { SkeletonLine } from "../settings/kit";
 import { useCaseWork, useCaseWorkPending } from "./case-work-context";
 
 const REPLY_DELAY_MS = 700;
@@ -204,32 +197,10 @@ function AssistantMessage({
           continued={continued && steps.length === 0}
           from="assistant"
         >
-          <MessageBody content={text} />
+          <Markdown content={text} />
         </ChatMessage>
       ) : null}
     </div>
-  );
-}
-
-const Markdown = lazy(() =>
-  import("../../components/agent-elements/markdown").then((module) => ({
-    default: module.Markdown,
-  })),
-);
-
-/** A message's markdown, which loads as its own chunk on client navigation. */
-function MessageBody({ content }: { content: string }) {
-  return (
-    <Suspense
-      fallback={
-        <div aria-busy="true" className="flex flex-col gap-2 py-1">
-          <SkeletonLine width={260} />
-          <SkeletonLine width={180} />
-        </div>
-      }
-    >
-      <Markdown content={content} />
-    </Suspense>
   );
 }
 
@@ -303,7 +274,7 @@ function ThreadEntry({
       continued={continued}
       from="assistant"
     >
-      <MessageBody content={message.text} />
+      <Markdown content={message.text} />
     </ChatMessage>
   );
 }
@@ -398,20 +369,8 @@ export function CaseRoomChat({ className }: Readonly<{ className?: string }>) {
   const work = useCaseWork();
   if (useCaseWorkPending())
     return (
-      <div className={cn("flex h-full min-h-0 flex-col", className)}>
-        <div className="min-h-0 flex-1">
-          <CaseWorkSkeleton shape="thread" />
-        </div>
-        <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-1 px-3 pb-3">
-          <InputMessage
-            disabled
-            onSend={() => undefined}
-            onValueChange={() => undefined}
-            placeholder="Write to the case thread; @mention a group to notify it"
-            status="idle"
-            value=""
-          />
-        </div>
+      <div className={className}>
+        <CaseWorkSkeleton shape="thread" />
       </div>
     );
   if (work && currentScenario()["case-work"] === "live")

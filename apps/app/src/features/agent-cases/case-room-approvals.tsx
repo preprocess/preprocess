@@ -11,8 +11,8 @@ import {
   type ApprovalDecision,
   type CaseRoomState,
   type RoomApproval,
-  groupName,
 } from "./case-room-state";
+import { groupName } from "./case-room-review";
 import type { CaseWorkActions } from "./case-work-context";
 import {
   ValidatedField,

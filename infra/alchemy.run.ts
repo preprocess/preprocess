@@ -389,9 +389,7 @@ export default Alchemy.Stack(
         // Flags on for test organizations only (stages.ts); never on a
         // self-hosted install.
         ...(region &&
-          flagOrgs[preview ? "preview" : stage] && {
-            FLAG_ORGS: JSON.stringify(flagOrgs[preview ? "preview" : stage]),
-          }),
+          flagOrgs[stage] && { FLAG_ORGS: JSON.stringify(flagOrgs[stage]) }),
         // Our status page; a self-hosted install links none (spec 16).
         ...(!selfHost && { STATUS_URL: publicStatusUrl }),
         // Shows the Google button; the API holds the secret.

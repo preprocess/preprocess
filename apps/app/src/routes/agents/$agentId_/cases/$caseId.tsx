@@ -23,6 +23,7 @@ import {
   useAuth,
   useOrganizationId,
 } from "../../../../features/auth/auth-context";
+import { FLUE_LAB_INPUT_SAMPLES } from "../../../../features/agent-cases/flue-lab-input-samples";
 import { currentScenario } from "../../../../scenarios/current-scenario";
 import { useOrgCases } from "../../../../features/agent-cases/live-cases";
 import {
@@ -50,15 +51,7 @@ export const Route = createFileRoute("/agents/$agentId_/cases/$caseId")({
   loader: async ({ params }) => {
     const page = await loadCaseRoomPage(params.agentId, params.caseId);
     if (!page.agent) throw notFound();
-    // Seeded input so the viewers are exercisable, for seeded cases only.
-    // Builds outside dev load none.
-    const inputSamples =
-      import.meta.env.DEV && currentScenario()["case-work"] !== "live"
-        ? (
-            await import("../../../../features/agent-cases/flue-lab-input-samples")
-          ).FLUE_LAB_INPUT_SAMPLES
-        : undefined;
-    return { ...page, agent: page.agent, inputSamples };
+    return { ...page, agent: page.agent };
   },
   component: AgentCasePage,
   errorComponent: CaseLinkNotValid,
@@ -69,24 +62,16 @@ function AgentCasePage() {
   const caseRef = Route.useParams();
   const { view } = Route.useSearch();
   const {
-    agent: loadedAgent,
-    agentPending: agentPendingLoad,
-    agentRead,
+    agent,
     room: roomPromise,
     work: loadedWork,
-    access: accessRead,
-    files: filesRead,
+    access,
+    files,
     directory,
     seed,
     seeded,
-    inputSamples,
   } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
-  const settledAgent = useSettled(agentRead);
-  const agent = settledAgent ?? loadedAgent;
-  const agentPending = Boolean(agentPendingLoad) && settledAgent === null;
-  const access = useSettled(accessRead);
-  const files = useSettled(filesRead) ?? [];
   const router = useRouter();
   const { organizationId } = useAuth();
   const { agentId, caseId } = caseRef;
@@ -118,14 +103,13 @@ function AgentCasePage() {
     return value;
   };
   const setStatus = orgCaseStatusSetter();
-  const canWork = access?.startAgents.includes(agentId) ?? false;
+  const canWork = access.startAgents.includes(agentId);
 
   return (
     <AgentCaseRoom
       agent={agent}
-      agentPending={agentPending}
       assign={
-        access?.canAssign && item
+        access.canAssign && item
           ? {
               candidates: assigneeCandidates,
               save: (ids) => refresh(setCaseAssignees(item, ids)),
@@ -143,7 +127,13 @@ function AgentCasePage() {
       caseItem={item}
       caseRef={caseRef}
       initialView={view}
-      inputSamples={inputSamples}
+      // Seeded input so the viewers are exercisable, for seeded cases only.
+      // Builds outside dev serve none.
+      inputSamples={
+        import.meta.env.DEV && currentScenario()["case-work"] !== "live"
+          ? FLUE_LAB_INPUT_SAMPLES
+          : undefined
+      }
       neighbors={neighbors}
       work={
         room
@@ -161,34 +151,6 @@ function AgentCasePage() {
       }
     />
   );
-}
-
-/**
- * A loader value that may still be on its way (the case room shell). Null
- * until the promise it came from settles; a failed read stays null, so the
- * room keeps its controls off.
- */
-function useSettled<T>(value: T | Promise<T>): T | null {
-  const promise = value instanceof Promise ? value : null;
-  const [settled, setSettled] = useState<{
-    promise: Promise<T>;
-    value: T;
-  } | null>(null);
-  useEffect(() => {
-    if (!promise) return;
-    let current = true;
-    promise.then(
-      (read) => {
-        if (current) setSettled({ promise, value: read });
-      },
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [promise]);
-  if (!promise) return value as T;
-  return settled?.promise === promise ? settled.value : null;
 }
 
 type Settled = { room?: CaseRoomState; error?: Error };

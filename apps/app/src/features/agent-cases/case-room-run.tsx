@@ -12,11 +12,8 @@ import { useCaseRuns } from "../observability/observability-api";
 import { BUILDER_ROLES } from "../settings/settings-nav";
 import { useSettingsRole } from "../settings/use-role";
 
-import {
-  groupName,
-  type CaseRoomState,
-  type RoomMessage,
-} from "./case-room-state";
+import type { CaseRoomState, RoomMessage } from "./case-room-state";
+import { groupName } from "./case-room-review";
 import { CaseWorkSkeleton } from "./case-room-skeleton";
 import { useCaseWork, useCaseWorkPending } from "./case-work-context";
 

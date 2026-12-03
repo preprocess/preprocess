@@ -18,8 +18,6 @@ import { cn } from "@preprocess/ui/lib/utils";
 import { ScriptOnce } from "@tanstack/react-router";
 import { animate, motion, type AnimationPlaybackControls } from "motion/react";
 import {
-  lazy,
-  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -32,8 +30,13 @@ import { flushSync } from "react-dom";
 import type { AgentCaseRef } from "./agent-case-ref";
 import type { Case, CaseStatus } from "./case";
 import { CaseRoomChat } from "./case-room-chat";
-import type { CaseFiles } from "./case-input-workspace";
-import { INPUT_TAB, useCaseFileTabs } from "./case-input-tabs";
+import {
+  CaseInputPane,
+  CaseInputWorkspace,
+  INPUT_TAB,
+  type CaseFiles,
+  useCaseFileTabs,
+} from "./case-input-workspace";
 import { CaseRoomViewEmpty, type CaseRoomEmptyViewId } from "./case-room-empty";
 import {
   CHAT_VIEW,
@@ -51,8 +54,9 @@ import {
 } from "./case-room-tabs";
 import { CaseRoomDetails, CaseRecordContext } from "./case-room-details";
 import { CaseRoomHeader } from "./case-room-header";
-import { CaseWorkSkeleton } from "./case-room-skeleton";
-import { hasReview, type CaseRoomState } from "./case-room-state";
+import { CaseRoomReview, hasReview } from "./case-room-review";
+import { CaseRoomRun } from "./case-room-run";
+import type { CaseRoomState } from "./case-room-state";
 import {
   CaseWorkContext,
   CaseWorkPendingContext,
@@ -85,8 +89,6 @@ export type AgentCaseRoomProps = {
   readonly work?: { room: CaseRoomState; actions: CaseWorkActions } | null;
   /** True while the work is still on its way: its views show their skeleton. */
   readonly workPending?: boolean;
-  /** True while the agent's deployment line waits on the agent's read. */
-  readonly agentPending?: boolean;
 };
 
 const CHAT_PANEL_SIZE_STORAGE_KEY = "preprocess-agent-case-chat-panel-size";
@@ -94,27 +96,6 @@ const DEFAULT_CHAT_PANEL_SIZE = 520;
 const MIN_CHAT_PANEL_SIZE = 320;
 /** Room for the workspace's Input, Review and Run tabs and its pane buttons. */
 const MIN_WORKSPACE_PANEL_SIZE = 400;
-
-const CaseInputWorkspace = lazy(() =>
-  import("./case-input-workspace").then((module) => ({
-    default: module.CaseInputWorkspace,
-  })),
-);
-const CaseInputPane = lazy(() =>
-  import("./case-input-workspace").then((module) => ({
-    default: module.CaseInputPane,
-  })),
-);
-const CaseRoomReview = lazy(() =>
-  import("./case-room-review").then((module) => ({
-    default: module.CaseRoomReview,
-  })),
-);
-const CaseRoomRun = lazy(() =>
-  import("./case-room-run").then((module) => ({
-    default: module.CaseRoomRun,
-  })),
-);
 
 function readStoredChatPanelSize(): number {
   if (typeof window === "undefined") return DEFAULT_CHAT_PANEL_SIZE;
@@ -269,9 +250,7 @@ function CaseWorkspacePane({
         ))}
         {emptyViewId && hasContent(emptyViewId) ? (
           <div className="absolute inset-0 flex flex-col">
-            <Suspense fallback={<CaseWorkSkeleton shape="rows" />}>
-              {emptyViewId === "review" ? <CaseRoomReview /> : <CaseRoomRun />}
-            </Suspense>
+            {emptyViewId === "review" ? <CaseRoomReview /> : <CaseRoomRun />}
           </div>
         ) : null}
         <div
@@ -279,12 +258,10 @@ function CaseWorkspacePane({
             emptyViewId ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"
           }
         >
-          <Suspense fallback={<CaseWorkSkeleton shape="rows" />}>
-            <CaseInputPane
-              id={workspaceActiveIdOf(pane.selectedId)}
-              idPrefix={idPrefix}
-            />
-          </Suspense>
+          <CaseInputPane
+            id={workspaceActiveIdOf(pane.selectedId)}
+            idPrefix={idPrefix}
+          />
         </div>
       </div>
     </div>
@@ -303,7 +280,6 @@ export function AgentCaseRoom({
   initialView,
   work = null,
   workPending = false,
-  agentPending = false,
 }: AgentCaseRoomProps) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isChatSelected, setIsChatSelected] = useState(false);
@@ -599,11 +575,7 @@ export function AgentCaseRoom({
               onToggleDetails={() => setIsDetailsOpen((open) => !open)}
             />
             <div className="flex min-h-0 flex-1">
-              <AgentSectionNav
-                agent={agent}
-                deploymentPending={agentPending}
-                section="cases"
-              />
+              <AgentSectionNav agent={agent} section="cases" />
               <ResizablePanelGroup
                 className="min-h-0 min-w-0 flex-1 @max-[941px]/case-room:flex-col!"
                 orientation="horizontal"
@@ -622,103 +594,98 @@ export function AgentCaseRoom({
                   suppressHydrationWarning
                 >
                   <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface-2">
-                    <Suspense fallback={<CaseWorkSkeleton shape="rows" />}>
-                      <CaseInputWorkspace
-                        caseFiles={caseFiles}
-                        idPrefix={idPrefix}
-                        onOpenItem={openFileInFocusedPane}
-                        onOpenItemInBackground={openFileInFocusedPaneBackground}
-                        onOpenItemInOtherPane={openFileInOtherPane}
-                        samples={inputSamples}
-                      >
-                        {isSplit && side ? (
-                          <ResizablePanelGroup
-                            className="min-h-0 flex-1"
-                            orientation="horizontal"
+                    <CaseInputWorkspace
+                      caseFiles={caseFiles}
+                      idPrefix={idPrefix}
+                      onOpenItem={openFileInFocusedPane}
+                      onOpenItemInBackground={openFileInFocusedPaneBackground}
+                      onOpenItemInOtherPane={openFileInOtherPane}
+                      samples={inputSamples}
+                    >
+                      {isSplit && side ? (
+                        <ResizablePanelGroup
+                          className="min-h-0 flex-1"
+                          orientation="horizontal"
+                        >
+                          <ResizablePanel
+                            className="min-h-0 min-w-0"
+                            data-room-pane="fill"
+                            minSize={160}
                           >
-                            <ResizablePanel
-                              className="min-h-0 min-w-0"
-                              data-room-pane="fill"
-                              minSize={160}
-                            >
-                              <CaseWorkspacePane
-                                chatSelected={isChatSelected}
-                                focused={focusedPane === "main"}
-                                idPrefix={`${idPrefix}-main`}
-                                label="Main case views"
-                                name="main"
-                                onCloseFile={(id) => closePaneFile("main", id)}
-                                onFocus={() => setFocusedPane("main")}
-                                onReorderFiles={(ids) =>
-                                  setMain((current) => ({
-                                    ...current,
-                                    openIds: ids,
-                                  }))
-                                }
-                                onSelect={selectMainView}
-                                onTransferFile={(id, from, index) =>
-                                  transferFile(from, "main", id, index)
-                                }
-                                pane={main}
-                                toolbar={roomToolbar(
-                                  "@min-[941px]/case-room:hidden",
-                                )}
-                              />
-                            </ResizablePanel>
-                            <ResizableHandle
-                              aria-label="Resize split panel"
-                              className="@max-[941px]/case-room:hidden"
+                            <CaseWorkspacePane
+                              chatSelected={isChatSelected}
+                              focused={focusedPane === "main"}
+                              idPrefix={`${idPrefix}-main`}
+                              label="Main case views"
+                              name="main"
+                              onCloseFile={(id) => closePaneFile("main", id)}
+                              onFocus={() => setFocusedPane("main")}
+                              onReorderFiles={(ids) =>
+                                setMain((current) => ({
+                                  ...current,
+                                  openIds: ids,
+                                }))
+                              }
+                              onSelect={selectMainView}
+                              onTransferFile={(id, from, index) =>
+                                transferFile(from, "main", id, index)
+                              }
+                              pane={main}
+                              toolbar={roomToolbar(
+                                "@min-[941px]/case-room:hidden",
+                              )}
                             />
-                            <ResizablePanel
-                              className="min-h-0 min-w-0"
-                              data-room-pane="hidden"
-                              minSize={160}
-                            >
-                              <CaseWorkspacePane
-                                focused={focusedPane === "side"}
-                                idPrefix={`${idPrefix}-side`}
-                                label="Split case views"
-                                name="side"
-                                onCloseFile={(id) => closePaneFile("side", id)}
-                                onFocus={() => setFocusedPane("side")}
-                                onReorderFiles={(ids) =>
-                                  setSide((current) =>
-                                    current
-                                      ? { ...current, openIds: ids }
-                                      : current,
-                                  )
-                                }
-                                onSelect={(id) => selectTab("side", id)}
-                                onTransferFile={(id, from, index) =>
-                                  transferFile(from, "side", id, index)
-                                }
-                                pane={side}
-                                toolbar={roomToolbar()}
-                              />
-                            </ResizablePanel>
-                          </ResizablePanelGroup>
-                        ) : (
-                          <CaseWorkspacePane
-                            chatSelected={isChatSelected}
-                            focused={false}
-                            idPrefix={`${idPrefix}-main`}
-                            label="Case views"
-                            name="main"
-                            onCloseFile={(id) => closePaneFile("main", id)}
-                            onFocus={() => setFocusedPane("main")}
-                            onReorderFiles={(ids) =>
-                              setMain((current) => ({
-                                ...current,
-                                openIds: ids,
-                              }))
-                            }
-                            onSelect={selectMainView}
-                            pane={main}
-                            toolbar={roomToolbar()}
+                          </ResizablePanel>
+                          <ResizableHandle
+                            aria-label="Resize split panel"
+                            className="@max-[941px]/case-room:hidden"
                           />
-                        )}
-                      </CaseInputWorkspace>
-                    </Suspense>
+                          <ResizablePanel
+                            className="min-h-0 min-w-0"
+                            data-room-pane="hidden"
+                            minSize={160}
+                          >
+                            <CaseWorkspacePane
+                              focused={focusedPane === "side"}
+                              idPrefix={`${idPrefix}-side`}
+                              label="Split case views"
+                              name="side"
+                              onCloseFile={(id) => closePaneFile("side", id)}
+                              onFocus={() => setFocusedPane("side")}
+                              onReorderFiles={(ids) =>
+                                setSide((current) =>
+                                  current
+                                    ? { ...current, openIds: ids }
+                                    : current,
+                                )
+                              }
+                              onSelect={(id) => selectTab("side", id)}
+                              onTransferFile={(id, from, index) =>
+                                transferFile(from, "side", id, index)
+                              }
+                              pane={side}
+                              toolbar={roomToolbar()}
+                            />
+                          </ResizablePanel>
+                        </ResizablePanelGroup>
+                      ) : (
+                        <CaseWorkspacePane
+                          chatSelected={isChatSelected}
+                          focused={false}
+                          idPrefix={`${idPrefix}-main`}
+                          label="Case views"
+                          name="main"
+                          onCloseFile={(id) => closePaneFile("main", id)}
+                          onFocus={() => setFocusedPane("main")}
+                          onReorderFiles={(ids) =>
+                            setMain((current) => ({ ...current, openIds: ids }))
+                          }
+                          onSelect={selectMainView}
+                          pane={main}
+                          toolbar={roomToolbar()}
+                        />
+                      )}
+                    </CaseInputWorkspace>
                   </div>
                 </ResizablePanel>
                 {caseItem && isDetailsOpen ? (

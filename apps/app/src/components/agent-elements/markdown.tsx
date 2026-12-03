@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Streamdown, type AnimateOptions, type Components } from "streamdown";
+import { createCodePlugin } from "@streamdown/code";
 import { ScrollArea } from "@preprocess/ui/components/scroll-area";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { cn } from "./utils/cn";
@@ -59,30 +59,9 @@ export type MarkdownProps = {
   isAnimating?: boolean;
 };
 
-type CodePlugin = { code: never };
-
-/**
- * Shiki ships as its own chunk. Code blocks render as Streamdown's plain
- * text until it arrives, and the chunk loads when the browser is idle.
- */
-let codePlugin: Promise<CodePlugin> | undefined;
-function loadCodePlugin(): Promise<CodePlugin> {
-  codePlugin ??= import("@streamdown/code").then((module) => ({
-    code: module.createCodePlugin({
-      themes: ["github-light", "github-dark"],
-    }) as never,
-  }));
-  return codePlugin;
-}
-
-if (typeof window !== "undefined") {
-  const preload = () => void loadCodePlugin();
-  if (typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(preload);
-  } else {
-    window.setTimeout(preload, 1000);
-  }
-}
+const code = createCodePlugin({
+  themes: ["github-light", "github-dark"],
+});
 
 // Hoisted so Streamdown can memoize blocks across streaming updates.
 const markdownComponents: Components = {
@@ -230,6 +209,8 @@ const markdownComponents: Components = {
   ),
 };
 
+const codePlugins = { code: code as never };
+
 export function Markdown({
   content,
   className,
@@ -238,18 +219,6 @@ export function Markdown({
   const safeContent = normalizeCodeFenceLanguages(
     fixNumberedListBreaks(content),
   );
-  // Undefined on the server and in the first client render, so both render
-  // the plain code blocks and hydration matches.
-  const [plugins, setPlugins] = useState<CodePlugin | undefined>(undefined);
-  useEffect(() => {
-    let mounted = true;
-    void loadCodePlugin().then((loaded) => {
-      if (mounted) setPlugins(loaded);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   return (
     <div
@@ -264,7 +233,7 @@ export function Markdown({
         animated={streamAnimation}
         components={markdownComponents}
         // @streamdown/code and streamdown ship mismatched HighlightOptions.
-        plugins={plugins}
+        plugins={codePlugins}
         mode={isAnimating ? "streaming" : "static"}
         isAnimating={isAnimating}
         caret={isAnimating ? "block" : undefined}

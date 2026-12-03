@@ -1,7 +1,7 @@
 // Case sandboxes (spec 3 and 16a): the sandbox reports its awake intervals
 // through SandboxMeter, which the API times and bills (apps/api/test/
 // sandbox.test.ts covers sleep, destroy, crash and silence there); the case's
-// close and the lifetime cap end the interval; the size guardrail holds at run
+// close and idle sleep end the interval; the size guardrail holds at run
 // time; and an eval case returns the source case's captured results without
 // starting a sandbox.
 
@@ -20,7 +20,7 @@ import {
   ownsLayer,
   type LayerJob,
 } from "../src/layers.ts";
-import { LIFETIME_MS, sandboxName } from "../src/sandbox.ts";
+import { sandboxName } from "../src/sandbox.ts";
 import { deploy } from "./deploy.ts";
 // Bundled by vitest.config.ts, as the deploy command uploads it.
 import mediumSandboxAgent from "./dist/medium-sandbox-agent.js?raw";
@@ -48,11 +48,16 @@ const reported = async (key: CaseKey) =>
 // A small sandbox whose interval is open, as a first sandbox call leaves it.
 // Tests have no container, so every stop the sandbox finds is one it did not
 // see: the API closes those at the last heartbeat.
-const awake = (key: CaseKey, startedAt = Date.now(), requestedAt?: Date) =>
+const IDLE_MS = 5 * 60_000;
+const awake = (key: CaseKey, usedAt = Date.now(), requestedAt?: Date) =>
   runInDurableObject(
     env.SANDBOX_SMALL.getByName(sandboxName(key)),
     async (_, state) => {
-      await state.storage.put("sandbox:startedAt", startedAt);
+      await state.storage.put("sandbox:idle", {
+        case: key,
+        ms: IDLE_MS,
+        at: usedAt,
+      });
       await new SandboxMeter(state, env.PLATFORM).begin(
         {
           organizationId: key.organizationId,
@@ -168,22 +173,80 @@ describe("sandbox metering", () => {
     ]);
   });
 
-  it("ends a sandbox at its lifetime cap", async () => {
+  it("ends a sandbox idle for its idle time", async () => {
     const key = {
       organizationId: "org_sbx",
       agentId: "agt_sbx",
-      caseId: "case_lifetime",
+      caseId: "case_idle",
     };
-    await awake(key, Date.now() - LIFETIME_MS);
+    await awake(key, Date.now() - IDLE_MS);
     await runInDurableObject(
       env.SANDBOX_SMALL.getByName(sandboxName(key)),
       async (sandbox, state) => {
         await sandbox.alarm();
         expect(await state.storage.get("sandbox:open")).toBeUndefined();
+        expect(await state.storage.get("sandbox:idle")).toBeUndefined();
         expect(await state.storage.getAlarm()).toBeNull();
       },
     );
     expect((await reported(key)).at(-1)?.type).toBe("crash");
+  });
+
+  it("starts the idle time of a container started before idle sleep", async () => {
+    const key = {
+      organizationId: "org_sbx",
+      agentId: "agt_sbx",
+      caseId: "case_unrecorded",
+    };
+    await runInDurableObject(
+      env.SANDBOX_SMALL.getByName(sandboxName(key)),
+      async (sandbox, state) => {
+        await new SandboxMeter(state, env.PLATFORM).begin(
+          {
+            organizationId: key.organizationId,
+            agent: key.agentId,
+            caseId: key.caseId,
+          },
+          "case",
+          "small",
+        );
+        const before = Date.now();
+        await sandbox.alarm();
+        const idle = await state.storage.get<{
+          case: CaseKey;
+          ms: number;
+          at: number;
+        }>("sandbox:idle");
+        expect(idle?.case).toEqual(key);
+        expect(idle?.ms).toBe(5 * 60_000);
+        expect(idle?.at).toBeGreaterThanOrEqual(before);
+      },
+    );
+  });
+
+  it("keeps a sandbox awake while a call runs or before its idle time", async () => {
+    const key = {
+      organizationId: "org_sbx",
+      agentId: "agt_sbx",
+      caseId: "case_busy",
+    };
+    await awake(key, Date.now() - IDLE_MS);
+    await runInDurableObject(
+      env.SANDBOX_SMALL.getByName(sandboxName(key)),
+      async (sandbox, state) => {
+        (sandbox as unknown as { busy: number }).busy = 1;
+        await sandbox.alarm();
+        expect(await state.storage.get("sandbox:idle")).toBeDefined();
+        (sandbox as unknown as { busy: number }).busy = 0;
+        await state.storage.put("sandbox:idle", {
+          case: key,
+          ms: IDLE_MS,
+          at: Date.now(),
+        });
+        await sandbox.alarm();
+        expect(await state.storage.get("sandbox:idle")).toBeDefined();
+      },
+    );
   });
 });
 
@@ -445,5 +508,32 @@ describe("custom environment layers", () => {
       "dep_2",
     ]);
     expect(results[0]!.result.error).toMatch(/Sandboxes are not available/);
+  });
+});
+
+describe("saved sandbox files", () => {
+  it("are deleted with their case, and only that case's", async () => {
+    const key = {
+      organizationId: "org_ws_a",
+      agentId: "agt_ws",
+      caseId: "case_ws_1",
+    };
+    const keys = {
+      mine: `org_ws_a/workspaces/agt_ws/case_ws_1/a.tar.zst`,
+      sibling: `org_ws_a/workspaces/agt_ws/case_ws_10/b.tar.zst`,
+      otherOrg: `org_ws_b/workspaces/agt_ws/case_ws_1/c.tar.zst`,
+    };
+    for (const k of Object.values(keys)) await env.BUNDLES.put(k, "saved");
+    await runInDurableObject(
+      env.SANDBOX_SMALL.getByName(sandboxName(key)),
+      async (sandbox: { forget(c: CaseKey): Promise<void> }, state) => {
+        await state.storage.put("workspace:backup", { id: "a" });
+        await sandbox.forget(key);
+        expect(await state.storage.get("workspace:backup")).toBeUndefined();
+      },
+    );
+    expect(await env.BUNDLES.head(keys.mine)).toBeNull();
+    expect(await env.BUNDLES.head(keys.sibling)).not.toBeNull();
+    expect(await env.BUNDLES.head(keys.otherOrg)).not.toBeNull();
   });
 });

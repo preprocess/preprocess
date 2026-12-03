@@ -115,6 +115,25 @@ describe("manifest", () => {
       agent({ instructions: "x", model: "org:Not Valid", tools: {} }),
     ).toThrow(/org:<slug>/);
   });
+
+  it("carries maxTurns into the manifest and rejects a limit below one", async () => {
+    const limited = agent({ instructions: "x", maxTurns: 40, tools: {} });
+    const manifest = await (
+      await limited.fetch(new Request("https://agent/manifest"), {})
+    ).json<Manifest>();
+    expect(manifest.maxTurns).toBe(40);
+    expect(() => agent({ instructions: "x", maxTurns: 0, tools: {} })).toThrow(
+      /maxTurns/,
+    );
+  });
+
+  it("carries maxTurns: null into the manifest as no limit", async () => {
+    const unlimited = agent({ instructions: "x", maxTurns: null, tools: {} });
+    const manifest = await (
+      await unlimited.fetch(new Request("https://agent/manifest"), {})
+    ).json<Manifest>();
+    expect(manifest.maxTurns).toBeNull();
+  });
 });
 
 describe("settings", () => {

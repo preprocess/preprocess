@@ -44,6 +44,7 @@ required.
 | `evals`          | Set `{ onPush: true }` to run `runOnPush` eval suites automatically on each new production deployment. See [Evals](/concepts/evals)  |
 | `timeoutSeconds` | Positive integer wall-clock limit per run; exceeding it marks the case `failed`                                                      |
 | `toolRetries`    | Retry count when a non-`sideEffects` tool throws (defaults to `0`)                                                                   |
+| `maxTurns`       | Positive integer limit on tool rounds per run (defaults to `100`), or `null` for no limit; reaching it marks the case `failed`       |
 
 The SDK validates your definition before deploying and rejects empty
 instructions, unknown models or reasoning levels, non-`snake_case` tool names,
@@ -67,6 +68,11 @@ state in the case's output schema or your own systems.
   recorded outputs during evals.
 - **Timeouts.** `timeoutSeconds` caps the wall clock of a single run. Passing it
   marks the case `failed`; an operator can still inspect and rerun it.
+- **Turn limit.** `maxTurns` caps the tool rounds of a single run (100 unless
+  you set it; `maxTurns: null` removes the limit). The round that reaches it
+  still runs its tools; then the run stops, the thread shows "Stopped: turn
+  limit (N) reached", and the case is `failed`. A new message to the case starts
+  a new run with a fresh count.
 - **Secret and token isolation.** The model sees tool names, descriptions,
   schemas, and return values—never your source code, secret values, or MCP
   tokens. Granted secrets enter only `ctx.env`, and the SDK strips bound secret

@@ -34,6 +34,27 @@ export type CaptureEvent = {
   data: Record<string, unknown>;
 };
 
+// A model request stores what changed since the case's previous request as
+// `delta`: the previous request's first `from` messages, then `messages`.
+// Older requests store the whole `context`. Reads get the whole context of
+// every request back, so the capture keeps the shape of version 1.
+export const expandContexts = (events: CaptureEvent[]): CaptureEvent[] => {
+  let messages: unknown[] = [];
+  return events.map((event) => {
+    if (event.kind !== "model.request") return event;
+    const { delta, ...data } = event.data as {
+      delta?: { from: number; messages: unknown[] };
+      context?: { messages?: unknown[] };
+    };
+    if (!delta) {
+      messages = data.context?.messages ?? [];
+      return event;
+    }
+    messages = [...messages.slice(0, delta.from), ...delta.messages];
+    return { ...event, data: { ...data, context: { messages } } };
+  });
+};
+
 // Micro-USD charged by kind (spec 16a); costMicroUsd is their sum.
 export type Charges = { model: number; decide: number; ocr: number };
 
