@@ -1,7 +1,10 @@
 import { ScrollArea } from "@preprocess/ui/components/scroll-area";
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
-import { SettingsNav } from "../features/settings/settings-nav";
+import {
+  SettingsNav,
+  SettingsSwitcher,
+} from "../features/settings/settings-nav";
 
 export const Route = createFileRoute("/settings")({
   beforeLoad: ({ location }) => {
@@ -17,7 +20,8 @@ export const Route = createFileRoute("/settings")({
 
 function SettingsLayout() {
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <SettingsSwitcher />
       <SettingsNav />
       <ScrollArea
         className="min-h-0 flex-1"

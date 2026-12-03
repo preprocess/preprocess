@@ -6,14 +6,6 @@
 // a switcher above the page.
 
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-} from "@preprocess/ui/components/select";
-import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -22,9 +14,23 @@ import {
   SidebarMenuSubItem,
 } from "@preprocess/ui/components/sidebar-menu";
 import { ScrollArea } from "@preprocess/ui/components/scroll-area";
+import { Check, ChevronDown, TextAlignStart } from "@preprocess/ui/lib/icons";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
+import {
+  popupScrollAreaClass,
+  popupViewportClass,
+} from "@preprocess/ui/lib/popup";
+import { spring } from "@preprocess/ui/lib/springs";
 import { ShapeProvider } from "@preprocess/ui/lib/shape-context";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { useBilling, useIsOwner } from "../billing/billing-api";
 import { billingShown } from "../billing/billing-types";
@@ -261,48 +267,163 @@ export function SettingsNav() {
   );
 }
 
-/** The section switcher that replaces the sidebar on a narrow panel. */
+/**
+ * The page bar that replaces the sidebar on a narrow panel. Its list floats
+ * over the page and closes on a choice, on Escape, and on a tap outside; it
+ * does not move with the page's scroll.
+ */
 export function SettingsSwitcher() {
-  const navigate = useNavigate();
-  const current = currentSettingsPage(usePathname());
+  const pathname = usePathname();
+  const current = currentSettingsPage(pathname);
   const visible = useVisible();
-  const items = PAGES.filter(visible).map((page) => page.to);
+  // The path the list was opened on, so a route change closes it.
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const open = openPath === pathname;
+  const listId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!open) return;
+    const focused =
+      listRef.current?.querySelector<HTMLElement>('[aria-current="page"]') ??
+      listRef.current?.querySelector<HTMLElement>("a");
+    focused?.focus();
+    function onPointerDown(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpenPath(null);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpenPath(null);
+      barRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  function moveFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const links = Array.from(
+      event.currentTarget.querySelectorAll<HTMLAnchorElement>("a"),
+    );
+    const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+    let next: number;
+    switch (event.key) {
+      case "ArrowDown":
+        next = index + 1;
+        break;
+      case "ArrowUp":
+        next = index - 1;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = links.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    links[Math.min(Math.max(next, 0), links.length - 1)]?.focus();
+  }
+
   return (
-    <div className="md:hidden">
-      <Select
-        onValueChange={(to) => {
-          const page = PAGES.find((p) => p.to === to);
-          if (page) void navigate({ to: page.to });
-        }}
-        value={current && visible(current) ? current.to : ""}
+    <div className="relative md:hidden" ref={rootRef}>
+      <button
+        aria-controls={listId}
+        aria-expanded={open}
+        className="flex h-12 w-full items-center gap-3 border-y border-border px-5 text-left"
+        onClick={() => setOpenPath(open ? null : pathname)}
+        ref={barRef}
+        type="button"
       >
-        <SelectTrigger
-          aria-label="Settings section"
-          className="w-56"
-          placeholder={current?.label}
+        <TextAlignStart
+          aria-hidden
+          className="size-[18px] shrink-0 text-muted-foreground"
         />
-        <SelectContent>
-          {GROUPS.filter((group) => group.pages.some(visible)).map((group) => (
-            <SelectGroup key={group.label}>
-              <SelectLabel
-                className="pt-4 pb-2"
-                style={{ fontVariationSettings: fontWeights.semibold }}
-              >
-                {group.label}
-              </SelectLabel>
-              {group.pages.filter(visible).map((page) => (
-                <SelectItem
-                  index={items.indexOf(page.to)}
-                  key={page.to}
-                  value={page.to}
-                >
-                  {page.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          ))}
-        </SelectContent>
-      </Select>
+        <span
+          className="min-w-0 flex-1 truncate text-body text-foreground"
+          style={{ fontVariationSettings: fontWeights.semibold }}
+        >
+          {current?.label ?? "Settings"}
+        </span>
+        <motion.span
+          animate={{ rotate: open ? 180 : 0 }}
+          className="flex shrink-0 text-muted-foreground"
+          transition={reduceMotion ? { duration: 0 } : spring.fast}
+        >
+          <ChevronDown aria-hidden className="size-[18px]" />
+        </motion.span>
+      </button>
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            animate={{ opacity: 1, y: 0, transition: spring.moderate }}
+            className="absolute inset-x-0 top-full z-20 flex max-h-[520px] flex-col rounded-b-2xl border-b border-border bg-surface-2 pb-2 shadow-surface-5"
+            exit={{ opacity: 0, transition: spring.moderate.exit }}
+            id={listId}
+            initial={{ opacity: 0, y: reduceMotion ? 0 : -4 }}
+            onKeyDown={moveFocus}
+            ref={listRef}
+          >
+            <ScrollArea
+              className={popupScrollAreaClass}
+              viewportClassName={popupViewportClass}
+            >
+              <nav aria-label="Settings sections" className="flex flex-col">
+                {GROUPS.filter((group) => group.pages.some(visible)).map(
+                  (group) => (
+                    <div key={group.label}>
+                      <p
+                        className="px-5 pt-4 pb-2 text-caption text-muted-foreground"
+                        style={{ fontVariationSettings: fontWeights.semibold }}
+                      >
+                        {group.label}
+                      </p>
+                      <div className="flex flex-col gap-1 px-2">
+                        {group.pages.filter(visible).map((page) => {
+                          const isCurrent = page.to === current?.to;
+                          return (
+                            <Link
+                              aria-current={isCurrent ? "page" : undefined}
+                              className="flex h-10 items-center justify-between gap-3 rounded-full px-3 text-body text-foreground aria-[current=page]:bg-active"
+                              key={page.to}
+                              onClick={() => setOpenPath(null)}
+                              style={
+                                isCurrent
+                                  ? {
+                                      fontVariationSettings:
+                                        fontWeights.semibold,
+                                    }
+                                  : undefined
+                              }
+                              to={page.to}
+                            >
+                              {page.label}
+                              {isCurrent ? (
+                                <Check
+                                  aria-hidden
+                                  className="size-[18px] shrink-0"
+                                />
+                              ) : null}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ),
+                )}
+              </nav>
+            </ScrollArea>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

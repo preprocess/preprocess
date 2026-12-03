@@ -3,11 +3,7 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import {
-  currentSettingsPage,
-  deniedTo,
-  SettingsSwitcher,
-} from "./settings-nav";
+import { currentSettingsPage, deniedTo } from "./settings-nav";
 import { SettingsChrome, SettingsPageHeader } from "./settings-widgets";
 import { SettingsNoAccess } from "./sso-shared";
 import { useSettingsRole } from "./use-role";
@@ -25,7 +21,6 @@ function SettingsPage({ group }: { group: string }) {
     <SettingsChrome wide={page?.wide}>
       <div className="flex flex-col gap-12">
         <div className="flex flex-col gap-4">
-          <SettingsSwitcher />
           <SettingsPageHeader
             detail={
               <p className="text-caption text-muted-foreground">
