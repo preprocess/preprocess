@@ -25,6 +25,7 @@ import { cn } from "@preprocess/ui/lib/utils";
 import type { UIMessage } from "ai";
 import {
   lazy,
+  memo,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -39,6 +40,7 @@ import { currentScenario } from "../../scenarios/current-scenario";
 import type { RoomMessage } from "./case-room-state";
 import { caseRoomTranscript, seededReply } from "./case-room-transcripts";
 import { CaseWorkSkeleton } from "./case-room-skeleton";
+import { SkeletonLine } from "../settings/kit";
 import { useCaseWork, useCaseWorkPending } from "./case-work-context";
 
 const REPLY_DELAY_MS = 700;
@@ -216,23 +218,25 @@ const Markdown = lazy(() =>
   })),
 );
 
-/**
- * A message's markdown, which loads as its own chunk. Until it arrives the
- * held text shows as plain text, so a server-rendered reply never turns blank.
- */
-function MessageBody({ content }: { content: string }) {
+/** A message's markdown, which loads as its own chunk on client navigation. */
+const MessageBody = memo(function MessageBody({
+  content,
+}: {
+  content: string;
+}) {
   return (
     <Suspense
       fallback={
-        <p className="an-md-p whitespace-pre-wrap text-body leading-relaxed text-an-foreground/80">
-          {content}
-        </p>
+        <div aria-busy="true" className="flex flex-col gap-2 py-1">
+          <SkeletonLine width={260} />
+          <SkeletonLine width={180} />
+        </div>
       }
     >
       <Markdown content={content} />
     </Suspense>
   );
-}
+});
 
 /** Keeps the newest message in view as the thread grows. */
 function useStickToBottom(...deps: readonly unknown[]) {
