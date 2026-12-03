@@ -1,5 +1,5 @@
-// Computer mode's file tools (PRE-211): Computer's read, ls, find, grep,
-// write, edit and delete over the case's workspace, as pi-durable tools.
+// Computer mode's tools (PRE-211): Computer's read, ls, find, grep, write,
+// edit, delete and exec over the case's workspace, as pi-durable tools.
 // Each call is captured like a sandbox tool's, an image by its type only,
 // since the model request beside it holds its bytes.
 
