@@ -69,9 +69,7 @@ function AgentCasePage() {
   const caseRef = Route.useParams();
   const { view } = Route.useSearch();
   const {
-    agent: loadedAgent,
-    agentPending: agentPendingLoad,
-    agentRead,
+    agent,
     room: roomPromise,
     work: loadedWork,
     access: accessRead,
@@ -82,9 +80,6 @@ function AgentCasePage() {
     inputSamples,
   } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
-  const settledAgent = useSettled(agentRead);
-  const agent = settledAgent ?? loadedAgent;
-  const agentPending = Boolean(agentPendingLoad) && settledAgent === null;
   const access = useSettled(accessRead);
   const files = useSettled(filesRead) ?? [];
   const router = useRouter();
@@ -123,7 +118,6 @@ function AgentCasePage() {
   return (
     <AgentCaseRoom
       agent={agent}
-      agentPending={agentPending}
       assign={
         access?.canAssign && item
           ? {
@@ -164,7 +158,7 @@ function AgentCasePage() {
 }
 
 /**
- * A loader value that may still be on its way (the case room shell). Null
+ * A loader value that may still be a promise. Null
  * until the promise it came from settles; a failed read stays null, so the
  * room keeps its controls off.
  */

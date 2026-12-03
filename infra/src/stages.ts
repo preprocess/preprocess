@@ -218,12 +218,7 @@ export const flagOrgs: Partial<
     // Whose return visits to a case room paint what the tab showed, to
     // measure before everyone does.
     "case-room-cache": ["org_01m8nat34reh5rs2wydb4na562"],
-    "case-room-shell": ["org_01m8nat34reh5rs2wydb4na562"],
   },
-  // Every pull request preview is its own stage and database. Its test
-  // organization is created on the preview, so its flag is set to that one
-  // organization; another organization there is the flag-off side (PRE-240).
-  preview: { "case-room-shell": ["org_01m8xb3bwpe8kv2ss1gvcn4dsw"] },
 };
 // The addresses our test runs sign up with, comma-separated, `*` for any
 // characters before the @ (apps/api/src/analytics.ts): PostHog marks

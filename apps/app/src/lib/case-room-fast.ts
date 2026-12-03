@@ -5,18 +5,17 @@ import { createServerFn } from "@tanstack/react-start";
 // last showed, per organization (server/flags.ts). Organization switches
 // reload the page, so the browser asks once per tab.
 
-type CaseRoomFlags = { fast: boolean; cache: boolean; shell: boolean };
+type CaseRoomFlags = { fast: boolean; cache: boolean };
 
 const caseRoomFlagsRead = createServerFn({ method: "GET" }).handler(
   async (): Promise<CaseRoomFlags> => {
-    const { caseRoomFastOn, caseRoomCacheOn, caseRoomShellOn } =
+    const { caseRoomFastOn, caseRoomCacheOn } =
       await import("../server/flags.server");
-    const [fast, cache, shell] = await Promise.all([
+    const [fast, cache] = await Promise.all([
       caseRoomFastOn(),
       caseRoomCacheOn(),
-      caseRoomShellOn(),
     ]);
-    return { fast, cache, shell };
+    return { fast, cache };
   },
 );
 
@@ -26,7 +25,7 @@ export const caseRoomFast = (): Promise<CaseRoomFlags> => {
   if (typeof document === "undefined") return caseRoomFlagsRead();
   known ??= caseRoomFlagsRead().catch(() => {
     known = null;
-    return { fast: false, cache: false, shell: false };
+    return { fast: false, cache: false };
   });
   return known;
 };
