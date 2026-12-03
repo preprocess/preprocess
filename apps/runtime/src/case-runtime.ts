@@ -829,7 +829,7 @@ export class CaseRuntime extends DurableObject<Env> {
       Object.values(sandbox.packages).some((l) => l.length)
         ? " and this agent's packages"
         : ""
-    }, sleeps after ${sandbox.idleTimeoutMinutes} idle minutes and loses the files you made when it sleeps, so keep work short and read results back before ending your turn. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
+    }, and sleeps after ${sandbox.idleTimeoutMinutes} idle minutes. What you write in /workspace is kept: it is there again after the sandbox sleeps and in the case's later runs. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
     return [
       defineTool({
         name: "sandbox_exec",
@@ -2106,7 +2106,8 @@ export class CaseRuntime extends DurableObject<Env> {
       )
       .toArray().length;
     const meta = started ? this.meta() : null;
-    if (meta) await this.destroySandbox(meta);
+    if (meta?.manifest.sandbox && !meta.eval)
+      await this.sandbox(meta).forget(meta);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
