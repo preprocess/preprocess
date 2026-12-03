@@ -1,6 +1,5 @@
 import { Badge } from "@preprocess/ui/components/badge";
 import { InputCopy } from "@preprocess/ui/components/input-copy";
-import { RadioGroup, RadioItem } from "@preprocess/ui/components/radio-group";
 import { Button } from "@preprocess/ui/components/button";
 import {
   CheckboxGroup,
@@ -12,6 +11,12 @@ import {
   type LoadingButtonHandle,
 } from "@preprocess/ui/components/loading-button";
 import { ScrollArea } from "@preprocess/ui/components/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@preprocess/ui/components/select";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import {
   Pencil,
@@ -528,17 +533,30 @@ function McpServersSection({
  * with the organization's own client. */
 type Method = "detect" | "bearer" | "headers" | "oauth";
 
-const METHODS: readonly { value: Method; label: string }[] = [
+const METHODS: readonly {
+  value: Method;
+  title: string;
+  caption: string;
+}[] = [
   {
     value: "detect",
-    label: "Detect automatically · No sign-in or OAuth sign-in",
+    title: "Detect automatically",
+    caption: "Preprocess checks whether the server needs an OAuth sign-in.",
   },
-  { value: "bearer", label: "Bearer token · Sent as Authorization: Bearer" },
-  { value: "headers", label: "Custom headers · Such as X-API-Key" },
+  {
+    value: "bearer",
+    title: "Bearer token",
+    caption: "Sent as an Authorization: Bearer header on every request.",
+  },
+  {
+    value: "headers",
+    title: "Custom headers",
+    caption: "Headers such as X-API-Key, sent on every request.",
+  },
   {
     value: "oauth",
-    label:
-      "OAuth with your own client · For servers without automatic registration",
+    title: "OAuth with your own client",
+    caption: "For servers that don't let Preprocess register a client.",
   },
 ];
 
@@ -792,20 +810,26 @@ function ServerDialog({
           <span className="text-caption text-muted-foreground">
             Authentication
           </span>
-          <RadioGroup
-            className="w-full"
+          <Select
             onValueChange={(value) => setMethod(value as Method)}
             value={method}
           >
-            {METHODS.map((option, index) => (
-              <RadioItem
-                index={index}
-                key={option.value}
-                label={option.label}
-                value={option.value}
-              />
-            ))}
-          </RadioGroup>
+            <SelectTrigger aria-label="Authentication" className="w-full" />
+            <SelectContent>
+              {METHODS.map((option, index) => (
+                <SelectItem
+                  index={index}
+                  key={option.value}
+                  value={option.value}
+                >
+                  {option.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-caption text-muted-foreground">
+            {METHODS.find((option) => option.value === method)?.caption}
+          </span>
         </div>
         {method === "bearer" ? (
           tokenSet ? (
