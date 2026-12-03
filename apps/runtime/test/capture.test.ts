@@ -22,6 +22,7 @@ const runtime = (exports as unknown as { default: unknown }).default as {
   startCase(start: StartCase): Promise<CaseView>;
   getCase(c: CaseKey): Promise<CaseView>;
   readCapture(c: CaseKey): Promise<RunCapture | null>;
+  rerun(c: CaseKey): Promise<unknown>;
 };
 
 const msg = (text: string) => ({ role: "user", content: text });
@@ -105,6 +106,55 @@ describe("a case's model requests", () => {
     expect(await runtime.readCapture(key)).toEqual(stored);
     expect(view.capture.filter((e) => e.kind === "model.request")).toEqual(
       stored.events.filter((e) => e.kind === "model.request"),
+    );
+  });
+
+  it("carry on from the last request after the host restarts", async () => {
+    const key = {
+      organizationId: "org_delta",
+      agentId: "agt_delta",
+      caseId: "case_restart",
+    };
+    const { bundleHash } = await deploy(
+      { ...key, deploymentId: "dep_1" },
+      sampleAgent,
+      { ERP_TOKEN: "erp-test" },
+    );
+    await runtime.startCase({
+      ...key,
+      deploymentId: "dep_1",
+      bundleHash,
+      network: { allow: [], block: [] },
+      input: { text: "Check stock for SKU A1 and its carrier status." },
+    });
+    const settled = async () => {
+      let view = await runtime.getCase(key);
+      for (let i = 0; i < 100 && view.status === "running"; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        view = await runtime.getCase(key);
+      }
+      expect(view.status).toBe("completed");
+      return view.capture.filter((e) => e.kind === "model.request");
+    };
+    const before = await settled();
+    const last = before.at(-1)!.data as {
+      turn: number;
+      delta: { from: number; messages: unknown[] };
+    };
+
+    const object = env.CASE_RUNTIME.getByName(
+      "org_delta:agt_delta:case_restart",
+    );
+    await runInDurableObject(object, (_: CaseRuntime, state) =>
+      state.abort("host restart"),
+    ).catch(() => undefined);
+    await runtime.rerun(key);
+
+    const after = (await settled()).slice(before.length);
+    expect(after.length).toBeGreaterThan(0);
+    expect(after[0]!.data.turn).toBe(last.turn + 1);
+    expect((after[0]!.data.delta as { from: number }).from).toBe(
+      last.delta.from + last.delta.messages.length,
     );
   });
 

@@ -102,8 +102,10 @@ const reprice = (usage: Usage, rates: ReturnType<typeof modelCost>) => {
 const workersAiEffort: Record<string, string> = { high: "xhigh" };
 
 // The OpenAI client's fetch for one model: the request goes to the model's
-// route under the provider's own model name. Qwen runs through the Workers AI
-// binding, which speaks the same chat-completions shape.
+// route as it is, already under the provider's own model name (openModels sets
+// it in the payload), so a large context is never parsed and serialised again.
+// Qwen runs through the Workers AI binding, which speaks the same
+// chat-completions shape but takes the request as an object.
 export const routeFetch =
   (env: Env, route: ModelRoute | undefined): typeof fetch =>
   async (input, init) => {
@@ -112,9 +114,9 @@ export const routeFetch =
         { error: { message: "No such model" } },
         { status: 404 },
       );
-    const body = JSON.parse(init?.body as string) as Record<string, unknown>;
-    body.model = route.model;
     if ("binding" in route) {
+      const body = JSON.parse(init?.body as string) as Record<string, unknown>;
+      body.model = route.model;
       if (typeof body.reasoning_effort === "string")
         body.reasoning_effort =
           workersAiEffort[body.reasoning_effort] ?? body.reasoning_effort;
@@ -142,7 +144,6 @@ export const routeFetch =
     return fetch(new URL(path.slice(path.indexOf("/v1/")), route.url), {
       ...init,
       headers,
-      body: JSON.stringify(body),
     });
   };
 
@@ -219,9 +220,16 @@ export const openModels = (
   const routed = <F extends Stream>(fn: F) =>
     ((model, context, options) => {
       const id = model.id as AgentModel;
+      const route = routes.get(id);
       const events = fn(model, context, {
         ...options,
-        fetch: routeFetch(env, routes.get(id)),
+        fetch: routeFetch(env, route),
+        onPayload: async (payload, payloadModel) => {
+          const params = ((await options?.onPayload?.(payload, payloadModel)) ??
+            payload) as { model?: string };
+          if (route) params.model = route.model;
+          return params;
+        },
       });
       if (!registered[id])
         void events.result().then((message) => {
