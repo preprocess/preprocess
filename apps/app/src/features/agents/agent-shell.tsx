@@ -46,6 +46,7 @@ import { Fragment } from "react";
 import { shortDeploymentId } from "./agent-store";
 import type { OrgAgentDetail } from "./list-org-agents";
 import { useLiveAgent } from "./live-agents";
+import { SkeletonLine } from "../settings/kit";
 
 type SectionTo =
   | "/agents/$agentId"
@@ -156,10 +157,12 @@ export function AgentSectionNav({
   agent,
   section,
   anchors,
+  deploymentPending = false,
 }: {
   agent: OrgAgentDetail;
   section: AgentSection;
   anchors?: readonly SectionAnchor[];
+  deploymentPending?: boolean;
 }) {
   const hash = useRouterState({ select: (state) => state.location.hash });
   const live = useLiveAgent(agent);
@@ -181,11 +184,15 @@ export function AgentSectionNav({
             >
               {live.name}
             </span>
-            <span className="truncate text-caption text-muted-foreground">
-              {live.productionDeploymentId
-                ? `Production · ${shortDeploymentId(live.productionDeploymentId)}`
-                : "Not deployed"}
-            </span>
+            {deploymentPending ? (
+              <SkeletonLine role="caption" width={112} />
+            ) : (
+              <span className="truncate text-caption text-muted-foreground">
+                {live.productionDeploymentId
+                  ? `Production · ${shortDeploymentId(live.productionDeploymentId)}`
+                  : "Not deployed"}
+              </span>
+            )}
           </div>
         </div>
         {grouped().map((group) => (

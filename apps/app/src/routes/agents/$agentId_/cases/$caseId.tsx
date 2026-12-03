@@ -63,6 +63,7 @@ function AgentCasePage() {
   const { view } = Route.useSearch();
   const {
     agent: loadedAgent,
+    agentPending: agentPendingLoad,
     agentRead,
     room: roomPromise,
     work: loadedWork,
@@ -73,7 +74,9 @@ function AgentCasePage() {
     seeded,
   } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
-  const agent = useSettled(agentRead) ?? loadedAgent;
+  const settledAgent = useSettled(agentRead);
+  const agent = settledAgent ?? loadedAgent;
+  const agentPending = Boolean(agentPendingLoad) && settledAgent === null;
   const access = useSettled(accessRead);
   const files = useSettled(filesRead) ?? [];
   const router = useRouter();
@@ -112,6 +115,7 @@ function AgentCasePage() {
   return (
     <AgentCaseRoom
       agent={agent}
+      agentPending={agentPending}
       assign={
         access?.canAssign && item
           ? {

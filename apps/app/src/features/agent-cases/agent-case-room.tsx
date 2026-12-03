@@ -89,6 +89,8 @@ export type AgentCaseRoomProps = {
   readonly work?: { room: CaseRoomState; actions: CaseWorkActions } | null;
   /** True while the work is still on its way: its views show their skeleton. */
   readonly workPending?: boolean;
+  /** True while the agent's deployment line waits on the agent's read. */
+  readonly agentPending?: boolean;
 };
 
 const CHAT_PANEL_SIZE_STORAGE_KEY = "preprocess-agent-case-chat-panel-size";
@@ -280,6 +282,7 @@ export function AgentCaseRoom({
   initialView,
   work = null,
   workPending = false,
+  agentPending = false,
 }: AgentCaseRoomProps) {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isChatSelected, setIsChatSelected] = useState(false);
@@ -575,7 +578,11 @@ export function AgentCaseRoom({
               onToggleDetails={() => setIsDetailsOpen((open) => !open)}
             />
             <div className="flex min-h-0 flex-1">
-              <AgentSectionNav agent={agent} section="cases" />
+              <AgentSectionNav
+                agent={agent}
+                deploymentPending={agentPending}
+                section="cases"
+              />
               <ResizablePanelGroup
                 className="min-h-0 min-w-0 flex-1 @max-[941px]/case-room:flex-col!"
                 orientation="horizontal"

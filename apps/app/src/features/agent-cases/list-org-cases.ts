@@ -549,8 +549,10 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
       // The shell paints from the tab's synced agent, or from the slug the
       // case row names until the agent read settles. The rights, files and
       // agent follow as promises, and the room's work streams in after.
+      const synced = syncedAgent(agentId);
       return {
-        agent: syncedAgent(agentId) ?? placeholderAgent(agentId),
+        agent: synced ?? placeholderAgent(agentId),
+        agentPending: synced === null,
         agentRead: pageRead.then((page) => page.agent),
         room,
         work: shown ?? null,
