@@ -33,8 +33,7 @@ export function flagOn(
   cookie?: string,
 ): boolean {
   const orgs = orgsFor(env.FLAG_ORGS, name);
-  const listed =
-    Array.isArray(orgs) && (orgs.includes("*") || orgs.includes(org));
+  const listed = Array.isArray(orgs) && orgs.includes(org);
   if (!listed && !DEFAULT_ON.includes(name)) return false;
   // The cookie opts a listed organization out, and no one else.
   if (!listed) return true;
