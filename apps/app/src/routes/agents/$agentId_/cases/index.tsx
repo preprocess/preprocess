@@ -41,6 +41,9 @@ function AgentCasesPage() {
       void import("../../../../features/agent-cases/case-input-workspace");
       void import("../../../../components/agent-elements/markdown");
       void import("@preprocess/ui/components/combobox");
+      void import("../../../../lib/case-room-fast").then(({ caseRoomFast }) =>
+        caseRoomFast(),
+      );
     });
     return () => window.cancelIdleCallback(idle);
   }, []);
