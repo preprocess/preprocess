@@ -35,6 +35,7 @@ export const ValidatedField = forwardRef<
     onChange: (value: string) => void;
     validate: Validator;
     hint?: string;
+    hintClassName?: string;
     id?: string;
     className?: string;
   } & Pick<
@@ -50,7 +51,18 @@ export const ValidatedField = forwardRef<
     | "type"
   >
 >(function ValidatedField(
-  { label, value, onChange, validate, hint, id, className, type, ...input },
+  {
+    label,
+    value,
+    onChange,
+    validate,
+    hint,
+    hintClassName,
+    id,
+    className,
+    type,
+    ...input
+  },
   ref,
 ) {
   const auto = useId();
@@ -89,7 +101,7 @@ export const ValidatedField = forwardRef<
       {error ? (
         <FieldError>{error}</FieldError>
       ) : hint ? (
-        <FieldDescription>{hint}</FieldDescription>
+        <FieldDescription className={hintClassName}>{hint}</FieldDescription>
       ) : null}
     </Field>
   );

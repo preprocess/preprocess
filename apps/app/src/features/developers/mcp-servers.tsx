@@ -536,17 +536,22 @@ type Method = "detect" | "bearer" | "headers" | "oauth";
 const METHODS: readonly {
   value: Method;
   title: string;
-  caption: string;
+  caption: ReactNode;
 }[] = [
   {
     value: "detect",
     title: "Detect automatically",
-    caption: "Preprocess checks whether the server needs an OAuth sign-in.",
+    caption: (
+      <>
+        Checks whether the server needs an OAuth{" "}
+        <span className="whitespace-nowrap">sign-in</span>.
+      </>
+    ),
   },
   {
     value: "bearer",
     title: "Bearer token",
-    caption: "Sent as an Authorization: Bearer header on every request.",
+    caption: "Sent as Authorization: Bearer on every request.",
   },
   {
     value: "headers",
@@ -556,7 +561,7 @@ const METHODS: readonly {
   {
     value: "oauth",
     title: "OAuth with your own client",
-    caption: "For servers that don't let Preprocess register a client.",
+    caption: "For servers without automatic client registration.",
   },
 ];
 
@@ -780,6 +785,7 @@ function ServerDialog({
           <ValidatedField
             autoFocus
             hint="The name your agents' code uses for it."
+            hintClassName="text-wrap"
             id="mcp-name"
             label="Name"
             onChange={setName}
@@ -797,6 +803,7 @@ function ServerDialog({
         <ValidatedField
           autoFocus={server !== null}
           hint="A remote server over https."
+          hintClassName="text-wrap"
           id="mcp-url"
           label="URL"
           onChange={setUrl}
@@ -841,6 +848,7 @@ function ServerDialog({
             <ValidatedField
               autoComplete="off"
               hint="Preprocess sends this on every request. You can't view it again after saving."
+              hintClassName="text-wrap"
               id="mcp-token"
               label="Token"
               onChange={setToken}
@@ -875,6 +883,7 @@ function ServerDialog({
               <ValidatedField
                 autoComplete="off"
                 hint="Leave blank for a public client. You can't view it again after saving."
+                hintClassName="text-wrap"
                 id="mcp-client-secret"
                 label="Client secret"
                 onChange={setClientSecret}
