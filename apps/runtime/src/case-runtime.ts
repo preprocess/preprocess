@@ -9,6 +9,7 @@ import {
   defineExtension,
   defineTool,
   Harness,
+  type EntryId,
   type InputEntry,
   section,
 } from "@earendil-works/pi-durable";
@@ -1994,6 +1995,16 @@ export class CaseRuntime extends DurableObject<Env> {
     const meta = this.meta();
     if (!meta) throw new Error("case has not started");
     if (meta.status === "running") throw new Error("case is running");
+    // People's messages since the last run that never reached the agent,
+    // such as those posted before messages were delivered as they came.
+    const delivered = await this.deliveredMessages();
+    const messages = this.ctx.storage.sql
+      .exec<{ id: string; text: string }>(
+        "SELECT id, text FROM thread WHERE kind = 'person' AND run >= ? ORDER BY seq",
+        meta.run,
+      )
+      .toArray()
+      .filter((m) => !delivered.has(m.id));
     // Files people attached since the last run join the case's input and
     // reach the agent in this run's prompt.
     const added = notes
@@ -2042,8 +2053,34 @@ export class CaseRuntime extends DurableObject<Env> {
               ),
             ]
           : []),
+        ...(messages.length
+          ? [
+              "",
+              "Messages in the thread:",
+              ...messages.map((m) => `- ${m.text}`),
+            ]
+          : []),
       ];
     });
+  }
+
+  // Ids of the thread messages the agent got as their own transcript entry.
+  private async deliveredMessages(): Promise<Set<string>> {
+    const ids = new Set<string>();
+    const root = this.harness.session();
+    let from: EntryId | undefined;
+    for (;;) {
+      const { items } = await root.entries(
+        { order: "ascending", ...(from && { minEntryId: from }) },
+        200,
+      );
+      const page = items.filter((e) => e.id !== from);
+      if (!page.length) return ids;
+      for (const e of page)
+        if (e.kind === "preprocess.message")
+          ids.add((e.data as { messageId: string }).messageId);
+      from = page.at(-1)!.id;
+    }
   }
 
   // Starts the case's next run with a prompt built from the schema as it
