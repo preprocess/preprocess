@@ -126,6 +126,14 @@ describe("manifest", () => {
       /maxTurns/,
     );
   });
+
+  it("carries maxTurns: null into the manifest as no limit", async () => {
+    const unlimited = agent({ instructions: "x", maxTurns: null, tools: {} });
+    const manifest = await (
+      await unlimited.fetch(new Request("https://agent/manifest"), {})
+    ).json<Manifest>();
+    expect(manifest.maxTurns).toBeNull();
+  });
 });
 
 describe("settings", () => {

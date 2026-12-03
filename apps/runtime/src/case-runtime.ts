@@ -1498,7 +1498,9 @@ export class CaseRuntime extends DurableObject<Env> {
       agent: {
         model: { provider: PROVIDER, modelId: manifest.model },
         thinkingLevel: manifest.reasoning,
-        maxTurns: manifest.maxTurns ?? DEFAULT_MAX_TURNS,
+        ...(manifest.maxTurns !== null && {
+          maxTurns: manifest.maxTurns ?? DEFAULT_MAX_TURNS,
+        }),
       },
     });
     const prompt = await this.firstPrompt(meta);

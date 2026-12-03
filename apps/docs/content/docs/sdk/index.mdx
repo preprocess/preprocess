@@ -111,7 +111,7 @@ comes from `package.json` without its scope unless you pass `--agent`.
 | `evals`          | `{ onPush?: boolean }`                                                                                        | `{ onPush: false }`     | Runs `runOnPush` eval suites automatically on each new production deployment                              |
 | `timeoutSeconds` | `number`                                                                                                      | Runtime default         | Positive integer wall-clock timeout per run                                                               |
 | `toolRetries`    | `number`                                                                                                      | `0`                     | Retry count when a read-only (`sideEffects: false`) tool throws                                           |
-| `maxTurns`       | `number`                                                                                                      | `100`                   | Positive integer limit on tool rounds per run. Each new message starts a fresh count                      |
+| `maxTurns`       | `number \| null`                                                                                              | `100`                   | Tool rounds per run: a positive integer, or `null` for no limit. Each new message starts a fresh count    |
 
 ## Next steps
 
