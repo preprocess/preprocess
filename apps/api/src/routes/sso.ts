@@ -676,9 +676,10 @@ const findDomain = async (tx: SystemTx, org: string, domain: string) => {
   return row;
 };
 
-// Turning Require SSO on ends every session at the verified domains that
-// didn't come through SSO, except the organization's Owners' (they keep
-// email-link sign-in).
+// Turning Require SSO on ends the sessions of the organization's members at
+// its verified domains that didn't come through SSO, except its Owners' (they
+// keep email-link sign-in). People at the domain who aren't its members, such
+// as another organization's, keep theirs.
 const endOtherSessions = async (tx: SystemTx, org: string) => {
   const domains = await verifiedDomains(tx, org);
   if (!domains.length) return 0;
@@ -692,6 +693,11 @@ const endOtherSessions = async (tx: SystemTx, org: string) => {
             domains.map((d) => sql`${d}`),
             sql`, `,
           )})
+          and exists (
+            select 1 from ${member}
+            where ${member.organizationId} = ${org}
+              and ${member.userId} = ${user.id}
+          )
           and not exists (
             select 1 from ${member}
             where ${member.organizationId} = ${org}
