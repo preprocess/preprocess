@@ -211,8 +211,6 @@ function AssistantMessage({
   );
 }
 
-// Starts the markdown chunk with the chat, so it resolves before hydration.
-void import("../../components/agent-elements/markdown");
 const Markdown = lazy(() =>
   import("../../components/agent-elements/markdown").then((module) => ({
     default: module.Markdown,

@@ -1,5 +1,12 @@
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   AgentNotFound,
@@ -173,7 +180,8 @@ function useSettled<T>(value: T | Promise<T>): T | null {
     let current = true;
     promise.then(
       (read) => {
-        if (current) setSettled({ promise, value: read });
+        if (current)
+          startTransition(() => setSettled({ promise, value: read }));
       },
       () => undefined,
     );
@@ -208,7 +216,7 @@ function useSettledRoom(
     let current = true;
     const keep = (read: Settled) => {
       settledReads.set(promise, read);
-      if (current) setSettled({ caseId, ...read });
+      if (current) startTransition(() => setSettled({ caseId, ...read }));
     };
     promise.then(
       (room) => keep({ room }),
