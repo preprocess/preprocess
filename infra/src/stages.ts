@@ -216,6 +216,7 @@ export const flagOrgs: Partial<Record<Stage, Record<string, string[]>>> = {
     // Whose return visits to a case room paint what the tab showed, to
     // measure before everyone does.
     "case-room-cache": ["org_01m8nat34reh5rs2wydb4na562"],
+    "case-room-shell": ["org_01m8nat34reh5rs2wydb4na562"],
   },
 };
 // The addresses our test runs sign up with, comma-separated, `*` for any

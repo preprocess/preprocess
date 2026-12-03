@@ -518,16 +518,39 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
         (read) => roomsShown.set(caseId, read),
         () => undefined,
       );
-    const [flags, page, directory, seed] = await Promise.all([
-      caseRoomFast().catch(() => ({ fast: false, cache: false })),
-      liveCaseRoomPage({ data: { agent: agentId, caseId } }),
-      caseDirectory(),
-      syncSeed(),
-    ]);
+    const pageRead = liveCaseRoomPage({ data: { agent: agentId, caseId } });
+    pageRead.catch(() => undefined);
+    const directoryRead = caseDirectory();
+    const seedRead = syncSeed();
+    const flags = await caseRoomFast().catch(() => ({
+      fast: false,
+      cache: false,
+      shell: false,
+    }));
     const shown =
       flags.cache && typeof document !== "undefined"
         ? roomsShown.get(caseId)
         : undefined;
+    if (flags.shell) {
+      // The shell paints from the tab's synced agent; its rights and files
+      // follow as promises, and the room's work streams in after.
+      const agent = syncedAgent(agentId) ?? (await pageRead).agent;
+      return {
+        agent,
+        room,
+        work: shown ?? null,
+        access: pageRead.then((page) => page.access),
+        files: pageRead.then((page) => page.files),
+        directory: directoryRead,
+        seed: await seedRead,
+        seeded: seededCaseTable(),
+      };
+    }
+    const [page, directory, seed] = await Promise.all([
+      pageRead,
+      directoryRead,
+      seedRead,
+    ]);
     return {
       agent: live() ? page.agent : await getCaseAgent(agentId),
       room,

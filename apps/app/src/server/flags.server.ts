@@ -77,6 +77,23 @@ export async function caseRoomCacheOn() {
   return on;
 }
 
+/**
+ * Whether the case room paints its shell at once and streams the thread and
+ * work panes in, instead of waiting on the room's read (PRE-240). Off unless
+ * the organization is listed for it; a listed one can turn it off with the
+ * pp_flags cookie. The response says which, in `x-case-room-shell`.
+ */
+export async function caseRoomShellOn() {
+  const on = flagOn(
+    env,
+    await activeOrganizationId(),
+    "case-room-shell",
+    getCookie(FLAGS_COOKIE),
+  );
+  setResponseHeader("x-case-room-shell", on ? "on" : "off");
+  return on;
+}
+
 export async function seedTrimOn() {
   const on = flagOn(
     env,

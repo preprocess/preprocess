@@ -369,8 +369,20 @@ export function CaseRoomChat({ className }: Readonly<{ className?: string }>) {
   const work = useCaseWork();
   if (useCaseWorkPending())
     return (
-      <div className={className}>
-        <CaseWorkSkeleton shape="thread" />
+      <div className={cn("flex h-full min-h-0 flex-col", className)}>
+        <div className="min-h-0 flex-1">
+          <CaseWorkSkeleton shape="thread" />
+        </div>
+        <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-1 px-3 pb-3">
+          <InputMessage
+            disabled
+            onSend={() => undefined}
+            onValueChange={() => undefined}
+            placeholder="Write to the case thread; @mention a group to notify it"
+            status="idle"
+            value=""
+          />
+        </div>
       </div>
     );
   if (work && currentScenario()["case-work"] === "live")

@@ -1093,13 +1093,10 @@ export function CaseInputPane({
             onChange={setFamilyFilter}
             selected={familyFilter}
           />
-          {attach ? (
-            <AddCaseFilesButton
-              onPick={(picked) =>
-                setStaged((current) => [...current, ...picked])
-              }
-            />
-          ) : null}
+          <AddCaseFilesButton
+            disabled={!attach}
+            onPick={(picked) => setStaged((current) => [...current, ...picked])}
+          />
         </div>
       </SizeProvider>
       {attach ? (
@@ -1214,12 +1211,14 @@ const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_ATTACH = 20;
 
 function AddCaseFilesButton({
+  disabled,
   onPick,
-}: Readonly<{ onPick: (files: File[]) => void }>) {
+}: Readonly<{ disabled: boolean; onPick: (files: File[]) => void }>) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <>
       <Button
+        disabled={disabled}
         leadingIcon={Plus}
         onClick={() => inputRef.current?.click()}
         size="compact"

@@ -65,13 +65,15 @@ function AgentCasePage() {
     agent,
     room: roomPromise,
     work: loadedWork,
-    access,
-    files,
+    access: accessRead,
+    files: filesRead,
     directory,
     seed,
     seeded,
   } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
+  const access = useSettled(accessRead);
+  const files = useSettled(filesRead) ?? [];
   const router = useRouter();
   const { organizationId } = useAuth();
   const { agentId, caseId } = caseRef;
@@ -103,13 +105,13 @@ function AgentCasePage() {
     return value;
   };
   const setStatus = orgCaseStatusSetter();
-  const canWork = access.startAgents.includes(agentId);
+  const canWork = access?.startAgents.includes(agentId) ?? false;
 
   return (
     <AgentCaseRoom
       agent={agent}
       assign={
-        access.canAssign && item
+        access?.canAssign && item
           ? {
               candidates: assigneeCandidates,
               save: (ids) => refresh(setCaseAssignees(item, ids)),
@@ -151,6 +153,34 @@ function AgentCasePage() {
       }
     />
   );
+}
+
+/**
+ * A loader value that may still be on its way (the case room shell). Null
+ * until the promise it came from settles; a failed read stays null, so the
+ * room keeps its controls off.
+ */
+function useSettled<T>(value: T | Promise<T>): T | null {
+  const promise = value instanceof Promise ? value : null;
+  const [settled, setSettled] = useState<{
+    promise: Promise<T>;
+    value: T;
+  } | null>(null);
+  useEffect(() => {
+    if (!promise) return;
+    let current = true;
+    promise.then(
+      (read) => {
+        if (current) setSettled({ promise, value: read });
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [promise]);
+  if (!promise) return value as T;
+  return settled?.promise === promise ? settled.value : null;
 }
 
 type Settled = { room?: CaseRoomState; error?: Error };
