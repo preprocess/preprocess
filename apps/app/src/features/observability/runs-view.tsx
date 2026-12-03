@@ -336,7 +336,7 @@ export function RunsView({ agent }: { agent: string }) {
                     tabIndex={0}
                   >
                     <span className="flex items-center justify-between gap-3">
-                      <span className="min-w-0 truncate">
+                      <span className="id-text min-w-0 truncate">
                         {run.caseTitle ?? run.caseId}
                       </span>
                       <span className="shrink-0">
@@ -344,8 +344,11 @@ export function RunsView({ agent }: { agent: string }) {
                       </span>
                     </span>
                     <span className="truncate text-caption text-muted-foreground tabular-nums">
+                      <span className="id-text">
+                        {shortId(run.deploymentId)}
+                      </span>
+                      {" · "}
                       {[
-                        shortId(run.deploymentId),
                         formatDuration(run.durationMs),
                         formatCost(run.costMicroUsd),
                         formatStarted(run.startedAt),
@@ -392,7 +395,7 @@ export function RunsView({ agent }: { agent: string }) {
                         tabIndex={0}
                       >
                         <TableCell className="max-w-0">
-                          <span className="flex min-w-0 flex-col">
+                          <span className="id-text flex min-w-0 flex-col">
                             <span className="truncate">
                               {run.caseTitle ?? run.caseId}
                             </span>

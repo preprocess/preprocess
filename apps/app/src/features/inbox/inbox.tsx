@@ -214,7 +214,7 @@ function LinkedCaseCard({ item }: Readonly<{ item: Case }>) {
       <CaseStatusIcon status={item.status} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span
-          className="truncate text-body text-foreground"
+          className="id-text truncate text-body text-foreground"
           style={{ fontVariationSettings: fontWeights.semibold }}
         >
           {caseTitle(item)}

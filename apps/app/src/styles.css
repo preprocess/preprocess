@@ -4,3 +4,7 @@
 
 @source "./components/agent-elements";
 @source "./routes";
+
+.id-text {
+  font-feature-settings: "calt" 0;
+}

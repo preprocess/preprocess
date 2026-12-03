@@ -196,7 +196,7 @@ export function CaseRoomHeader({
           <AgentSectionCrumb agentId={agent.id} linked section="cases" />
           <BreadcrumbSeparator>/</BreadcrumbSeparator>
           <BreadcrumbItem className="min-w-0">
-            <BreadcrumbPage className="truncate">
+            <BreadcrumbPage className="id-text truncate">
               {caseItem ? caseTitle(caseItem) : caseRef.caseId}
             </BreadcrumbPage>
           </BreadcrumbItem>

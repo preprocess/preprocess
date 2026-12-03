@@ -535,7 +535,7 @@ export function TracePage({
       <div className="flex flex-col gap-3">
         {back}
         {data ? (
-          <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="id-text flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <SettingsPageHeader
               detail={
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">

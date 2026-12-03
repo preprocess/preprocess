@@ -463,7 +463,7 @@ function CaseRow({
       >
         {showStatus ? <CaseStatusIcon status={item.status} /> : null}
         <span
-          className="w-28 shrink-0 truncate text-caption text-muted-foreground tabular-nums"
+          className="id-text w-28 shrink-0 truncate text-caption text-muted-foreground tabular-nums"
           title={caseDisplayId(item)}
         >
           {caseDisplayId(item)}
@@ -472,7 +472,7 @@ function CaseRow({
             first when the row runs short. */}
         <span className="flex min-w-0 flex-1 items-center gap-2.5">
           <span
-            className="min-w-0 truncate text-foreground"
+            className="id-text min-w-0 truncate text-foreground"
             style={{ fontVariationSettings: fontWeights.semibold }}
           >
             {caseTitle(item)}

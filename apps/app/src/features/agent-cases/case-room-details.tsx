@@ -110,11 +110,14 @@ export function CaseRoomDetails({ item }: Readonly<{ item: Case }>) {
             <Property label="Updated">{formatDate(item.updatedAt)}</Property>
             <Property label="Cost">{formatCost(item.costCents)}</Property>
             <Property label="Case ID">
-              <InputCopy className="min-w-0 flex-1" value={item.id} />
+              <InputCopy className="id-text min-w-0 flex-1" value={item.id} />
             </Property>
             {item.externalId ? (
               <Property label="External ID">
-                <InputCopy className="min-w-0 flex-1" value={item.externalId} />
+                <InputCopy
+                  className="id-text min-w-0 flex-1"
+                  value={item.externalId}
+                />
               </Property>
             ) : null}
           </SettingsRows>

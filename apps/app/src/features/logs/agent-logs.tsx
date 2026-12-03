@@ -401,7 +401,7 @@ function LogRow({
       </button>
       {open ? (
         <div className="flex flex-col gap-3 px-5 pt-1 pb-4 sm:pl-36">
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-caption">
+          <dl className="id-text grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-caption">
             {log.caseId ? (
               <>
                 <dt className="text-muted-foreground">Case</dt>
