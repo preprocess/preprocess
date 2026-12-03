@@ -118,6 +118,17 @@ export class Platform extends WorkerEntrypoint<Env> {
     return result;
   }
 
+  // A Sandbox-mode case's /workspace was saved: its size in R2, for storage.
+  async workspaceSaved(saved: {
+    organizationId: string;
+    agentId: string;
+    caseId: string;
+    bytes: number;
+  }) {
+    const { recordWorkspaceSaved } = await import("./cases.ts");
+    await recordWorkspaceSaved(this.env, saved);
+  }
+
   // Run-log records from the runtime and the Tail Worker (design doc 09).
   async logs(records: LogRecord[]) {
     const { sendLogs } = await import("./logs.ts");

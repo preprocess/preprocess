@@ -25,6 +25,7 @@ import {
 import type { SQL } from "drizzle-orm";
 
 import { requireDeveloper } from "./caller.ts";
+import { expandContexts } from "./capture.ts";
 import type { OrgVariables } from "./caller.ts";
 import { ApiError, findAgent } from "./cases.ts";
 import type { Env, RunCapture } from "./env.ts";
@@ -641,7 +642,9 @@ export const readTrace = async (
           .catch(() => undefined)
       : undefined;
   const events = live ?? (await runtime(env).readCapture(key))?.events;
-  const slice = events ? runEvents(events, row.number, runs) : null;
+  const slice = events
+    ? runEvents(expandContexts(events), row.number, runs)
+    : null;
   return {
     run,
     purgedAt: null,

@@ -265,6 +265,28 @@ const setupProblems = (setup: unknown, preset: string): string[] => {
   return problems;
 };
 
+// An agent's mode, chosen at deploy (PRE-211): Computer mode keeps the case's
+// files in a workspace in its own Durable Object, Sandbox mode runs them in a
+// Linux container. A manifest without one is in Sandbox mode when it has a
+// sandbox setting, else in Computer mode.
+export const AGENT_MODES = ["computer", "sandbox"] as const;
+export type AgentMode = (typeof AGENT_MODES)[number];
+
+// What is wrong with an agent's mode beside its sandbox setting, in words a
+// deploy prints.
+export const modeProblems = (mode: unknown, sandbox: unknown): string[] => {
+  if (mode === undefined) return [];
+  if (!(AGENT_MODES as readonly unknown[]).includes(mode))
+    return [`mode must be one of ${AGENT_MODES.join(", ")}`];
+  if (mode === "computer" && sandbox !== undefined)
+    return [
+      `mode "computer" has no sandbox: remove the sandbox setting or use mode "sandbox"`,
+    ];
+  if (mode === "sandbox" && sandbox === undefined)
+    return [`mode "sandbox" needs a sandbox setting like { size: "small" }`];
+  return [];
+};
+
 // What is wrong with an agent's sandbox setting, in words a deploy prints.
 // The SDK checks it when the agent is built and the platform again at deploy,
 // for manifests another bundler or an older SDK produced.
@@ -459,6 +481,8 @@ export type Schedule = {
   previews: boolean;
 };
 
+export const DEFAULT_MAX_TURNS = 100;
+
 export type Manifest = ManifestV1 & {
   schema?: SchemaManifest;
   // Group slugs the code waits on or tags; checked at deploy (doc 06).
@@ -472,8 +496,13 @@ export type Manifest = ManifestV1 & {
   network?: string[];
   timeoutSeconds?: number;
   toolRetries?: number;
+  // Tool rounds one run takes at most; DEFAULT_MAX_TURNS when unset, no limit
+  // when null.
+  maxTurns?: number | null;
   /** @deprecated Ignored: custom sandbox images are not supported. Use `sandbox.setup` to build tools over a preset. */
   sandboxImage?: string;
+  // Set by every SDK since PRE-211; see AGENT_MODES for older manifests.
+  mode?: AgentMode;
   sandbox?: SandboxManifest;
   evals?: { onPush?: boolean };
   approvals?: Approvals;

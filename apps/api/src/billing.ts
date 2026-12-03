@@ -253,14 +253,17 @@ export const activeSeats = async (tx: SystemTx, org: string, month: string) => {
   return row?.seats ?? 0;
 };
 
-// Bytes each organization stores (spec 16a): documents, run capture and run
-// logs. Agent bundles are not counted.
+// Bytes each organization stores (spec 16a): documents, run capture, run
+// logs, custom sandbox layers and case workspaces (a Computer-mode case's
+// files, a Sandbox-mode case's saved /workspace). Agent bundles are not
+// counted.
 export const storedBytes = async (tx: SystemTx, org?: string) =>
   (
     await tx.execute<{ org: string; bytes: string }>(sql`
       select o.id as org,
         coalesce((select sum(size) from files f where f.organization_id = o.id), 0)
-        + coalesce((select sum(capture_bytes) from cases c where c.organization_id = o.id), 0)
+        + coalesce((select sum(coalesce(capture_bytes, 0) + coalesce(workspace_bytes, 0))
+            from cases c where c.organization_id = o.id), 0)
         + coalesce((select sum(quantity) from usage_records u
             where u.organization_id = o.id and u.feature = 'log_bytes'), 0)
         + coalesce((select sum(bytes) from sandbox_layers l

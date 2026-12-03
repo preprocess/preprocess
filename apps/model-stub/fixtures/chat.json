@@ -248,5 +248,105 @@
         "content": "Stub model: the deployment works."
       }
     ]
+  },
+  {
+    "name": "computer-files",
+    "match": "Summarise the case notes",
+    "turns": [
+      {
+        "toolCalls": [
+          {
+            "name": "ls",
+            "arguments": {
+              "path": "/workspace/files"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "read",
+            "arguments": {
+              "path": "/workspace/files/notes.txt"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "write",
+            "arguments": {
+              "path": "/workspace/files/notes.txt",
+              "content": "changed"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "write",
+            "arguments": {
+              "path": "/workspace/out/summary.txt",
+              "content": "Two notes, both short."
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "read",
+            "arguments": {
+              "path": "/workspace/out/summary.txt"
+            }
+          }
+        ]
+      },
+      {
+        "content": "Summarised. Results: {{results}}"
+      }
+    ]
+  },
+  {
+    "name": "computer-script",
+    "match": "Check the notes with a script",
+    "turns": [
+      {
+        "toolCalls": [
+          {
+            "name": "exec",
+            "arguments": {
+              "command": "import { mkdir, readFile, writeFile } from \"node:fs/promises\";\nimport { lookup_stock } from \"codemode:tools\";\n\nexport default async function () {\n  const notes = await readFile(\"/workspace/files/notes.txt\", \"utf8\");\n  const stock = await lookup_stock({ sku: \"A-1\" });\n  await mkdir(\"/workspace/out\", { recursive: true });\n  await writeFile(\"/workspace/out/stock.txt\", notes + \"\\n\" + stock.text);\n  return { notes, stock: stock.text, isError: stock.isError };\n}\n"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "exec",
+            "arguments": {
+              "command": "export default async function () {\n  const response = await fetch(\"https://example.com/\");\n  return response.status;\n}\n"
+            }
+          }
+        ]
+      },
+      {
+        "toolCalls": [
+          {
+            "name": "read",
+            "arguments": {
+              "path": "/workspace/out/stock.txt"
+            }
+          }
+        ]
+      },
+      {
+        "content": "Checked. Results: {{results}}"
+      }
+    ]
   }
 ]

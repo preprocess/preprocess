@@ -1,12 +1,22 @@
 import { DurableObject } from "cloudflare:workers";
+import { Workspace } from "@cloudflare/computer";
+import { CodemodeBackend } from "@cloudflare/computer/backends/codemode";
+import { createToolBindings } from "@cloudflare/computer/modules/tools";
+import { forPiTools } from "@cloudflare/computer/tools/pi-ai";
 import {
+  ConversationIdle,
   createRegistry,
   defineExtension,
   defineTool,
   Harness,
+  type EntryId,
+  type InputEntry,
   section,
 } from "@earendil-works/pi-durable";
-import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
+import {
+  createAssistantMessageEventStream,
+  validateToolArguments,
+} from "@earendil-works/pi-ai";
 import { initLogs, wideEvent } from "@preprocess/logs";
 import { ModelError } from "@preprocess/models/client";
 import { decide } from "@preprocess/models/decide";
@@ -14,9 +24,9 @@ import { modelEndpoint } from "@preprocess/models/endpoints";
 import { decideCostMicroUsd, microUsd } from "@preprocess/models/prices";
 import { runMode } from "@preprocess/runmode";
 import type { Effect, Manifest, ToolResult } from "@preprocess/sdk/protocol";
-import { PROTOCOL } from "@preprocess/sdk/protocol";
+import { DEFAULT_MAX_TURNS, PROTOCOL } from "@preprocess/sdk/protocol";
 import { PiHarness, type PiOperationResult } from "agents/harness/pi";
-import { Lifecycle } from "agents/lifecycle";
+import { Lifecycle, type LifecycleJobContext } from "agents/lifecycle";
 
 import {
   CAPTURE_FORMAT,
@@ -32,8 +42,9 @@ import {
   APPROVAL_TABLES,
   Approvals,
 } from "./approvals.ts";
-import { filePaths, FILES_DIR } from "./case-files.ts";
+import { caseFilesMount, filePaths, FILES_DIR } from "./case-files.ts";
 import { agentWorker } from "./dispatch.ts";
+import { fileTools } from "./file-tools.ts";
 import type {
   CaseEvent,
   CaseFile,
@@ -49,7 +60,7 @@ import type {
 import { openModels, PROVIDER } from "./models.ts";
 import { runLogEntry } from "./run-log.ts";
 import {
-  EXEC_SECONDS,
+  TIMEOUT_MAX_SECONDS,
   SANDBOX_BINDING,
   sandboxName,
   type SandboxConfig,
@@ -174,8 +185,6 @@ const replayFrom = (
   return replay;
 };
 
-const MAX_TURNS = 24;
-
 // The built-in sandbox tools (spec 3). Their calls and results are captured,
 // and an eval case gets the source case's results, never a sandbox.
 const SANDBOX_TOOLS = [
@@ -183,6 +192,11 @@ const SANDBOX_TOOLS = [
   "sandbox_read_file",
   "sandbox_write_file",
 ];
+
+// What the thread and the case's error say when its run capture could not be
+// stored.
+const CAPTURE_FAILED =
+  "This run's record could not be stored, so its log is not available";
 
 const subject = (a: Approval) =>
   a.level === "completion"
@@ -232,9 +246,25 @@ export class CaseRuntime extends DurableObject<Env> {
     ctx.storage.sql.exec(
       `CREATE TABLE IF NOT EXISTS case_meta (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS capture (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS capture_messages (seq INTEGER NOT NULL, i INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (seq, i));
        CREATE TABLE IF NOT EXISTS thread (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, grp TEXT, run INTEGER NOT NULL);${SCHEMA_TABLES}${APPROVAL_TABLES}`,
     );
-    if (this.meta()?.status === "running") ctx.waitUntil(this.watch());
+    if (this.meta()?.status === "running") {
+      this.watching = this.watch();
+      ctx.waitUntil(this.watching);
+    }
+  }
+
+  // Starting a run spans several awaits after the case says it is running,
+  // and a run's end is recorded a while after pi settles it. A person's
+  // message waits out either before it joins the run or starts the next.
+  private starting: Promise<unknown> = Promise.resolve();
+  private watching: Promise<void> = Promise.resolve();
+
+  private whileStarting<T>(work: () => Promise<T>): Promise<T> {
+    const started = work();
+    this.starting = started.catch(() => undefined);
+    return started;
   }
 
   private meta(): Meta | null {
@@ -260,12 +290,29 @@ export class CaseRuntime extends DurableObject<Env> {
     );
   }
 
-  private record(kind: CaptureEvent["kind"], data: Record<string, unknown>) {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO capture (at, kind, data) VALUES (?, ?, ?)",
-      new Date().toISOString(),
-      kind,
-      JSON.stringify(data),
+  // A model request's new messages are stored one row each, as Pi Durable
+  // stores its entries: together they can pass SQLite's 8 MiB row limit (two
+  // images read in one round), while one message stays within it.
+  private record(
+    kind: CaptureEvent["kind"],
+    data: Record<string, unknown>,
+    messages: unknown[] = [],
+  ) {
+    const { seq } = this.ctx.storage.sql
+      .exec<{ seq: number }>(
+        "INSERT INTO capture (at, kind, data) VALUES (?, ?, ?) RETURNING seq",
+        new Date().toISOString(),
+        kind,
+        JSON.stringify(data),
+      )
+      .one();
+    messages.forEach((message, i) =>
+      this.ctx.storage.sql.exec(
+        "INSERT INTO capture_messages (seq, i, data) VALUES (?, ?, ?)",
+        seq,
+        i,
+        JSON.stringify(message),
+      ),
     );
     const entry = runLogEntry(kind, data);
     const meta = this.meta();
@@ -293,6 +340,14 @@ export class CaseRuntime extends DurableObject<Env> {
   }
 
   private events(): CaptureEvent[] {
+    const messages = new Map<number, unknown[]>();
+    for (const row of this.ctx.storage.sql.exec<{ seq: number; data: string }>(
+      "SELECT seq, data FROM capture_messages ORDER BY seq, i",
+    )) {
+      const list = messages.get(row.seq) ?? [];
+      list.push(JSON.parse(row.data));
+      messages.set(row.seq, list);
+    }
     return this.ctx.storage.sql
       .exec<{
         seq: number;
@@ -301,10 +356,20 @@ export class CaseRuntime extends DurableObject<Env> {
         data: string;
       }>("SELECT seq, at, kind, data FROM capture ORDER BY seq")
       .toArray()
-      .map((row) => ({
-        ...row,
-        data: JSON.parse(row.data) as CaptureEvent["data"],
-      }));
+      .map((row) => {
+        const data = JSON.parse(row.data) as CaptureEvent["data"];
+        const delta = data.delta as { from: number } | undefined;
+        return {
+          ...row,
+          data:
+            row.kind === "model.request" && delta && !("messages" in delta)
+              ? {
+                  ...data,
+                  delta: { ...delta, messages: messages.get(row.seq) ?? [] },
+                }
+              : data,
+        };
+      });
   }
 
   private post(
@@ -467,6 +532,7 @@ export class CaseRuntime extends DurableObject<Env> {
         ...(this.captureBytes !== undefined && {
           captureBytes: this.captureBytes,
         }),
+        ...this.workspaceBytes(meta),
         ...((event.status === "completed" || event.status === "failed") && {
           stats: this.stats(meta),
         }),
@@ -809,13 +875,73 @@ export class CaseRuntime extends DurableObject<Env> {
   private async destroySandbox(meta: Meta) {
     if (!meta.manifest.sandbox || meta.eval) return;
     await this.sandbox(meta)
-      .destroy()
+      .destroy({
+        organizationId: meta.organizationId,
+        agentId: meta.agentId,
+        caseId: meta.caseId,
+      })
       .catch((error: unknown) =>
         this.record("platform.error", {
           event: "sandbox.destroy",
           error: String(error),
         }),
       );
+  }
+
+  // A Computer-mode case's workspace (PRE-211), in this object's own storage
+  // beside pi's, so deleting the case deletes it. A new one when the case's
+  // files change, since a workspace checks its mounts' versions once. Its
+  // scripts run in a Dynamic Worker with no network, and reach the agent's
+  // own tools through codemode:tools, each call made as the model's would be.
+  private workspace: { files: string; workspace: Workspace } | undefined;
+
+  private caseWorkspace() {
+    const meta = this.meta()!;
+    const files = meta.input.files ?? [];
+    const key = files.map((f) => f.id).join(",");
+    if (this.workspace?.files !== key)
+      this.workspace = {
+        files: key,
+        workspace: new Workspace({
+          storage: this.ctx.storage,
+          mounts: {
+            [FILES_DIR]: caseFilesMount(this.env.PLATFORM, {
+              organizationId: meta.organizationId,
+              caseId: meta.caseId,
+              files,
+            }),
+          },
+          backends: [
+            new CodemodeBackend({
+              loader: this.env.LOADER,
+              globalOutbound: null,
+              modules: {
+                "codemode:tools": createToolBindings(
+                  forPiTools(() => this.scriptTools(), {
+                    validate: validateToolArguments,
+                  }),
+                ),
+              },
+            }),
+          ],
+        }),
+      };
+    return this.workspace.workspace;
+  }
+
+  private scriptTools() {
+    return this.meta()!.manifest.tools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.inputSchema,
+      execute: async (callId: string, input: unknown) => {
+        const done = await this.callTool(this.meta()!, tool, input, callId);
+        return {
+          content: [{ type: "text" as const, text: done.text }],
+          isError: done.isError,
+        };
+      },
+    }));
   }
 
   private sandboxTools(meta: Meta) {
@@ -829,11 +955,11 @@ export class CaseRuntime extends DurableObject<Env> {
       Object.values(sandbox.packages).some((l) => l.length)
         ? " and this agent's packages"
         : ""
-    }, sleeps after ${sandbox.idleTimeoutMinutes} idle minutes and loses the files you made when it sleeps, so keep work short and read results back before ending your turn. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
+    }, and sleeps after ${sandbox.idleTimeoutMinutes} minutes without a sandbox call, which stops its background processes. What you write in /workspace is kept: it is there again when it wakes and in the case's later runs. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
     return [
       defineTool({
         name: "sandbox_exec",
-        description: `Run a bash command in this case's Linux sandbox, in /workspace. ${lifetime} Returns the exit code and the end of stdout and stderr.`,
+        description: `Run a bash command in this case's Linux sandbox, in /workspace. ${lifetime} Returns stdout, stderr and the exit code; long output keeps its end.`,
         parameters: {
           type: "object",
           properties: {
@@ -842,14 +968,15 @@ export class CaseRuntime extends DurableObject<Env> {
             timeoutSeconds: {
               type: "integer",
               minimum: 1,
-              maximum: EXEC_SECONDS.max,
-              description: `Defaults to ${EXEC_SECONDS.default}`,
+              maximum: TIMEOUT_MAX_SECONDS,
+              description: "Optional; no default timeout",
             },
           },
           required: ["command"],
           additionalProperties: false,
         },
         replay: "unsafe",
+        outputLimits: { retain: "tail" },
         execute: async (
           input: { command: string; cwd?: string; timeoutSeconds?: number },
           api,
@@ -859,13 +986,18 @@ export class CaseRuntime extends DurableObject<Env> {
               "sandbox_exec",
               input,
               String(api.taskId),
-              (c) => this.sandbox(this.meta()!).exec(c, input),
+              (c) =>
+                this.sandbox(this.meta()!).exec(
+                  c,
+                  input,
+                  api.outputWindow?.maxBytes,
+                ),
             ),
           ),
       }),
       defineTool({
         name: "sandbox_read_file",
-        description: `Read a text file from this case's sandbox; relative paths are in /workspace. ${lifetime}`,
+        description: `Read a text file from this case's sandbox; relative paths are in /workspace. ${lifetime} A long file keeps its start; read other parts with sandbox_exec.`,
         parameters: {
           type: "object",
           properties: { path: { type: "string" } },
@@ -1063,8 +1195,14 @@ export class CaseRuntime extends DurableObject<Env> {
       }),
       ...(meta.manifest.searchCases ? [this.searchTool()] : []),
     ];
-    const sandboxTools = this.sandboxTools(meta);
-    if (!schema.enabled) return [...groupTools, ...sandboxTools];
+    // Sandbox mode's tools, or Computer mode's on the case's workspace.
+    const modeTools = meta.manifest.sandbox
+      ? this.sandboxTools(meta)
+      : fileTools(
+          () => this.caseWorkspace(),
+          (kind, data) => this.record(kind, data),
+        );
+    if (!schema.enabled) return [...groupTools, ...modeTools];
 
     const pathsParam = {
       type: "object",
@@ -1074,7 +1212,7 @@ export class CaseRuntime extends DurableObject<Env> {
     };
     return [
       ...groupTools,
-      ...sandboxTools,
+      ...modeTools,
       defineTool({
         name: "schema_overview",
         description:
@@ -1299,6 +1437,7 @@ export class CaseRuntime extends DurableObject<Env> {
         }),
       );
       let turn = 0;
+      let sent: string[] = [];
       const models = openModels(
         this.env,
         (fn) => (model, modelContext, options) => {
@@ -1337,17 +1476,27 @@ export class CaseRuntime extends DurableObject<Env> {
               return stop("aborted", "spending_limit_reached");
             const current = ++turn;
             const started = Date.now();
-            this.record("model.request", {
-              turn: current,
-              model: model.id,
-              ...(endpoints[model.id] && {
-                endpoint: endpoints[model.id]!.id,
-              }),
-              reasoning:
-                (options as { reasoning?: string } | undefined)?.reasoning ??
-                options?.reasoningEffort,
-              context: modelContext,
-            });
+            const messages = modelContext.messages.map((m) =>
+              JSON.stringify(m),
+            );
+            let from = 0;
+            while (from < sent.length && messages[from] === sent[from]) from++;
+            sent = messages;
+            this.record(
+              "model.request",
+              {
+                turn: current,
+                model: model.id,
+                ...(endpoints[model.id] && {
+                  endpoint: endpoints[model.id]!.id,
+                }),
+                reasoning:
+                  (options as { reasoning?: string } | undefined)?.reasoning ??
+                  options?.reasoningEffort,
+                delta: { from },
+              },
+              modelContext.messages.slice(from),
+            );
             const events = fn(model, modelContext, options);
             void events.result().then(
               (message) =>
@@ -1386,15 +1535,13 @@ export class CaseRuntime extends DurableObject<Env> {
         context,
       );
     },
-    defaults: { maxTurns: MAX_TURNS },
   });
 
   lifecycle = Lifecycle.install(this).use(this.harness);
 
   // The case's input for the agent's first run. OCR reads the files before
   // the first model call when the agent switched it on; otherwise the agent
-  // learns the files' names, and with a sandbox their paths, and reads them
-  // there. Null when the spending limit halted the
+  // learns the files' names and paths, and reads them there. Null when the spending limit halted the
   // case.
   private async firstPrompt(meta: Meta) {
     const files = meta.input.files ?? [];
@@ -1410,10 +1557,10 @@ export class CaseRuntime extends DurableObject<Env> {
   }
 
   // One file for a prompt: its text by OCR when the agent switched OCR on,
-  // else its name. With a sandbox, also its path there.
+  // else its name, and its path in the sandbox or workspace.
   private async filePart(meta: Meta, file: CaseFile, path: string) {
-    const at = meta.manifest.sandbox ? ` path="${path}"` : "";
-    const named = `- ${file.name} (${file.contentType})${meta.manifest.sandbox ? ` at ${path}` : ""}`;
+    const at = ` path="${path}"`;
+    const named = `- ${file.name} (${file.contentType}) at ${path}`;
     if (!meta.manifest.ocr || !this.env.PLATFORM) return named;
     try {
       const { markdown, pages, costMicroUsd } = await this.env.PLATFORM.ocrFile(
@@ -1447,7 +1594,11 @@ export class CaseRuntime extends DurableObject<Env> {
     );
   }
 
-  async start(start: StartCase): Promise<CaseView> {
+  start(start: StartCase): Promise<CaseView> {
+    return this.whileStarting(() => this.begin(start));
+  }
+
+  private async begin(start: StartCase): Promise<CaseView> {
     this.expectName(start);
     if (this.meta()) return this.view();
     const response = await agentWorker(this.env, start, this.ctx).fetch(
@@ -1501,6 +1652,9 @@ export class CaseRuntime extends DurableObject<Env> {
       agent: {
         model: { provider: PROVIDER, modelId: manifest.model },
         thinkingLevel: manifest.reasoning,
+        ...(manifest.maxTurns !== null && {
+          maxTurns: manifest.maxTurns ?? DEFAULT_MAX_TURNS,
+        }),
       },
     });
     const prompt = await this.firstPrompt(meta);
@@ -1508,7 +1662,8 @@ export class CaseRuntime extends DurableObject<Env> {
     this.prompted();
     await this.armTimeout();
     await this.harness.submit(prompt, { operationId: meta.operation });
-    this.ctx.waitUntil(this.watch());
+    this.watching = this.watch();
+    this.ctx.waitUntil(this.watching);
     return this.view();
   }
 
@@ -1547,6 +1702,15 @@ export class CaseRuntime extends DurableObject<Env> {
     };
     this.save(next);
     this.record("case.failed", { reason: next.reason });
+    const stopped =
+      next.reason === "turn_limit"
+        ? `Stopped: turn limit (${meta.manifest.maxTurns ?? DEFAULT_MAX_TURNS}) reached`
+        : next.reason === "interrupted"
+          ? "Failed: the run kept stopping while the model was answering"
+          : next.reason === "model_error"
+            ? "Failed: the model returned an error"
+            : `Failed: the run ended without an answer (${next.reason})`;
+    this.post(next, "platform", "event", stopped);
     await this.destroySandbox(next);
     await this.seal(next);
     await this.report(next, {
@@ -1555,7 +1719,7 @@ export class CaseRuntime extends DurableObject<Env> {
       waitingOn: null,
       reason: null,
       answers: null,
-      error: { code: "run_failed", message: next.reason ?? "unanswered" },
+      error: { code: "run_failed", message: stopped },
     });
   }
 
@@ -1572,7 +1736,16 @@ export class CaseRuntime extends DurableObject<Env> {
     this.save(next);
     this.record("case.completed", { answer: next.answer ?? "", status });
     if (status === "completed") await this.destroySandbox(next);
-    await this.seal(next);
+    const sealed = await this.seal(next);
+    if (sealed.status === "failed")
+      return this.report(sealed, {
+        type: "status",
+        status: "failed",
+        waitingOn: null,
+        reason: null,
+        answers: null,
+        error: { code: "run_failed", message: CAPTURE_FAILED },
+      });
     const first = blocking[0];
     await this.report(next, {
       type: "status",
@@ -1741,30 +1914,76 @@ export class CaseRuntime extends DurableObject<Env> {
     return this.state();
   }
 
-  private async seal(meta: Meta) {
-    const events = this.events();
-    const capture: RunCapture = {
-      format: CAPTURE_FORMAT,
-      version: CAPTURE_VERSION,
-      organizationId: meta.organizationId,
-      agentId: meta.agentId,
-      deploymentId: meta.deploymentId,
-      caseId: meta.caseId,
-      sdkVersion: meta.manifest.sdk.version,
-      model: meta.manifest.model,
-      status: meta.status === "failed" ? "failed" : "completed",
-      usage: this.usage(events),
-      events,
-    };
-    const body = new TextEncoder().encode(JSON.stringify(capture));
-    await this.env.RUNS.put(captureKey(meta), body, {
-      httpMetadata: { contentType: "application/json" },
-    });
-    this.captureBytes = body.byteLength;
+  // Stores the run capture. One that cannot be stored (PRE-250: too large to
+  // serialize) fails the case, which the thread says, and the caller still
+  // reports it with its charges: a case never stays running for it.
+  private async seal(meta: Meta): Promise<Meta> {
+    try {
+      const events = this.events();
+      const capture: RunCapture = {
+        format: CAPTURE_FORMAT,
+        version: CAPTURE_VERSION,
+        organizationId: meta.organizationId,
+        agentId: meta.agentId,
+        deploymentId: meta.deploymentId,
+        caseId: meta.caseId,
+        sdkVersion: meta.manifest.sdk.version,
+        model: meta.manifest.model,
+        status: meta.status === "failed" ? "failed" : "completed",
+        usage: this.usage(events),
+        events,
+      };
+      const body = new TextEncoder().encode(JSON.stringify(capture));
+      await this.env.RUNS.put(captureKey(meta), body, {
+        httpMetadata: { contentType: "application/json" },
+      });
+      this.captureBytes = body.byteLength;
+      return meta;
+    } catch (error) {
+      this.record("platform.error", { event: "capture", error: String(error) });
+      this.post(meta, "platform", "event", CAPTURE_FAILED);
+      if (meta.status === "failed") return meta;
+      const next: Meta = {
+        ...meta,
+        status: "failed",
+        reason: "capture_failed",
+      };
+      this.save(next);
+      this.record("case.failed", { reason: next.reason });
+      await this.destroySandbox(next);
+      return next;
+    }
   }
 
   // The size of the capture this object last stored, which storage counts.
   private captureBytes: number | undefined;
+
+  // The bytes a Computer-mode case's workspace keeps in this object, which
+  // storage counts: each file content it holds outside the case's files
+  // mount, once. The case's files count as documents. None before its first
+  // file tool runs; a Sandbox-mode case's saves report their own size.
+  private workspaceBytes(meta: Meta) {
+    if (meta.manifest.sandbox) return {};
+    const sql = this.ctx.storage.sql;
+    const made = sql
+      .exec(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vfs_blob_bytes'",
+      )
+      .toArray().length;
+    if (!made) return {};
+    return {
+      workspaceBytes: sql
+        .exec<{
+          bytes: number;
+        }>(
+          `SELECT coalesce(sum(length(b.bytes)), 0) AS bytes FROM vfs_blob_bytes b
+           WHERE EXISTS (SELECT 1 FROM vfs_chunks c
+             JOIN vfs_nodes n ON n.inode = c.inode
+             WHERE c.hash = b.hash AND n.mount_root IS NULL)`,
+        )
+        .one().bytes,
+    };
+  }
 
   // Rerun: re-evaluate everything and resume the agent with what changed
   // since its last run (design doc 05). A person's answers stay theirs; the
@@ -1776,6 +1995,16 @@ export class CaseRuntime extends DurableObject<Env> {
     const meta = this.meta();
     if (!meta) throw new Error("case has not started");
     if (meta.status === "running") throw new Error("case is running");
+    // People's messages since the last run that never reached the agent,
+    // such as those posted before messages were delivered as they came.
+    const delivered = await this.deliveredMessages();
+    const messages = this.ctx.storage.sql
+      .exec<{ id: string; text: string }>(
+        "SELECT id, text FROM thread WHERE kind = 'person' AND run >= ? ORDER BY seq",
+        meta.run,
+      )
+      .toArray()
+      .filter((m) => !delivered.has(m.id));
     // Files people attached since the last run join the case's input and
     // reach the agent in this run's prompt.
     const added = notes
@@ -1798,9 +2027,6 @@ export class CaseRuntime extends DurableObject<Env> {
       }),
     });
     return this.continueWith((schema) => {
-      const messages = this.thread().filter(
-        (m) => m.kind === "person" && this.messageRun(m.id) >= meta.run,
-      );
       const stale = schema.fields().filter((f) => f.answer?.status === "stale");
       return [
         "Continue this case: a person asked you to run again.",
@@ -1838,10 +2064,39 @@ export class CaseRuntime extends DurableObject<Env> {
     });
   }
 
+  // Ids of the thread messages the agent got as their own transcript entry.
+  private async deliveredMessages(): Promise<Set<string>> {
+    const ids = new Set<string>();
+    const root = this.harness.session();
+    let from: EntryId | undefined;
+    for (;;) {
+      const { items } = await root.entries(
+        { order: "ascending", ...(from && { minEntryId: from }) },
+        200,
+      );
+      const page = items.filter((e) => e.id !== from);
+      if (!page.length) return ids;
+      for (const e of page)
+        if (e.kind === "preprocess.message")
+          ids.add((e.data as { messageId: string }).messageId);
+      from = page.at(-1)!.id;
+    }
+  }
+
   // Starts the case's next run with a prompt built from the schema as it
-  // stands, or the input itself if the agent has not had it yet.
-  private async continueWith(
+  // stands, or the input itself if the agent has not had it yet. A person's
+  // message that starts the run is placed as its own entry, and follows the
+  // input when the agent has not had it.
+  private continueWith(
     lines: (schema: SchemaState) => string[],
+    entry?: InputEntry,
+  ): Promise<CaseState> {
+    return this.whileStarting(() => this.nextRun(lines, entry));
+  }
+
+  private async nextRun(
+    lines: (schema: SchemaState) => string[],
+    entry?: InputEntry,
   ): Promise<CaseState> {
     const meta = this.meta()!;
     const run = meta.run + 1;
@@ -1868,12 +2123,18 @@ export class CaseRuntime extends DurableObject<Env> {
       answers: null,
       error: null,
     });
-    const prompt = meta.unprompted ? await this.firstPrompt(next) : text;
-    if (prompt === null) return this.state();
+    const first = meta.unprompted ? await this.firstPrompt(next) : undefined;
+    if (first === null) return this.state();
+    const prompt =
+      first === undefined ? text : entry ? `${first}\n\n${text}` : first;
     this.prompted();
     await this.armTimeout();
-    await this.harness.submit(prompt, { operationId: next.operation });
-    this.ctx.waitUntil(this.watch());
+    await this.harness.submit(prompt, {
+      operationId: next.operation,
+      ...(entry && { entry }),
+    });
+    this.watching = this.watch();
+    this.ctx.waitUntil(this.watching);
     return this.state();
   }
 
@@ -1884,16 +2145,20 @@ export class CaseRuntime extends DurableObject<Env> {
     if (!seconds) return;
     meta.deadline = Date.now() + seconds * 1000;
     this.save(meta);
-    await this.ctx.storage.setAlarm(meta.deadline);
+    await this.lifecycle.jobs.push({
+      id: "timeout",
+      fn: "timeout",
+      time: meta.deadline,
+    });
   }
 
-  override async alarm() {
+  // Lifecycle owns the object's one alarm: it drives PiHarness's wake job and
+  // this run deadline from its queue.
+  async onJob({ job }: LifecycleJobContext) {
+    if (job.fn !== "timeout") return;
     const meta = this.meta();
     if (meta?.status !== "running" || meta.deadline === undefined) return;
-    if (Date.now() < meta.deadline) {
-      await this.ctx.storage.setAlarm(meta.deadline);
-      return;
-    }
+    if (Date.now() < meta.deadline) return { rescheduleAt: meta.deadline };
     const seconds = meta.manifest.timeoutSeconds ?? 0;
     const next: Meta = { ...meta, status: "failed", reason: "timeout" };
     delete next.deadline;
@@ -1920,14 +2185,6 @@ export class CaseRuntime extends DurableObject<Env> {
     const meta = this.meta()!;
     delete meta.unprompted;
     this.save(meta);
-  }
-
-  private messageRun(id: string) {
-    return (
-      this.ctx.storage.sql
-        .exec<{ run: number }>("SELECT run FROM thread WHERE id = ?", id)
-        .toArray()[0]?.run ?? 0
-    );
   }
 
   async edit(input: {
@@ -2003,10 +2260,13 @@ export class CaseRuntime extends DurableObject<Env> {
   }
 
   // A person's message in the thread. People reference groups with @slug,
-  // never people; a reference notifies the group like an agent's tag.
-  async message(input: { userId: string; text: string }) {
+  // never people; a reference notifies the group like an agent's tag. The
+  // agent gets it at once, under the sender's name: it joins a running run
+  // after the current tool round, or starts the case's next run.
+  async message(input: { userId: string; name: string; text: string }) {
     const meta = this.meta();
     if (!meta) throw new Error("case has not started");
+    if (meta.status === "cancelled") throw new Error("case is cancelled");
     const first = !this.thread().some((m) => m.kind === "person");
     const id = this.post(meta, `person:${input.userId}`, "person", input.text);
     const slugs = new Set(this.groups(meta).map((g) => g.slug));
@@ -2023,7 +2283,50 @@ export class CaseRuntime extends DurableObject<Env> {
         by: `person:${input.userId}`,
         message: input.text,
       });
+    await this.deliver(id, input);
     return { id, mentioned: [...new Set(mentioned)], first };
+  }
+
+  private async deliver(
+    id: string,
+    input: { userId: string; name: string; text: string },
+  ) {
+    const text = `${input.name} wrote in the case thread:\n\n${input.text}`;
+    const entry = {
+      kind: "preprocess.message",
+      data: { userId: input.userId, messageId: id },
+    };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await this.starting;
+      const meta = this.meta()!;
+      if (meta.status === "cancelled") return;
+      if (meta.status !== "running") {
+        // Calls people already decided on reach the agent with the message,
+        // since starting a run clears them.
+        const decided = meta.decisions?.length
+          ? [
+              "",
+              "People decided on calls that needed approval:",
+              ...meta.decisions,
+            ]
+          : [];
+        await this.continueWith(() => [text, ...decided], entry);
+        return;
+      }
+      try {
+        await this.harness.submit(text, {
+          operationId: `message:${id}`,
+          whenBusy: "steer",
+          whenIdle: "reject",
+          entry,
+        });
+        return;
+      } catch (error) {
+        if (!(error instanceof ConversationIdle)) throw error;
+      }
+      await this.watching;
+    }
+    throw new Error("the case's run did not settle");
   }
 
   // An MCP call the agent's code made through its McpBroker for this case:
@@ -2097,6 +2400,7 @@ export class CaseRuntime extends DurableObject<Env> {
   // in RUNS, or everything it holds when the case is deleted.
   dropCapture() {
     this.ctx.storage.sql.exec("DELETE FROM capture");
+    this.ctx.storage.sql.exec("DELETE FROM capture_messages");
   }
 
   async wipe() {
@@ -2106,9 +2410,11 @@ export class CaseRuntime extends DurableObject<Env> {
       )
       .toArray().length;
     const meta = started ? this.meta() : null;
-    if (meta) await this.destroySandbox(meta);
+    if (meta?.manifest.sandbox && !meta.eval)
+      await this.sandbox(meta).forget(meta);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    this.workspace = undefined;
   }
 
   state(): CaseState {

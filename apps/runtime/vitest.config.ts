@@ -28,6 +28,7 @@ bundle("../model-stub/src/index.ts", "model-stub.js");
 bundle("test/fixtures/sample-agent.ts", "sample-agent.js");
 bundle("test/fixtures/invoice-agent.ts", "invoice-agent.js");
 bundle("test/fixtures/failing-agent.ts", "failing-agent.js");
+bundle("test/fixtures/turn-limit-agent.ts", "turn-limit-agent.js");
 bundle("test/fixtures/approval-agent.ts", "approval-agent.js");
 bundle("test/fixtures/sandbox-agent.ts", "sandbox-agent.js");
 bundle("test/fixtures/medium-sandbox-agent.ts", "medium-sandbox-agent.js");
@@ -61,11 +62,20 @@ export default defineConfig({
             modules: true,
             compatibilityDate: "2026-07-26",
             serviceBindings: { MODEL: "model-stub" },
-            script: `export default {
-  fetch(request, env) {
+            // A model request that names [fail-once] gets one retryable 503,
+            // so the tests can catch a run in its retry backoff.
+            script: `const failed = new Set();
+export default {
+  async fetch(request, env) {
     const host = new URL(request.url).hostname;
-    if (host === "model-stub.test") return env.MODEL.fetch(request);
-    return new Response("reached " + host);
+    if (host !== "model-stub.test") return new Response("reached " + host);
+    const body = await request.clone().text();
+    const marker = body.match(/\\[fail-once [a-z0-9_]+\\]/)?.[0];
+    if (marker && !failed.has(marker)) {
+      failed.add(marker);
+      return Response.json({ error: "Simulated 503" }, { status: 503 });
+    }
+    return env.MODEL.fetch(request);
   },
 };`,
           },
@@ -88,6 +98,7 @@ export default defineConfig({
 const allowed = new Map();
 const events = [];
 const layers = [];
+const fileReads = [];
 // What \`deploy\` in test/deploy.ts gives each deployment, under a version that
 // moves on every change, as the API's secrets version does.
 const secrets = new Map();
@@ -98,6 +109,7 @@ export class Platform extends WorkerEntrypoint {
   async secretsVersion(d) { return secrets.get(ref(d))?.version ?? "none"; }
   async secretValues(d) { return secrets.get(ref(d)) ?? { version: "none", values: {} }; }
   async caseEvent() {}
+  async workspaceSaved() {}
   async modelEndpoints() { return {}; }
   // Tests cap an organization at n more passes of the spending gate.
   async limitSpend(organizationId, n) { allowed.set(organizationId, n); }
@@ -109,6 +121,17 @@ export class Platform extends WorkerEntrypoint {
     return "ok";
   }
   async ocrFile() { throw new Error("no OCR in the runtime tests"); }
+  // A case's files: each id's bytes are "contents of <id>", and tests read
+  // back what was asked for with caseFileReads().
+  async caseFiles(request) {
+    fileReads.push(request);
+    const bytes = request.fileIds.map((id) => new TextEncoder().encode("contents of " + id));
+    return {
+      files: request.fileIds.map((id, i) => ({ id, size: bytes[i].byteLength })),
+      body: new Blob(bytes).stream(),
+    };
+  }
+  async caseFileReads() { return fileReads; }
   async evalEvent() {}
   // Sandbox lifecycle events, which tests read back with sandboxEvents().
   async sandboxGate(organizationId, size) {

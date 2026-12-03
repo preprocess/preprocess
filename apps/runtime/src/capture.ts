@@ -34,6 +34,12 @@ export type CaptureEvent = {
   data: Record<string, unknown>;
 };
 
+// A model request stores what changed since the case's previous request as
+// `delta`: the previous request's first `from` messages, then `messages`.
+// Older requests store the whole `context`. The API gives reads the whole
+// context of every request (apps/api/src/capture.ts expandContexts), so the
+// capture keeps the shape of version 1.
+
 // Micro-USD charged by kind (spec 16a); costMicroUsd is their sum.
 export type Charges = { model: number; decide: number; ocr: number };
 

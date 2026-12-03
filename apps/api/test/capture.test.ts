@@ -14,8 +14,10 @@ import {
 import { cases, reviewEvents } from "@preprocess/db/schema/cases";
 import { deployments } from "@preprocess/db/schema/deployments";
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { expandContexts } from "../src/capture.ts";
 import type { Env, RunCapture, Runtime } from "../src/env.ts";
 import { fixtureCapture } from "./fixtures/capture.ts";
 import {
@@ -491,4 +493,165 @@ describe("the runtime's readCapture", () => {
       }),
     ).toBeNull();
   });
+});
+
+type CaptureEvent = RunCapture["events"][number];
+const msg = (text: string) => ({ role: "user", content: text });
+let seq = 0;
+const request = (data: Record<string, unknown>): CaptureEvent => ({
+  seq: ++seq,
+  at: "2026-12-03T00:00:00.000Z",
+  kind: "model.request",
+  data: { turn: seq, model: "m", ...data },
+});
+const delta = (from: number, ...texts: string[]) =>
+  request({ delta: { from, messages: texts.map(msg) } });
+const contexts = (events: CaptureEvent[]) =>
+  expandContexts(events)
+    .filter((e) => e.kind === "model.request")
+    .map((e) => {
+      expect(e.data.delta).toBeUndefined();
+      return (
+        e.data.context as { messages: { content: string }[] }
+      ).messages.map((m) => m.content);
+    });
+
+describe("expandContexts", () => {
+  it("rebuilds each request's whole context from appended messages", () => {
+    const response: CaptureEvent = {
+      seq: 99,
+      at: "2026-12-03T00:00:00.000Z",
+      kind: "model.response",
+      data: { turn: 1 },
+    };
+    const events = [
+      delta(0, "sys", "a"),
+      response,
+      delta(2, "b", "c"),
+      delta(4, "d"),
+    ];
+    expect(contexts(events)).toEqual([
+      ["sys", "a"],
+      ["sys", "a", "b", "c"],
+      ["sys", "a", "b", "c", "d"],
+    ]);
+    expect(expandContexts(events)[1]).toBe(response);
+  });
+
+  it("repeats the context for a request that changed nothing", () => {
+    expect(contexts([delta(0, "a", "b"), delta(2)])).toEqual([
+      ["a", "b"],
+      ["a", "b"],
+    ]);
+  });
+
+  it("starts again from a request that rewrote earlier messages", () => {
+    expect(
+      contexts([
+        delta(0, "a", "b", "c"),
+        delta(0, "summary", "c"),
+        delta(2, "d"),
+      ]),
+    ).toEqual([
+      ["a", "b", "c"],
+      ["summary", "c"],
+      ["summary", "c", "d"],
+    ]);
+  });
+
+  it("keeps requests that stored their whole context", () => {
+    const whole = request({ context: { messages: [msg("a"), msg("b")] } });
+    const events = [whole, delta(2, "c")];
+    expect(expandContexts(events)[0]).toBe(whole);
+    expect(contexts(events)).toEqual([
+      ["a", "b"],
+      ["a", "b", "c"],
+    ]);
+  });
+});
+
+describe("a capture with images", () => {
+  it("reads through the runtime with every request whole, the images sent once", async () => {
+    const [row] = await withOrg(environment, orgId(a.org), (tx) =>
+      tx
+        .select({ deploymentId: cases.deploymentId })
+        .from(cases)
+        .where(eq(cases.id, a.older)),
+    );
+    const key = { organizationId: a.org, agentId: a.agentId, caseId: a.older };
+    const image = (n: number) => ({
+      type: "image",
+      data: String(n).repeat(4_893_356),
+      mimeType: "image/png",
+    });
+    const call = (id: string) => ({
+      type: "toolCall",
+      id,
+      name: "read",
+      arguments: { path: `/workspace/files/${id}.png` },
+    });
+    const result = (id: string, content: unknown[]) => ({
+      role: "toolResult",
+      toolCallId: id,
+      toolName: "read",
+      content,
+    });
+    const rounds: unknown[][] = [
+      [
+        { role: "system", content: "Compare the two scans." },
+        { role: "user", content: "Scans attached." },
+      ],
+      [
+        { role: "assistant", content: [call("a"), call("b")] },
+        result("a", [image(1)]),
+        result("b", [image(2)]),
+      ],
+      ...[1, 2, 3, 4, 5].map((n) => [
+        { role: "assistant", content: [call(`c${n}`)] },
+        result(`c${n}`, [{ type: "text", text: `note ${n}` }]),
+      ]),
+    ];
+    const events: RunCapture["events"] = [];
+    const whole: RunCapture["events"] = [];
+    let messages: unknown[] = [];
+    rounds.forEach((added, i) => {
+      const base = { seq: i + 1, at: "2026-12-03T00:00:00.000Z" };
+      const data = { turn: i + 1, model: "kimi-k3.1-pro" };
+      events.push({
+        ...base,
+        kind: "model.request",
+        data: { ...data, delta: { from: messages.length, messages: added } },
+      });
+      messages = [...messages, ...added];
+      whole.push({
+        ...base,
+        kind: "model.request",
+        data: { ...data, context: { messages } },
+      });
+    });
+    const stored: RunCapture = {
+      ...fixtureCapture({ ...key, deploymentId: row!.deploymentId }),
+      events,
+    };
+    await (env as unknown as { RUNS: R2Bucket }).RUNS.put(
+      `${a.org}/agents/${a.agentId}/cases/${a.older}/run.v1.json`,
+      JSON.stringify(stored),
+    );
+
+    const sent = await testEnv().RUNTIME.readCapture(key);
+    expect(sent).toEqual(stored);
+    expect(JSON.stringify(sent).length).toBeLessThan(10_000_000);
+
+    const reader = new Client(testEnv());
+    reader.cookie = owner.cookie;
+    const res = await callStream(
+      reader,
+      `/v1/orgs/${a.org}/cases/${a.older}/capture`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/json");
+    const text = String(res.body);
+    expect(text.length).toBeGreaterThan(55_000_000);
+    expect(text).toBe(JSON.stringify({ ...stored, events: whole }));
+  }, 60_000);
 });

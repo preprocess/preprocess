@@ -61,6 +61,10 @@ export const cases = pgTable(
     costMicroUsd: bigint({ mode: "number" }).notNull().default(0),
     // The size of the case's run capture in R2, which storage counts.
     captureBytes: bigint({ mode: "number" }),
+    // The size of the case's saved workspace, which storage counts: a
+    // Computer-mode case's files in its object, or a Sandbox-mode case's last
+    // saved /workspace in R2.
+    workspaceBytes: bigint({ mode: "number" }),
     createdBy: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

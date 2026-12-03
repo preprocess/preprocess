@@ -70,9 +70,10 @@ describe("the spending limit", () => {
     expect(done.status).toBe("completed");
     expect(done.answer).toContain("SKU A1 checked.");
     const first = kinds(done, "model.request")[0]!.data as {
-      context: { messages: unknown[] };
+      delta: { from: number; messages: unknown[] };
     };
-    expect(JSON.stringify(first.context.messages)).toContain(
+    expect(first.delta.from).toBe(0);
+    expect(JSON.stringify(first.delta.messages)).toContain(
       "Check stock for SKU A1",
     );
   });

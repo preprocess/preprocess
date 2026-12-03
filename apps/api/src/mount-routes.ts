@@ -238,7 +238,7 @@ export const createMounter = (v1: App, serving: App) => {
     },
     {
       name: "training",
-      test: has(/\/training(\/|$)/),
+      test: has(/\/(training|retrain)(\/|$)/),
       load: () =>
         import("./routes/training.ts").then((m) => {
           trainingTag = m.trainingTag;

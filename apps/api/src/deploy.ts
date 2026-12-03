@@ -24,7 +24,9 @@ import { githubBuilds, githubLinks } from "@preprocess/db/schema/github";
 import { mcpGrants, mcpServers } from "@preprocess/db/schema/mcp";
 import { secrets } from "@preprocess/db/schema/secrets";
 import {
+  AGENT_MODES,
   currentModel,
+  modeProblems,
   PROTOCOL,
   REASONING,
   sandboxManifest,
@@ -148,7 +150,9 @@ const manifestSchema = z
     network: z.array(z.string()).optional(),
     timeoutSeconds: z.number().int().positive().optional(),
     toolRetries: z.number().int().nonnegative().optional(),
+    maxTurns: z.number().int().positive().nullable().optional(),
     sandboxImage: z.string().optional(),
+    mode: z.enum(AGENT_MODES).optional(),
     // Checked with the SDK's own rules, so a manifest from another bundler or
     // an older SDK that asks for a sandbox without a size fails the deploy.
     sandbox: z
@@ -178,7 +182,11 @@ const manifestSchema = z
     warnings: z.array(z.string()).optional(),
   })
   // Keys this list does not name yet (the schema tree) are stored as sent.
-  .loose();
+  .loose()
+  .superRefine((manifest, ctx) => {
+    for (const message of modeProblems(manifest.mode, manifest.sandbox))
+      ctx.addIssue({ code: "custom", message, path: ["mode"] });
+  });
 
 export type Manifest = z.infer<typeof manifestSchema>;
 

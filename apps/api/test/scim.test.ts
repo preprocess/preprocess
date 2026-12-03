@@ -191,6 +191,45 @@ const linkedUser = async (scimId: string) => {
   return row!.userId;
 };
 
+// A directory whose organization has two Owners, each linked to a SCIM User.
+const twoOwners = async (name: string) => {
+  const { owner, org, token } = await directory(name);
+  const second = await addMember(owner.client, org, `${name} Second`, "admin");
+  const [row] = await withoutOrg(licensed, "test: member", (tx) =>
+    tx
+      .select({ id: member.id })
+      .from(member)
+      .where(
+        and(eq(member.organizationId, org), eq(member.userId, second.userId)),
+      ),
+  );
+  const promoted = await owner.client.call(
+    "/api/auth/organization/update-member-role",
+    { body: { organizationId: org, memberId: row!.id, role: "owner" } },
+  );
+  expect(promoted.status, JSON.stringify(promoted.body)).toBe(200);
+  const link = async (email: string) => {
+    const linked = await scim(licensed, token, "POST", "/Users", {
+      ...newUser(name),
+      userName: email,
+      emails: [{ value: email, primary: true }],
+    });
+    expect(linked.status, JSON.stringify(linked.body)).toBe(201);
+    return linked.body.id!;
+  };
+  const ids = {
+    owner: await link(owner.email),
+    second: await link(second.email),
+  };
+  return { owner, org, token, second, ids };
+};
+
+const deactivate = (token: string, id: string) =>
+  scim(licensed, token, "PATCH", `/Users/${id}`, {
+    schemas: [PATCH_OP],
+    Operations: [{ op: "replace", value: { active: false } }],
+  });
+
 const sessions = (userId: string) =>
   withoutOrg(licensed, "test: sessions", (tx) =>
     tx
@@ -736,6 +775,39 @@ describe("SCIM users", () => {
     });
     expect(conflict.status).toBe(409);
     expect(await membership(org, stranger.userId)).toBeUndefined();
+  });
+
+  it("deprovision an Owner while another Owner remains, and spare the last one", async () => {
+    const { owner, org, token, second, ids } = await twoOwners("Ownersco");
+
+    const removed = await deactivate(token, ids.second);
+    expect(removed.status).toBe(200);
+    expect(await membership(org, second.userId)).toBeUndefined();
+
+    const spared = await deactivate(token, ids.owner);
+    expect(spared.status).toBe(200);
+    expect(await membership(org, owner.userId)).toEqual({ role: "owner" });
+
+    const actor = `scim:${token.split(".")[0]}`;
+    const audited = (await events(org)).filter(
+      (e) => e.actorId === actor && e.action === "member.removed",
+    );
+    expect(audited.map((e) => e.targetId)).toEqual([second.userId]);
+  });
+
+  it("keep an Owner when the directory deprovisions the last two at once", async () => {
+    const { owner, org, token, second, ids } = await twoOwners("Raceco");
+
+    const results = await Promise.all([
+      deactivate(token, ids.owner),
+      deactivate(token, ids.second),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const left = [
+      await membership(org, owner.userId),
+      await membership(org, second.userId),
+    ].filter((row) => row?.role === "owner");
+    expect(left).toHaveLength(1);
   });
 
   it("filter and page", async () => {

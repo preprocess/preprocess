@@ -24,6 +24,8 @@ export { McpBroker } from "./mcp.ts";
 export type { Approval } from "./approvals.ts";
 export { Outbound } from "./outbound.ts";
 export { SandboxLarge, SandboxMedium, SandboxSmall } from "./sandbox.ts";
+// Moves each sandbox's /workspace saves between its container and BUNDLES.
+export { DirectoryBackupGateway } from "@cloudflare/sandbox";
 export type { CaseState, CaseView, ReviewNote, WriteResult };
 
 type Edit = { path: string; version: number; userId: string };
@@ -113,7 +115,7 @@ export default class Runtime extends WorkerEntrypoint<Env> {
     return runtimeFor(this.env, c).options(c);
   }
 
-  postMessage(c: CaseKey & { userId: string; text: string }) {
+  postMessage(c: CaseKey & { userId: string; name: string; text: string }) {
     return runtimeFor(this.env, c).message(c);
   }
 
@@ -134,10 +136,13 @@ export default class Runtime extends WorkerEntrypoint<Env> {
   }
 
   // A closed case's run capture as stored (design doc 10), or null when there
-  // is none. The API reads it here so RUNS keeps one owner.
+  // is none. The API reads it here so RUNS keeps one owner. Model requests
+  // stay deltas: expanded, their repeated messages could pass the 32 MiB an
+  // RPC result may hold, so the API expands them as it streams.
   async readCapture(c: CaseKey): Promise<RunCapture | null> {
     const object = await this.env.RUNS.get(captureKey(c));
-    return object ? object.json<RunCapture>() : null;
+    if (!object) return null;
+    return object.json<RunCapture>();
   }
 
   async deleteCase(c: CaseKey) {

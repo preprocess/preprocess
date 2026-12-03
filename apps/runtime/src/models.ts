@@ -197,10 +197,16 @@ export const openModels = (
             ? "https://workers-ai.binding/v1"
             : new URL("/v1", route.url).toString(),
         reasoning: true,
-        input: ["text"],
+        input: registered[id] ? ["text"] : [...ROUTES[id as AgentModel].input],
         cost: priceOf(env, id, registered),
-        contextWindow: 262144,
-        maxTokens: 8192,
+        // Each catalogue model's documented limits (packages/models
+        // endpoints); pi-ai fits max output into what is left of the window.
+        // An organization's endpoint gets no max_tokens at all, so its
+        // server's own default applies, and its window is unknown.
+        contextWindow: registered[id]
+          ? 262144
+          : ROUTES[id as AgentModel].contextWindow,
+        maxTokens: registered[id] ? 0 : ROUTES[id as AgentModel].maxTokens,
         compat: { supportsDeveloperRole: false, supportsReasoningEffort: true },
       };
     },

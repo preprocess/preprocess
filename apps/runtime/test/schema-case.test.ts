@@ -27,7 +27,7 @@ type Runtime = {
     c: CaseKey & { path: string; version: number; userId: string },
   ): Promise<unknown>;
   postMessage(
-    c: CaseKey & { userId: string; text: string },
+    c: CaseKey & { userId: string; name: string; text: string },
   ): Promise<{ id: string; mentioned: string[] }>;
   rerun(c: CaseKey & { notes?: unknown[] }): Promise<CaseState>;
   getCase(c: CaseKey): Promise<CaseView>;
@@ -170,12 +170,15 @@ describe("a case with an output schema", () => {
       version: vendor.version + 1,
     });
 
+    // The message starts the case's second run.
     const posted = await runtime.postMessage({
       ...c,
       userId: "usr_ana",
+      name: "Ana Lima",
       text: "It is Globex, see the letterhead. @accounts-payable fyi",
     });
     expect(posted.mentioned).toEqual(["accounts-payable"]);
+    expect((await settle(c)).run).toBe(2);
 
     await runtime.rerun({
       ...c,
@@ -190,7 +193,7 @@ describe("a case with an output schema", () => {
     });
     const second = await settle(c);
     expect(second.status).toBe("completed");
-    expect(second.run).toBe(2);
+    expect(second.run).toBe(3);
     // The rerun never refills a person's answer; its value sits beside it.
     expect(field(second, "vendor").answer).toMatchObject({
       value: "globex",

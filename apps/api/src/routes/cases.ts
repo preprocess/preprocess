@@ -21,7 +21,7 @@ import {
   reviewEvents,
 } from "@preprocess/db/schema/cases";
 import { deployments } from "@preprocess/db/schema/deployments";
-import { member, user } from "@preprocess/db/schema/auth";
+import { apikey, member, user } from "@preprocess/db/schema/auth";
 import {
   and,
   asc,
@@ -60,6 +60,7 @@ import { markSeat, meter } from "../metering.ts";
 import { notifyLater } from "../notify.ts";
 import { ocrFile } from "../ocr.ts";
 import { drainOutbox } from "../outbox.ts";
+import { caseRef, CLOSED, deleteCases, requireOwner } from "../retention.ts";
 import { refuseOverLimit } from "../spend.ts";
 
 type Ctx = Context<{ Bindings: Env; Variables: OrgVariables }>;
@@ -1085,6 +1086,8 @@ export const caseRoutes = new OpenAPIHono<{
       path: "/cases/{id}/messages",
       tags: ["Case room"],
       summary: "Post to the case thread; @group mentions reach the inbox",
+      description:
+        "The agent gets the message under the sender's name. On a running case it joins the current run; on a closed case it starts the next run, which ends with its own status webhook.",
       request: {
         params: CaseParam,
         ...body(z.object({ text: z.string().trim().min(1).max(20_000) })),
@@ -1094,6 +1097,8 @@ export const caseRoutes = new OpenAPIHono<{
           z.object({ id: z.string(), mentioned: z.array(z.string()) }),
           "Posted",
         ),
+        402: error("The organization has reached its spending limit"),
+        409: error("The case is queued or cancelled"),
       },
     }),
     async (c) => {
@@ -1104,9 +1109,33 @@ export const caseRoutes = new OpenAPIHono<{
       );
       if (status === "queued")
         throw new ApiError(409, "case_queued", "The case has not started yet.");
+      if (status === "cancelled")
+        throw new ApiError(409, "case_cancelled", "The case was cancelled.");
+      const { caller } = c.var;
+      // A message on a closed case starts its next run, so it passes the
+      // spend gate first, as a rerun does.
+      const name = await withOrg(c.env, c.var.org, async (tx) => {
+        if (status !== "running") {
+          await refuseOverLimit(tx);
+          await assertCaseModelAllowed(tx, key.caseId);
+        }
+        if (caller.type === "person") {
+          const [person] = await tx
+            .select({ name: user.name })
+            .from(user)
+            .where(eq(user.id, caller.userId));
+          return person?.name ?? "A person";
+        }
+        const [apiKey] = await tx
+          .select({ name: apikey.name })
+          .from(apikey)
+          .where(eq(apikey.id, caller.keyId));
+        return apiKey?.name ? `API key ${apiKey.name}` : "An API key";
+      });
       const posted = await runtime(c).postMessage({
         ...key,
         userId: personId(c),
+        name,
         text: c.req.valid("json").text,
       });
       await withOrg(c.env, c.var.org, (tx) => markOperator(tx, c));
@@ -1654,5 +1683,54 @@ export const caseRoutes = new OpenAPIHono<{
         }),
       );
       return c.json({ pages, model }, 200);
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "delete",
+      path: "/cases/{id}",
+      tags: ["Cases"],
+      summary: "Delete a closed case (Owner)",
+      description:
+        "Deletes the case, its files, run capture, review events, approvals and mentions, and the memory rules proposed on it except accepted ones, and removes it from eval suites. Audit events stay; exports already taken and trained checkpoints are not changed. Audited as case.deleted.",
+      request: { params: CaseParam },
+      responses: {
+        204: { description: "Deleted" },
+        403: error("Only Owners delete a case"),
+        404: error("No such case"),
+        409: error("The case is still open"),
+      },
+    }),
+    async (c) => {
+      requireOwner(c.var.caller);
+      const { id } = c.req.valid("param");
+      await withOrg(c.env, c.var.org, async (tx) => {
+        const [found] = await tx
+          .select({
+            ...caseRef,
+            deploymentId: cases.deploymentId,
+            status: cases.status,
+          })
+          .from(cases)
+          .where(eq(cases.id, id))
+          .for("update");
+        if (!found) throw new ApiError(404, "not_found", "No such case.");
+        if (!(CLOSED as readonly string[]).includes(found.status))
+          throw new ApiError(
+            409,
+            "case_open",
+            "Only a completed, failed or cancelled case can be deleted. Cancel it first.",
+          );
+        await deleteCases(c.env, tx, c.var.org, [found]);
+        await audit(tx, {
+          ...eventBase(c.var),
+          action: "case.deleted",
+          targetType: "case",
+          targetId: id,
+          caseId: id,
+          data: { agentId: found.agentId, deploymentId: found.deploymentId },
+        });
+      });
+      return c.body(null, 204);
     },
   );

@@ -1,15 +1,17 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
-import type { CaseView } from "../src/case-runtime.ts";
+import type { CaseState, CaseView } from "../src/case-runtime.ts";
 import type { CaseKey, Settings, StartCase } from "../src/env.ts";
 import { deploy } from "./deploy.ts";
 // Bundled by vitest.config.ts, as the deploy command uploads it.
 import failingAgent from "./dist/failing-agent.js?raw";
+import turnLimitAgent from "./dist/turn-limit-agent.js?raw";
 
 const runtime = (exports as unknown as { default: unknown }).default as {
   startCase(start: StartCase): Promise<CaseView>;
   getCase(c: CaseKey): Promise<CaseView>;
+  caseState(c: CaseKey): Promise<CaseState>;
 };
 
 const settle = async (c: CaseKey) => {
@@ -36,10 +38,11 @@ const run = async (
   organizationId: string,
   caseId: string,
   overrides: Partial<Settings>,
+  source = failingAgent,
 ) => {
   const { bundleHash } = await deploy(
     { organizationId, agentId: "agt_failing", deploymentId: "dep_1" },
-    failingAgent,
+    source,
   );
   const key = { organizationId, agentId: "agt_failing", caseId };
   await runtime.startCase({
@@ -84,5 +87,23 @@ describe("the run timeout", () => {
           (e.data as { reason: string }).reason === "timeout",
       ),
     ).toBe(true);
+  });
+});
+
+describe("the turn limit", () => {
+  it("stops the run after maxTurns tool rounds and says so in the thread", async () => {
+    const view = await run("org_turns", "case_1", {}, turnLimitAgent);
+    expect(view.status).toBe("failed");
+    expect(view.reason).toBe("turn_limit");
+    expect(attempts(view, "lookup_stock")).toBe(1);
+    expect(attempts(view, "carrier_status")).toBe(0);
+    const state = await runtime.caseState({
+      organizationId: "org_turns",
+      agentId: "agt_failing",
+      caseId: "case_1",
+    });
+    expect(state.thread.map((m) => m.text)).toContain(
+      "Stopped: turn limit (1) reached",
+    );
   });
 });

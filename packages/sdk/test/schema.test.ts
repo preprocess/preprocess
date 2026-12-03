@@ -252,6 +252,7 @@ describe("schema manifest", () => {
       "secrets",
       "mcp",
       "tools",
+      "mode",
       "declared",
     ]);
     const evaluateResponse = await plain.fetch(

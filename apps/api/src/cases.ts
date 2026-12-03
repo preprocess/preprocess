@@ -602,11 +602,13 @@ export type CaseEvent = {
       error: { code: string; message: string } | null;
       haltReason?: "credit_exhausted" | "spending_limit_reached";
       // Everything the case has been charged so far (spec 16a), its parts,
-      // and the size of its stored run capture. A runtime older than
-      // metering sends none, which keeps what is stored.
+      // and the sizes of its stored run capture and of a Computer-mode
+      // case's workspace. A runtime older than metering sends none, which
+      // keeps what is stored.
       costMicroUsd?: number;
       charges?: Charges;
       captureBytes?: number;
+      workspaceBytes?: number;
       // Set when the case waits on an approval, whose own event sends the
       // webhook.
       approvalId?: string;
@@ -657,6 +659,24 @@ const groupBySlug = async (tx: Tx, slug: string) => {
     .where(eq(groups.slug, slug));
   return group?.id ?? null;
 };
+
+// A Sandbox-mode case's /workspace was saved (PRE-211): storage counts this
+// save's size in place of the last one's. A deleted case has no row to set.
+export const recordWorkspaceSaved = (
+  env: Env,
+  saved: {
+    organizationId: string;
+    agentId: string;
+    caseId: string;
+    bytes: number;
+  },
+) =>
+  withOrg(env, orgId(saved.organizationId), (tx) =>
+    tx
+      .update(cases)
+      .set({ workspaceBytes: saved.bytes })
+      .where(and(eq(cases.id, saved.caseId), eq(cases.agentId, saved.agentId))),
+  );
 
 // The one writer of the case index: status, the group a case waits on, and
 // mentions for the inbox. Webhooks and notification emails it decides are
@@ -867,6 +887,9 @@ export const recordCaseEvent = async (env: Env, event: CaseEvent) => {
         }),
         ...(event.captureBytes !== undefined && {
           captureBytes: event.captureBytes,
+        }),
+        ...(event.workspaceBytes !== undefined && {
+          workspaceBytes: event.workspaceBytes,
         }),
         updatedAt: now,
         completedAt: done ? now : null,
