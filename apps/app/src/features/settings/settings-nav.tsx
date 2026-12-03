@@ -216,11 +216,11 @@ export function SettingsNav() {
         className="hidden min-h-0 w-[220px] shrink-0 border-r border-border/60 md:block"
         viewportClassName="scroll-fade overscroll-none"
       >
-        <nav aria-label="Settings" className="flex flex-col gap-5 px-3 py-8">
+        <nav aria-label="Settings" className="flex flex-col gap-6 px-3 py-8">
           {GROUPS.filter((group) => group.pages.some(visible)).map((group) => (
             <div className="flex flex-col gap-1" key={group.label}>
               <h2
-                className="px-2 text-caption text-muted-foreground"
+                className="px-2 pb-2 text-caption text-muted-foreground"
                 style={{ fontVariationSettings: fontWeights.semibold }}
               >
                 {group.label}
@@ -285,6 +285,7 @@ export function SettingsSwitcher() {
           {GROUPS.filter((group) => group.pages.some(visible)).map((group) => (
             <SelectGroup key={group.label}>
               <SelectLabel
+                className="pt-4 pb-2"
                 style={{ fontVariationSettings: fontWeights.semibold }}
               >
                 {group.label}
