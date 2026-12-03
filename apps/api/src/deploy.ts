@@ -148,6 +148,7 @@ const manifestSchema = z
     network: z.array(z.string()).optional(),
     timeoutSeconds: z.number().int().positive().optional(),
     toolRetries: z.number().int().nonnegative().optional(),
+    maxTurns: z.number().int().positive().optional(),
     sandboxImage: z.string().optional(),
     // Checked with the SDK's own rules, so a manifest from another bundler or
     // an older SDK that asks for a sandbox without a size fails the deploy.

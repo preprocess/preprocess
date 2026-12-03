@@ -14,7 +14,7 @@ import { modelEndpoint } from "@preprocess/models/endpoints";
 import { decideCostMicroUsd, microUsd } from "@preprocess/models/prices";
 import { runMode } from "@preprocess/runmode";
 import type { Effect, Manifest, ToolResult } from "@preprocess/sdk/protocol";
-import { PROTOCOL } from "@preprocess/sdk/protocol";
+import { DEFAULT_MAX_TURNS, PROTOCOL } from "@preprocess/sdk/protocol";
 import { PiHarness, type PiOperationResult } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 
@@ -173,8 +173,6 @@ const replayFrom = (
   }
   return replay;
 };
-
-const MAX_TURNS = 24;
 
 // The built-in sandbox tools (spec 3). Their calls and results are captured,
 // and an eval case gets the source case's results, never a sandbox.
@@ -1386,7 +1384,6 @@ export class CaseRuntime extends DurableObject<Env> {
         context,
       );
     },
-    defaults: { maxTurns: MAX_TURNS },
   });
 
   lifecycle = Lifecycle.install(this).use(this.harness);
@@ -1501,6 +1498,7 @@ export class CaseRuntime extends DurableObject<Env> {
       agent: {
         model: { provider: PROVIDER, modelId: manifest.model },
         thinkingLevel: manifest.reasoning,
+        maxTurns: manifest.maxTurns ?? DEFAULT_MAX_TURNS,
       },
     });
     const prompt = await this.firstPrompt(meta);
@@ -1547,6 +1545,11 @@ export class CaseRuntime extends DurableObject<Env> {
     };
     this.save(next);
     this.record("case.failed", { reason: next.reason });
+    const stopped =
+      next.reason === "turn_limit"
+        ? `Stopped: turn limit (${meta.manifest.maxTurns ?? DEFAULT_MAX_TURNS}) reached`
+        : null;
+    if (stopped) this.post(next, "platform", "event", stopped);
     await this.destroySandbox(next);
     await this.seal(next);
     await this.report(next, {
@@ -1555,7 +1558,10 @@ export class CaseRuntime extends DurableObject<Env> {
       waitingOn: null,
       reason: null,
       answers: null,
-      error: { code: "run_failed", message: next.reason ?? "unanswered" },
+      error: {
+        code: "run_failed",
+        message: stopped ?? next.reason ?? "unanswered",
+      },
     });
   }
 
