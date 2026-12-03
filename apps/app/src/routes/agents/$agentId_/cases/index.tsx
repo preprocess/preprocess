@@ -1,6 +1,4 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useEffect } from "react";
-
 import { AgentNotFound } from "../../../../components/route-states";
 import { CaseInbox } from "../../../../features/agent-cases/case-inbox";
 import {
@@ -35,18 +33,6 @@ export const Route = createFileRoute("/agents/$agentId_/cases/")({
 });
 
 function AgentCasesPage() {
-  useEffect(() => {
-    const idle = window.requestIdleCallback(() => {
-      void import("./$caseId");
-      void import("../../../../features/agent-cases/case-input-workspace");
-      void import("../../../../components/agent-elements/markdown");
-      void import("@preprocess/ui/components/combobox");
-      void import("../../../../lib/case-room-fast").then(({ caseRoomFast }) =>
-        caseRoomFast(),
-      );
-    });
-    return () => window.cancelIdleCallback(idle);
-  }, []);
   const page = Route.useLoaderData();
   const { agent } = page;
   const search = parseCasesSearch(Route.useSearch());
