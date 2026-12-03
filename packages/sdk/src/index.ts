@@ -7,9 +7,11 @@ import {
   REASONING,
   RESERVED_BINDINGS,
   RESERVED_PREFIX,
+  modeProblems,
   sandboxManifest,
   sandboxProblems,
   SECRET_NAME,
+  type AgentMode,
   type Approvals,
   type Effect,
   type EvaluateRequest,
@@ -44,6 +46,7 @@ import {
 } from "./schema.ts";
 
 export type {
+  AgentMode,
   Manifest,
   Model,
   ModelId,
@@ -54,7 +57,7 @@ export type {
   SandboxPreset,
   SandboxSize,
 } from "./protocol.ts";
-export { SANDBOX_PRESETS, SANDBOX_SIZES } from "./protocol.ts";
+export { AGENT_MODES, SANDBOX_PRESETS, SANDBOX_SIZES } from "./protocol.ts";
 export { allReviewed, schema } from "./schema.ts";
 export type {
   Answers,
@@ -140,6 +143,10 @@ export type AgentDefinition<S extends string> = {
   maxTurns?: number | null;
   /** @deprecated Ignored: custom sandbox images are not supported. Use `sandbox.setup` to build tools over a preset. */
   sandboxImage?: string;
+  // Fixed at deploy. "computer" (the default without a sandbox setting) keeps
+  // the case's files in a workspace of its own; "sandbox" (the default with
+  // one) runs a Linux sandbox, configured by the sandbox setting.
+  mode?: AgentMode;
   // A Linux sandbox the case can run commands in, started on first use. The
   // size is required; the preset defaults to "standard" and the packages
   // install each time the sandbox starts. A setup (Team plan and above) is
@@ -255,6 +262,7 @@ const check = (definition: AgentDefinition<string>) => {
     problems.push("maxTurns must be a positive integer or null");
   if (definition.sandboxImage !== undefined && !definition.sandboxImage.trim())
     problems.push("sandboxImage must not be empty");
+  problems.push(...modeProblems(definition.mode, definition.sandbox));
   if (definition.sandbox !== undefined)
     problems.push(...sandboxProblems(definition.sandbox));
   if (!problems.length) problems.push(...approvalProblems(definition));
@@ -462,6 +470,7 @@ export const agent = <const S extends string = never>(
     ...(definition.sandboxImage !== undefined && {
       sandboxImage: definition.sandboxImage,
     }),
+    mode: definition.mode ?? (definition.sandbox ? "sandbox" : "computer"),
     ...(definition.sandbox && {
       sandbox: sandboxManifest(definition.sandbox),
     }),

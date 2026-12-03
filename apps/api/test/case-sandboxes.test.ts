@@ -97,6 +97,32 @@ describe("deploying an agent with a sandbox", () => {
     );
   });
 
+  it("fails when the manifest's mode contradicts its sandbox setting", async () => {
+    const serve = (
+      fields: string,
+    ) => `export default { fetch: () => Response.json({
+      protocol: 1, sdk: { name: "@preprocess/sdk", version: "0.0.9" },
+      instructions: "x", model: "deepseek-v4.1-flash", reasoning: "medium",
+      secrets: [], mcp: [], tools: [], ${fields}
+    }) };`;
+    const computer = await deploy(
+      "computer-with-sandbox",
+      serve(`mode: "computer", sandbox: { size: "small" },`),
+    );
+    expect(computer.status).toBe(422);
+    expect(JSON.stringify(computer.body)).toContain(
+      'mode \\"computer\\" has no sandbox',
+    );
+    const sandbox = await deploy(
+      "sandbox-without-one",
+      serve(`mode: "sandbox",`),
+    );
+    expect(sandbox.status).toBe(422);
+    expect(JSON.stringify(sandbox.body)).toContain(
+      'mode \\"sandbox\\" needs a sandbox setting',
+    );
+  });
+
   it("waits for an Owner or Admin when the size passes the guardrail", async () => {
     const capped = await owner.call<{ size: string | null }>(
       `/v1/orgs/${org}/guardrails/sandbox-size`,
