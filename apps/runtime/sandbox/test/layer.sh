@@ -54,6 +54,8 @@ spec() {
     ],
     files: {
       "app/config.json": "{\"name\": \"layer\"}\n",
+      "app/old.txt": "old\n",
+      "env.txt": "from-setup\n",
       "/etc/preprocess-test.conf": "mode = test\n"
     },
     env: { GREETING: "hello from the layer" }
@@ -141,7 +143,61 @@ run_case() {
   [[ -z $out ]] || { echo "  FAIL  second mount printed '$out'" && return 1; }
   docker exec -i "$mounter" bash -s -- "$preset" "$resolv" "$ca_line" <"$work/assert.sh" ||
     return 1
+  save_case "$mounter" "${env[@]}" "$image" || return 1
   docker rm -f "$mounter" >/dev/null
+}
+
+# A case's changes to a layered /workspace survive a save and a restore into a
+# new container: save.sh gathers them, a tar of one filesystem stands in for
+# the backup, and mount.sh lays them under the overlay again. $1 is the
+# mounted container; the rest start the new one.
+save_case() {
+  local mounter=$1 saved restorer out
+  shift
+  docker exec "$mounter" runuser -u sandbox -- sh -euc '
+    cd /workspace
+    echo case-made > made.txt
+    mkdir d && echo nested > d/n.txt
+    echo edited-by-case > env.txt
+    rm .bash_logout
+    rm -rf app && mkdir app && echo fresh > app/new.txt
+  ' || { echo "  FAIL  case changes" && return 1; }
+  saved=$(docker exec "$mounter" /opt/preprocess/layer/save.sh workspace)
+  [[ $saved == /.preprocess/scratch/save/workspace ]] ||
+    { echo "  FAIL  save.sh printed '$saved'" && return 1; }
+  if docker exec "$mounter" find "$saved" -type c | grep -q .; then
+    echo "  FAIL  the save holds devices, which a backup drops"
+    return 1
+  fi
+  docker exec "$mounter" tar --one-file-system -C "$saved" -cf - . >"$work/saved.tar"
+
+  restorer=$(start "$@")
+  docker exec -i "$restorer" sh -c \
+    'mkdir -p /.preprocess/restore/workspace && tar --numeric-owner -C /.preprocess/restore/workspace -xf -' \
+    <"$work/saved.tar"
+  out=$(docker exec -i "$restorer" /opt/preprocess/layer/mount.sh <"$work/layer.sqfs")
+  [[ $out == MOUNT=* ]] || { echo "  FAIL  mount after restore printed '$out'" && return 1; }
+  docker exec -i "$restorer" bash -s <<'EOF' || return 1
+set -uo pipefail
+failed=0
+check() {
+  local name=$1
+  shift
+  if "$@" >/dev/null 2>&1; then echo "  ok    $name"; else echo "  FAIL  $name"; failed=1; fi
+}
+is() { test "$(eval "$1")" = "$2"; }
+check "restored: new file" is "cat /workspace/made.txt" case-made
+check "restored: new file is owned by 1000" is "stat -c %u:%g /workspace/made.txt" 1000:1000
+check "restored: new nested file" is "cat /workspace/d/n.txt" nested
+check "restored: edit of a layer file" is "cat /workspace/env.txt" edited-by-case
+check "restored: deleted preset file stays deleted" test ! -e /workspace/.bash_logout
+check "restored: untouched preset file is there" test -s /workspace/.bashrc
+check "restored: replaced dir shows only its new file" is "ls -A /workspace/app" new.txt
+check "restored: sandbox writes to /workspace" runuser -u sandbox -- sh -c 'echo x > /workspace/after'
+check "restored: the restore dir is gone" test ! -e /.preprocess/restore
+exit "$failed"
+EOF
+  docker rm -f "$restorer" >/dev/null
 }
 
 presets=("$@")
