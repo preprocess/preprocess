@@ -5,8 +5,8 @@
 // SCIM resources (scim_* tables); this file projects them onto our model:
 //
 // - an active SCIM User is a member of the organization (role member), and
-//   an inactive or deleted one is not (Owners keep their membership; an Owner
-//   removes an Owner in the app);
+//   an inactive or deleted one is not. An Owner is removed too while another
+//   Owner remains; the last Owner keeps their membership (owners.ts);
 // - a person with no active SCIM source and no other organization is
 //   deactivated (user.deactivated_at, which refuses sign-in), and the plugin
 //   deletes their sessions, device-flow bearer sessions included;
@@ -43,6 +43,7 @@ import { productEvent, type ProductEvent } from "@preprocess/logs";
 
 import type { Env } from "./env.ts";
 import { writeOutbox } from "./outbox.ts";
+import { otherOwners } from "./owners.ts";
 import { getPlan, unavailable } from "./plan.ts";
 import type { Unavailable } from "./plan.ts";
 
@@ -365,7 +366,12 @@ export const scimDirectory = (
             organizationId,
           );
         }
-        if (!state.active && current && current.role !== "owner") {
+        if (
+          !state.active &&
+          current &&
+          (current.role !== "owner" ||
+            (await otherOwners(tx, organizationId, current.id)) > 0)
+        ) {
           await tx.delete(member).where(eq(member.id, current.id));
           await record({
             ...event,
