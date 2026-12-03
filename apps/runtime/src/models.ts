@@ -197,7 +197,7 @@ export const openModels = (
             ? "https://workers-ai.binding/v1"
             : new URL("/v1", route.url).toString(),
         reasoning: true,
-        input: ["text"],
+        input: registered[id] ? ["text"] : [...ROUTES[id as AgentModel].input],
         cost: priceOf(env, id, registered),
         // Each catalogue model's documented limits (packages/models
         // endpoints); pi-ai fits max output into what is left of the window.
