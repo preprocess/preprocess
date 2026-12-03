@@ -391,8 +391,9 @@ export function SettingsSwitcher() {
                           const isCurrent = page.to === current?.to;
                           return (
                             <Link
+                              activeOptions={{ exact: true }}
                               aria-current={isCurrent ? "page" : undefined}
-                              className="flex h-10 items-center justify-between gap-3 rounded-full px-3 text-body text-foreground aria-[current=page]:bg-active"
+                              className={`flex h-10 items-center justify-between gap-3 rounded-full px-3 text-body text-foreground${isCurrent ? " bg-active" : ""}`}
                               key={page.to}
                               onClick={() => setOpenPath(null)}
                               style={
