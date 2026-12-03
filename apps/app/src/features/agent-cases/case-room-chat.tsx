@@ -23,6 +23,7 @@ import type { IconName } from "@preprocess/ui/lib/icon-context";
 import { User } from "@preprocess/ui/lib/icons";
 import { cn } from "@preprocess/ui/lib/utils";
 import type { UIMessage } from "ai";
+import { AnimatePresence } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Markdown } from "../../components/agent-elements/markdown";
@@ -330,14 +331,16 @@ function LiveCaseRoomChat({
           viewportClassName="scroll-fade"
         >
           <div className="@container mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-4 pt-2">
-            {thread.map((message, index) => (
-              <ThreadEntry
-                continued={continued[index]}
-                key={message.id}
-                message={message}
-                sender={senders[index]}
-              />
-            ))}
+            <AnimatePresence initial={false}>
+              {thread.map((message, index) => (
+                <ThreadEntry
+                  continued={continued[index]}
+                  key={message.id}
+                  message={message}
+                  sender={senders[index]}
+                />
+              ))}
+            </AnimatePresence>
           </div>
         </ScrollArea>
       </div>
@@ -429,24 +432,26 @@ function SeededCaseRoomChat({ className }: Readonly<{ className?: string }>) {
           viewportClassName="scroll-fade"
         >
           <div className="@container mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-4 pt-2">
-            {messages.map((message, index) =>
-              message.role === "user" ? (
-                <ChatMessage
-                  avatar={<SenderAvatar sender={you} />}
-                  continued={continued[index]}
-                  from="user"
-                  key={message.id}
-                >
-                  {textOf(message)}
-                </ChatMessage>
-              ) : (
-                <AssistantMessage
-                  continued={continued[index]}
-                  key={message.id}
-                  message={message}
-                />
-              ),
-            )}
+            <AnimatePresence initial={false}>
+              {messages.map((message, index) =>
+                message.role === "user" ? (
+                  <ChatMessage
+                    avatar={<SenderAvatar sender={you} />}
+                    continued={continued[index]}
+                    from="user"
+                    key={message.id}
+                  >
+                    {textOf(message)}
+                  </ChatMessage>
+                ) : (
+                  <AssistantMessage
+                    continued={continued[index]}
+                    key={message.id}
+                    message={message}
+                  />
+                ),
+              )}
+            </AnimatePresence>
             {streaming ? <ThinkingIndicator className="px-0" /> : null}
           </div>
         </ScrollArea>
