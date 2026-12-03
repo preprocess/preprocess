@@ -459,8 +459,6 @@ export type Schedule = {
   previews: boolean;
 };
 
-export const DEFAULT_MAX_TURNS = 100;
-
 export type Manifest = ManifestV1 & {
   schema?: SchemaManifest;
   // Group slugs the code waits on or tags; checked at deploy (doc 06).
@@ -474,9 +472,6 @@ export type Manifest = ManifestV1 & {
   network?: string[];
   timeoutSeconds?: number;
   toolRetries?: number;
-  // Tool rounds one run takes at most; DEFAULT_MAX_TURNS when unset, no limit
-  // when null.
-  maxTurns?: number | null;
   /** @deprecated Ignored: custom sandbox images are not supported. Use `sandbox.setup` to build tools over a preset. */
   sandboxImage?: string;
   sandbox?: SandboxManifest;

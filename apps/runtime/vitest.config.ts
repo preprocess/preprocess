@@ -28,7 +28,6 @@ bundle("../model-stub/src/index.ts", "model-stub.js");
 bundle("test/fixtures/sample-agent.ts", "sample-agent.js");
 bundle("test/fixtures/invoice-agent.ts", "invoice-agent.js");
 bundle("test/fixtures/failing-agent.ts", "failing-agent.js");
-bundle("test/fixtures/turn-limit-agent.ts", "turn-limit-agent.js");
 bundle("test/fixtures/approval-agent.ts", "approval-agent.js");
 bundle("test/fixtures/sandbox-agent.ts", "sandbox-agent.js");
 bundle("test/fixtures/medium-sandbox-agent.ts", "medium-sandbox-agent.js");
@@ -62,20 +61,11 @@ export default defineConfig({
             modules: true,
             compatibilityDate: "2026-07-26",
             serviceBindings: { MODEL: "model-stub" },
-            // A model request that names [fail-once] gets one retryable 503,
-            // so the tests can catch a run in its retry backoff.
-            script: `const failed = new Set();
-export default {
-  async fetch(request, env) {
+            script: `export default {
+  fetch(request, env) {
     const host = new URL(request.url).hostname;
-    if (host !== "model-stub.test") return new Response("reached " + host);
-    const body = await request.clone().text();
-    const marker = body.match(/\\[fail-once [a-z0-9_]+\\]/)?.[0];
-    if (marker && !failed.has(marker)) {
-      failed.add(marker);
-      return Response.json({ error: "Simulated 503" }, { status: 503 });
-    }
-    return env.MODEL.fetch(request);
+    if (host === "model-stub.test") return env.MODEL.fetch(request);
+    return new Response("reached " + host);
   },
 };`,
           },

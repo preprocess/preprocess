@@ -103,7 +103,7 @@ export const largeSummaries = (
             usage: message.usage,
             ...(error ? { error } : { chars: summary.length }),
           });
-          return error ? undefined : { kind: "summary", summary };
+          return error ? undefined : { summary };
         },
       }),
     ],

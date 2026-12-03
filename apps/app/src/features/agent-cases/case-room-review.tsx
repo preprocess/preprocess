@@ -25,6 +25,8 @@ import {
   HALT_REASONS,
   fieldLabel,
   formatValue,
+  groupName,
+  hasReview,
   isEditable,
   type CaseRoomState,
   type RoomField,
@@ -43,22 +45,10 @@ import {
 
 const semibold = { fontVariationSettings: fontWeights.semibold };
 
-/** "accounts-payable" → "Accounts payable". */
-export function groupName(slug: string) {
-  const words = slug.replace(/[-_]+/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 function who(setBy: string) {
   if (setBy === "agent") return "Agent";
   return setBy === "person:usr_you" ? "You" : "A person";
 }
-
-/** Whether the Review view has anything to show. */
-export const hasReview = (room: CaseRoomState) =>
-  room.fields.length > 0 ||
-  room.approvals.length > 0 ||
-  room.memories.length > 0;
 
 /** Where the case stands, above the fields: a wait, a halt, a failure. */
 export function CaseWorkNotice({

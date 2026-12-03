@@ -501,6 +501,18 @@ export async function loadAgentsPage() {
 
 const roomsShown = new Map<string, CaseRoomState>();
 
+/** An agent's shell before its read settles: the slug the case row names. */
+function placeholderAgent(slug: string): OrgAgentDetail {
+  return {
+    id: slug,
+    agentId: slug,
+    name: slug,
+    productionBranch: "main",
+    productionDeploymentId: null,
+    production: null,
+  };
+}
+
 /**
  * The case room: its agent, the person's case access and the case's files,
  * and the room's work as a promise, so the room paints before the case's
@@ -518,16 +530,44 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
         (read) => roomsShown.set(caseId, read),
         () => undefined,
       );
-    const [flags, page, directory, seed] = await Promise.all([
-      caseRoomFast().catch(() => ({ fast: false, cache: false })),
-      liveCaseRoomPage({ data: { agent: agentId, caseId } }),
-      caseDirectory(),
-      syncSeed(),
-    ]);
+    const pageRead = liveCaseRoomPage({ data: { agent: agentId, caseId } });
+    pageRead.catch(() => undefined);
+    const directoryRead = caseDirectory();
+    const seedRead = syncSeed();
+    const flags = await caseRoomFast().catch(() => ({
+      fast: false,
+      cache: false,
+      shell: false,
+    }));
     const shown =
       flags.cache && typeof document !== "undefined"
         ? roomsShown.get(caseId)
         : undefined;
+    // Browser navigations only: the server render keeps the awaited loader
+    // until the cold-load regression behind the shell is fixed (PRE-240).
+    if (flags.shell && typeof document !== "undefined") {
+      // The shell paints from the tab's synced agent, or from the slug the
+      // case row names until the agent read settles. The rights, files and
+      // agent follow as promises, and the room's work streams in after.
+      const synced = syncedAgent(agentId);
+      return {
+        agent: synced ?? placeholderAgent(agentId),
+        agentPending: synced === null,
+        agentRead: pageRead.then((page) => page.agent),
+        room,
+        work: shown ?? null,
+        access: pageRead.then((page) => page.access),
+        files: pageRead.then((page) => page.files),
+        directory: directoryRead,
+        seed: await seedRead,
+        seeded: seededCaseTable(),
+      };
+    }
+    const [page, directory, seed] = await Promise.all([
+      pageRead,
+      directoryRead,
+      seedRead,
+    ]);
     return {
       agent: live() ? page.agent : await getCaseAgent(agentId),
       room,

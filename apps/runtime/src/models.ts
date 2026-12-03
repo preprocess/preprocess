@@ -199,14 +199,8 @@ export const openModels = (
         reasoning: true,
         input: ["text"],
         cost: priceOf(env, id, registered),
-        // Each catalogue model's documented limits (packages/models
-        // endpoints); pi-ai fits max output into what is left of the window.
-        // An organization's endpoint gets no max_tokens at all, so its
-        // server's own default applies, and its window is unknown.
-        contextWindow: registered[id]
-          ? 262144
-          : ROUTES[id as AgentModel].contextWindow,
-        maxTokens: registered[id] ? 0 : ROUTES[id as AgentModel].maxTokens,
+        contextWindow: 262144,
+        maxTokens: 8192,
         compat: { supportsDeveloperRole: false, supportsReasoningEffort: true },
       };
     },

@@ -194,3 +194,15 @@ export const HALT_REASONS: Record<string, string> = {
     "This organization reached the monthly spending limit its Owner set.",
   credit_exhausted: "This organization ran out of credit.",
 };
+
+/** Whether the Review view has anything to show. */
+export const hasReview = (room: CaseRoomState) =>
+  room.fields.length > 0 ||
+  room.approvals.length > 0 ||
+  room.memories.length > 0;
+
+/** "accounts-payable" → "Accounts payable". */
+export function groupName(slug: string) {
+  const words = slug.replace(/[-_]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

@@ -75,14 +75,8 @@ import { CaseInputViewer } from "./case-input-viewer";
 import { filesFromZip } from "./case-input-zip";
 import type { CaseFile } from "./case-api";
 import type { ApprovalDecision } from "./case-room-state";
+import { CaseInputContext, INPUT_TAB, useCaseInput } from "./case-input-tabs";
 import type { CaseInputSample } from "./flue-lab-input-samples";
-
-export const INPUT_TAB = "input";
-
-export type CaseFileTab = {
-  readonly id: string;
-  readonly name: string;
-};
 
 export type CaseInputItem = {
   readonly id: string;
@@ -119,19 +113,6 @@ export type CaseInputWorkspaceProps = {
   readonly hidden?: boolean;
   readonly children?: ReactNode;
 };
-
-export function fileTabsFor(
-  openIds: readonly string[],
-  items: readonly CaseInputItem[],
-): CaseFileTab[] {
-  return openIds
-    .map((id) => items.find((item) => item.id === id))
-    .filter(
-      (item): item is CaseInputItem =>
-        item != null && canOpenInput(item.file.name, item.file.type),
-    )
-    .map((item) => ({ id: item.id, name: item.file.name }));
-}
 
 export type InputListClick = {
   readonly additive: boolean;
@@ -233,22 +214,6 @@ function visibleItemIds(
     for (const child of row.children) ids.push(child.id);
   }
   return ids;
-}
-
-export function moveOpenTab(
-  openIds: readonly string[],
-  id: string,
-  delta: number,
-): string[] {
-  const from = openIds.indexOf(id);
-  if (from === -1 || delta === 0) return [...openIds];
-  const to = from + delta;
-  if (to < 0 || to >= openIds.length) return [...openIds];
-  const next = [...openIds];
-  const [moved] = next.splice(from, 1);
-  if (moved === undefined) return [...openIds];
-  next.splice(to, 0, moved);
-  return next;
 }
 
 async function itemsFromSamples(
@@ -390,45 +355,6 @@ function useOptionalId(
     onChange?.(resolved);
   };
   return [current, set];
-}
-
-type CaseInputContextValue = {
-  readonly idPrefix: string;
-  readonly items: CaseInputItem[];
-  readonly openTabs: CaseInputItem[];
-  readonly query: string;
-  readonly setQuery: (query: string) => void;
-  readonly familyFilter: readonly CaseInputFamily[];
-  readonly setFamilyFilter: (families: CaseInputFamily[]) => void;
-  readonly availableFamilies: readonly CaseInputFamily[];
-  readonly visibleRows: {
-    item: CaseInputItem;
-    children?: readonly CaseInputItem[];
-  }[];
-  readonly itemsReady: boolean;
-  readonly selectedIds: readonly string[];
-  readonly selectItem: (id: string, click: InputListClick) => void;
-  readonly addFiles: (files: FileList | File[]) => void;
-  readonly caseFiles?: CaseFiles;
-  readonly openCaseFile?: (file: CaseFile) => Promise<void>;
-  readonly openItem: (id: string) => void;
-  readonly openItemInBackground: (ids: readonly string[]) => void;
-  readonly openItemInOtherPane?: (ids: readonly string[]) => void;
-};
-
-const CaseInputContext = createContext<CaseInputContextValue | null>(null);
-
-function useCaseInput() {
-  const context = useContext(CaseInputContext);
-  if (!context) {
-    throw new Error("CaseInputPane must be used within CaseInputWorkspace");
-  }
-  return context;
-}
-
-export function useCaseFileTabs(openIds: readonly string[]): CaseFileTab[] {
-  const { items } = useCaseInput();
-  return fileTabsFor(openIds, items);
 }
 
 export function CaseInputWorkspace({
@@ -1093,13 +1019,10 @@ export function CaseInputPane({
             onChange={setFamilyFilter}
             selected={familyFilter}
           />
-          {attach ? (
-            <AddCaseFilesButton
-              onPick={(picked) =>
-                setStaged((current) => [...current, ...picked])
-              }
-            />
-          ) : null}
+          <AddCaseFilesButton
+            disabled={!attach}
+            onPick={(picked) => setStaged((current) => [...current, ...picked])}
+          />
         </div>
       </SizeProvider>
       {attach ? (
@@ -1214,12 +1137,14 @@ const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_ATTACH = 20;
 
 function AddCaseFilesButton({
+  disabled,
   onPick,
-}: Readonly<{ onPick: (files: File[]) => void }>) {
+}: Readonly<{ disabled: boolean; onPick: (files: File[]) => void }>) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <>
       <Button
+        disabled={disabled}
         leadingIcon={Plus}
         onClick={() => inputRef.current?.click()}
         size="compact"

@@ -14,15 +14,14 @@ import { modelEndpoint } from "@preprocess/models/endpoints";
 import { decideCostMicroUsd, microUsd } from "@preprocess/models/prices";
 import { runMode } from "@preprocess/runmode";
 import type { Effect, Manifest, ToolResult } from "@preprocess/sdk/protocol";
-import { DEFAULT_MAX_TURNS, PROTOCOL } from "@preprocess/sdk/protocol";
+import { PROTOCOL } from "@preprocess/sdk/protocol";
 import { PiHarness, type PiOperationResult } from "agents/harness/pi";
-import { Lifecycle, type LifecycleJobContext } from "agents/lifecycle";
+import { Lifecycle } from "agents/lifecycle";
 
 import {
   CAPTURE_FORMAT,
   CAPTURE_VERSION,
   captureKey,
-  expandContexts,
   type CaptureEvent,
   type RunCapture,
   type Usage,
@@ -50,7 +49,7 @@ import type {
 import { openModels, PROVIDER } from "./models.ts";
 import { runLogEntry } from "./run-log.ts";
 import {
-  TIMEOUT_MAX_SECONDS,
+  EXEC_SECONDS,
   SANDBOX_BINDING,
   sandboxName,
   type SandboxConfig,
@@ -174,6 +173,8 @@ const replayFrom = (
   }
   return replay;
 };
+
+const MAX_TURNS = 24;
 
 // The built-in sandbox tools (spec 3). Their calls and results are captured,
 // and an eval case gets the source case's results, never a sandbox.
@@ -808,11 +809,7 @@ export class CaseRuntime extends DurableObject<Env> {
   private async destroySandbox(meta: Meta) {
     if (!meta.manifest.sandbox || meta.eval) return;
     await this.sandbox(meta)
-      .destroy({
-        organizationId: meta.organizationId,
-        agentId: meta.agentId,
-        caseId: meta.caseId,
-      })
+      .destroy()
       .catch((error: unknown) =>
         this.record("platform.error", {
           event: "sandbox.destroy",
@@ -832,11 +829,11 @@ export class CaseRuntime extends DurableObject<Env> {
       Object.values(sandbox.packages).some((l) => l.length)
         ? " and this agent's packages"
         : ""
-    }, and sleeps after ${sandbox.idleTimeoutMinutes} minutes without a sandbox call, which stops its background processes. What you write in /workspace is kept: it is there again when it wakes and in the case's later runs. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
+    }, sleeps after ${sandbox.idleTimeoutMinutes} idle minutes and loses the files you made when it sleeps, so keep work short and read results back before ending your turn. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
     return [
       defineTool({
         name: "sandbox_exec",
-        description: `Run a bash command in this case's Linux sandbox, in /workspace. ${lifetime} Returns stdout, stderr and the exit code; long output keeps its end.`,
+        description: `Run a bash command in this case's Linux sandbox, in /workspace. ${lifetime} Returns the exit code and the end of stdout and stderr.`,
         parameters: {
           type: "object",
           properties: {
@@ -845,15 +842,14 @@ export class CaseRuntime extends DurableObject<Env> {
             timeoutSeconds: {
               type: "integer",
               minimum: 1,
-              maximum: TIMEOUT_MAX_SECONDS,
-              description: "Optional; no default timeout",
+              maximum: EXEC_SECONDS.max,
+              description: `Defaults to ${EXEC_SECONDS.default}`,
             },
           },
           required: ["command"],
           additionalProperties: false,
         },
         replay: "unsafe",
-        outputLimits: { retain: "tail" },
         execute: async (
           input: { command: string; cwd?: string; timeoutSeconds?: number },
           api,
@@ -863,18 +859,13 @@ export class CaseRuntime extends DurableObject<Env> {
               "sandbox_exec",
               input,
               String(api.taskId),
-              (c) =>
-                this.sandbox(this.meta()!).exec(
-                  c,
-                  input,
-                  api.outputWindow?.maxBytes,
-                ),
+              (c) => this.sandbox(this.meta()!).exec(c, input),
             ),
           ),
       }),
       defineTool({
         name: "sandbox_read_file",
-        description: `Read a text file from this case's sandbox; relative paths are in /workspace. ${lifetime} A long file keeps its start; read other parts with sandbox_exec.`,
+        description: `Read a text file from this case's sandbox; relative paths are in /workspace. ${lifetime}`,
         parameters: {
           type: "object",
           properties: { path: { type: "string" } },
@@ -1308,7 +1299,6 @@ export class CaseRuntime extends DurableObject<Env> {
         }),
       );
       let turn = 0;
-      let sent: string[] = [];
       const models = openModels(
         this.env,
         (fn) => (model, modelContext, options) => {
@@ -1347,12 +1337,6 @@ export class CaseRuntime extends DurableObject<Env> {
               return stop("aborted", "spending_limit_reached");
             const current = ++turn;
             const started = Date.now();
-            const messages = modelContext.messages.map((m) =>
-              JSON.stringify(m),
-            );
-            let from = 0;
-            while (from < sent.length && messages[from] === sent[from]) from++;
-            sent = messages;
             this.record("model.request", {
               turn: current,
               model: model.id,
@@ -1362,7 +1346,7 @@ export class CaseRuntime extends DurableObject<Env> {
               reasoning:
                 (options as { reasoning?: string } | undefined)?.reasoning ??
                 options?.reasoningEffort,
-              delta: { from, messages: modelContext.messages.slice(from) },
+              context: modelContext,
             });
             const events = fn(model, modelContext, options);
             void events.result().then(
@@ -1402,6 +1386,7 @@ export class CaseRuntime extends DurableObject<Env> {
         context,
       );
     },
+    defaults: { maxTurns: MAX_TURNS },
   });
 
   lifecycle = Lifecycle.install(this).use(this.harness);
@@ -1516,9 +1501,6 @@ export class CaseRuntime extends DurableObject<Env> {
       agent: {
         model: { provider: PROVIDER, modelId: manifest.model },
         thinkingLevel: manifest.reasoning,
-        ...(manifest.maxTurns !== null && {
-          maxTurns: manifest.maxTurns ?? DEFAULT_MAX_TURNS,
-        }),
       },
     });
     const prompt = await this.firstPrompt(meta);
@@ -1565,11 +1547,6 @@ export class CaseRuntime extends DurableObject<Env> {
     };
     this.save(next);
     this.record("case.failed", { reason: next.reason });
-    const stopped =
-      next.reason === "turn_limit"
-        ? `Stopped: turn limit (${meta.manifest.maxTurns ?? DEFAULT_MAX_TURNS}) reached`
-        : null;
-    if (stopped) this.post(next, "platform", "event", stopped);
     await this.destroySandbox(next);
     await this.seal(next);
     await this.report(next, {
@@ -1578,10 +1555,7 @@ export class CaseRuntime extends DurableObject<Env> {
       waitingOn: null,
       reason: null,
       answers: null,
-      error: {
-        code: "run_failed",
-        message: stopped ?? next.reason ?? "unanswered",
-      },
+      error: { code: "run_failed", message: next.reason ?? "unanswered" },
     });
   }
 
@@ -1910,20 +1884,16 @@ export class CaseRuntime extends DurableObject<Env> {
     if (!seconds) return;
     meta.deadline = Date.now() + seconds * 1000;
     this.save(meta);
-    await this.lifecycle.jobs.push({
-      id: "timeout",
-      fn: "timeout",
-      time: meta.deadline,
-    });
+    await this.ctx.storage.setAlarm(meta.deadline);
   }
 
-  // Lifecycle owns the object's one alarm: it drives PiHarness's wake job and
-  // this run deadline from its queue.
-  async onJob({ job }: LifecycleJobContext) {
-    if (job.fn !== "timeout") return;
+  override async alarm() {
     const meta = this.meta();
     if (meta?.status !== "running" || meta.deadline === undefined) return;
-    if (Date.now() < meta.deadline) return { rescheduleAt: meta.deadline };
+    if (Date.now() < meta.deadline) {
+      await this.ctx.storage.setAlarm(meta.deadline);
+      return;
+    }
     const seconds = meta.manifest.timeoutSeconds ?? 0;
     const next: Meta = { ...meta, status: "failed", reason: "timeout" };
     delete next.deadline;
@@ -2136,8 +2106,7 @@ export class CaseRuntime extends DurableObject<Env> {
       )
       .toArray().length;
     const meta = started ? this.meta() : null;
-    if (meta?.manifest.sandbox && !meta.eval)
-      await this.sandbox(meta).forget(meta);
+    if (meta) await this.destroySandbox(meta);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
@@ -2170,7 +2139,7 @@ export class CaseRuntime extends DurableObject<Env> {
       ...(meta.answer !== undefined && { answer: meta.answer }),
       ...(meta.reason !== undefined && { reason: meta.reason }),
       usage: this.usage(events),
-      capture: expandContexts(events),
+      capture: events,
       captureKey: captureKey(meta),
     };
   }

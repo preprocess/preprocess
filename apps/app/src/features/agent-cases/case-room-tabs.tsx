@@ -29,11 +29,7 @@ import {
   type SVGProps,
 } from "react";
 
-import {
-  INPUT_TAB,
-  moveOpenTab,
-  type CaseFileTab,
-} from "./case-input-workspace";
+import { INPUT_TAB, moveOpenTab, type CaseFileTab } from "./case-input-tabs";
 
 export const ROOM_VIEWS = [
   { id: INPUT_TAB, label: "Input", icon: FileIcon },

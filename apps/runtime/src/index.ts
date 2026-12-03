@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
-import { captureKey, expandContexts, type RunCapture } from "./capture.ts";
+import { captureKey, type RunCapture } from "./capture.ts";
 import type { CaseState, CaseView, ReviewNote } from "./case-runtime.ts";
 import { agentWorker, storeBundle, type Bundle } from "./dispatch.ts";
 import type {
@@ -24,8 +24,6 @@ export { McpBroker } from "./mcp.ts";
 export type { Approval } from "./approvals.ts";
 export { Outbound } from "./outbound.ts";
 export { SandboxLarge, SandboxMedium, SandboxSmall } from "./sandbox.ts";
-// Moves each sandbox's /workspace saves between its container and BUNDLES.
-export { DirectoryBackupGateway } from "@cloudflare/sandbox";
 export type { CaseState, CaseView, ReviewNote, WriteResult };
 
 type Edit = { path: string; version: number; userId: string };
@@ -139,9 +137,7 @@ export default class Runtime extends WorkerEntrypoint<Env> {
   // is none. The API reads it here so RUNS keeps one owner.
   async readCapture(c: CaseKey): Promise<RunCapture | null> {
     const object = await this.env.RUNS.get(captureKey(c));
-    if (!object) return null;
-    const capture = await object.json<RunCapture>();
-    return { ...capture, events: expandContexts(capture.events) };
+    return object ? object.json<RunCapture>() : null;
   }
 
   async deleteCase(c: CaseKey) {
