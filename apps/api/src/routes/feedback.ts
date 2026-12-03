@@ -68,13 +68,19 @@ const SendFeedback = z
       .optional()
       .openapi({
         description:
-          "What is sending this, such as your MCP client's name and version",
+          "Your MCP client's name and version, or whatever else is sending this",
       }),
   })
   .openapi("SendFeedback");
 
 const FeedbackReceipt = z
-  .object({ id: z.string(), createdAt: z.string() })
+  .object({
+    id: z.string(),
+    createdAt: z.string(),
+    message: z.string().openapi({
+      description: "A confirmation to show the person",
+    }),
+  })
   .openapi("FeedbackReceipt");
 
 export const feedbackRoutes = new OpenAPIHono<{
@@ -102,7 +108,7 @@ export const feedbackRoutes = new OpenAPIHono<{
     tags: ["Feedback"],
     summary: "Send feedback about Preprocess",
     description:
-      "Tell Preprocess when something in Preprocess itself is broken, missing or confusing: an error you can't explain, a tool or endpoint that doesn't do what its docs say, or something you needed and couldn't find. Say what you tried and what happened, and name the agent or case when there is one. Never include secrets, API keys, credentials or customer data from cases; describe the problem instead. At most 20 an hour for each API key or person.",
+      "Report a problem with Preprocess itself: something broken, missing or confusing. Use it for an error you can't explain, a tool or endpoint that doesn't do what its docs say, or something you needed and couldn't find. It isn't for correcting a case's answer; use edit_answer for that. Say what you tried, what happened and what you expected, and name the agent or case when there is one. Never include secrets, API keys, credentials or customer data from cases; describe the problem instead. Limit: 20 an hour for each API key or person.",
     request: {
       params: OrgParam,
       headers: z.object({ "x-preprocess-client": z.string().optional() }),
@@ -112,7 +118,7 @@ export const feedbackRoutes = new OpenAPIHono<{
       },
     },
     responses: {
-      201: json(FeedbackReceipt, "Recorded"),
+      201: json(FeedbackReceipt, "Saved"),
       400: error("Body fails validation"),
       404: error("The agent or case isn't in this organization"),
       429: error("Over 20 an hour"),
@@ -127,7 +133,7 @@ export const feedbackRoutes = new OpenAPIHono<{
         {
           error: {
             code: "rate_limited",
-            message: `Too much feedback. Try again in ${retryAfter} seconds.`,
+            message: `Feedback is limited to 20 an hour. Try again in ${retryAfter} seconds.`,
           },
         },
         429,
@@ -143,7 +149,12 @@ export const feedbackRoutes = new OpenAPIHono<{
           .select({ id: agents.id })
           .from(agents)
           .where(or(eq(agents.id, input.agent), eq(agents.slug, input.agent)));
-        if (!found) throw new ApiError(404, "not_found", "No such agent.");
+        if (!found)
+          throw new ApiError(
+            404,
+            "not_found",
+            "No agent with that id or slug in this organization.",
+          );
         agentId = found.id;
       }
       if (input.case) {
@@ -151,7 +162,12 @@ export const feedbackRoutes = new OpenAPIHono<{
           .select({ id: cases.id })
           .from(cases)
           .where(eq(cases.id, input.case));
-        if (!found) throw new ApiError(404, "not_found", "No such case.");
+        if (!found)
+          throw new ApiError(
+            404,
+            "not_found",
+            "No case with that id in this organization.",
+          );
       }
       const [row] = await tx
         .insert(feedback)
@@ -202,11 +218,13 @@ export const feedbackRoutes = new OpenAPIHono<{
       caller.type === "person" ? caller.userId : null,
       { category: row.category },
     );
-    if (runMode(c.env).kind === "cloud" && c.env.FEEDBACK_EMAIL_TO)
+    const to =
+      runMode(c.env).kind === "cloud" ? c.env.FEEDBACK_EMAIL_TO : undefined;
+    if (to)
       try {
         await c.env.EMAIL.send({
           from: c.env.EMAIL_FROM,
-          to: c.env.FEEDBACK_EMAIL_TO,
+          to,
           ...feedbackEmail(emailBrand(c.env), {
             feedbackId: row.id,
             orgName: created.orgName,
@@ -228,6 +246,12 @@ export const feedbackRoutes = new OpenAPIHono<{
           }),
         );
       }
-    return c.json({ id: row.id, createdAt: row.createdAt.toISOString() }, 201);
+    const message = to
+      ? `Thanks. Your feedback is saved as ${row.id} and sent to Preprocess.`
+      : `Your feedback is saved as ${row.id} in this organization. This install doesn't send feedback to Preprocess.`;
+    return c.json(
+      { id: row.id, createdAt: row.createdAt.toISOString(), message },
+      201,
+    );
   },
 );

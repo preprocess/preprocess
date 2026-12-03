@@ -33,7 +33,7 @@ import {
 const TO = "feedback@preprocess.test";
 const hosted = testEnv({ POSTHOG_KEY: "phc_test", FEEDBACK_EMAIL_TO: TO });
 
-type Receipt = { id: string; createdAt: string };
+type Receipt = { id: string; createdAt: string; message: string };
 type Failure = { error: { code: string; message: string } };
 
 let owner: Client;
@@ -88,6 +88,9 @@ const newKey = async (name: string, organization = org) => {
 const keyed = (key: string, environment: Env = hosted) =>
   new Client(environment, { authorization: `Bearer ${key}` });
 
+const SAVED_HERE = (id: string) =>
+  `Your feedback is saved as ${id} in this organization. This install doesn't send feedback to Preprocess.`;
+
 const send = <T = Receipt>(
   client: Client,
   body: Record<string, unknown>,
@@ -126,7 +129,14 @@ describe("POST /feedback", () => {
       client: "claude-code 2.1",
     });
     expect(response.status).toBe(201);
-    expect(Object.keys(response.body).sort()).toEqual(["createdAt", "id"]);
+    expect(Object.keys(response.body).sort()).toEqual([
+      "createdAt",
+      "id",
+      "message",
+    ]);
+    expect(response.body.message).toBe(
+      `Thanks. Your feedback is saved as ${response.body.id} and sent to Preprocess.`,
+    );
     const [row] = await stored(response.body.id);
     expect(row).toMatchObject({
       organizationId: org,
@@ -192,15 +202,17 @@ describe("POST /feedback", () => {
 describe("tenant isolation", () => {
   it("refuses another organization's agent or case", async () => {
     const client = keyed((await newKey("isolation")).key);
-    for (const body of [
-      { agent: otherAgentId },
-      { agent: "billing" },
-      { case: otherCaseId },
-      { agent: agentId, case: otherCaseId },
-    ]) {
+    const noAgent = "No agent with that id or slug in this organization.";
+    const noCase = "No case with that id in this organization.";
+    for (const [body, message] of [
+      [{ agent: otherAgentId }, noAgent],
+      [{ agent: "billing" }, noAgent],
+      [{ case: otherCaseId }, noCase],
+      [{ agent: agentId, case: otherCaseId }, noCase],
+    ] as const) {
       const response = await send<Failure>(client, body);
       expect(response.status, JSON.stringify(body)).toBe(404);
-      expect(response.body.error.code).toBe("not_found");
+      expect(response.body.error).toMatchObject({ code: "not_found", message });
     }
     const rows = await withOrg(hosted, orgId(org), (tx) =>
       tx.select().from(feedback).where(eq(feedback.caseId, otherCaseId)),
@@ -234,6 +246,9 @@ describe("the hourly limit", () => {
     const retryAfter = Number(limited.headers.get("retry-after"));
     expect(retryAfter).toBeGreaterThanOrEqual(1);
     expect(retryAfter).toBeLessThanOrEqual(FEEDBACK_WINDOW_MS / 1000);
+    expect(limited.body.error.message).toBe(
+      `Feedback is limited to 20 an hour. Try again in ${retryAfter} seconds.`,
+    );
     expect((await send(keyed((await newKey("calm")).key), {})).status).toBe(
       201,
     );
@@ -286,6 +301,7 @@ describe("the email to Preprocess", () => {
     const key = (await newKey("quiet")).key;
     const unset = await send(keyed(key, testEnv()), {});
     expect(unset.status).toBe(201);
+    expect(unset.body.message).toBe(SAVED_HERE(unset.body.id));
     expect(mailTo(unset.body.id)).toEqual([]);
     const selfHosted = testEnv({
       PREPROCESS_REGION: undefined,
@@ -293,6 +309,7 @@ describe("the email to Preprocess", () => {
     } as unknown as Partial<Env>);
     const local = await send(keyed(key, selfHosted), {});
     expect(local.status).toBe(201);
+    expect(local.body.message).toBe(SAVED_HERE(local.body.id));
     expect(await stored(local.body.id)).toHaveLength(1);
     expect(mailTo(local.body.id)).toEqual([]);
   });
