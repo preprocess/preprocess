@@ -1070,6 +1070,7 @@ export function SettingsDialogActions({
 
 export function SettingsConfirmBody({
   actionLabel,
+  closeOnCode,
   errorContent = (message) => message,
   onCancel,
   onConfirm,
@@ -1077,6 +1078,8 @@ export function SettingsConfirmBody({
   successLabel = "Done",
 }: {
   actionLabel: string;
+  /** An API error code after which a retry can't succeed: the dialog then offers only Close. */
+  closeOnCode?: string;
   /** Renders the error text, for a message that carries a link. */
   errorContent?: (message: string) => ReactNode;
   onCancel: () => void;
@@ -1087,6 +1090,7 @@ export function SettingsConfirmBody({
   const actionRef = useRef<LoadingButtonHandle>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryable, setRetryable] = useState(true);
 
   return (
     <div className="flex flex-col gap-4">
@@ -1095,25 +1099,39 @@ export function SettingsConfirmBody({
           {errorContent(error)}
         </SettingsPanelMessage>
       ) : null}
-      <SettingsDialogActions onCancel={onCancel} pending={pending}>
-        <LoadingButton
-          ref={actionRef}
-          className="w-auto"
-          onAction={async () => {
-            setError(null);
-            try {
-              await onConfirm();
-            } catch (cause) {
-              setError(actionErrorMessage(cause, "Something went wrong."));
-              throw cause;
-            }
-          }}
-          onStatusChange={(status) => setPending(status === "pending")}
-          pendingLabel={pendingLabel}
-          successLabel={successLabel}
-        >
-          {actionLabel}
-        </LoadingButton>
+      <SettingsDialogActions
+        cancelLabel={retryable ? "Cancel" : "Close"}
+        onCancel={onCancel}
+        pending={pending}
+      >
+        {retryable ? (
+          <LoadingButton
+            ref={actionRef}
+            className="w-auto"
+            onAction={async () => {
+              setError(null);
+              try {
+                await onConfirm();
+              } catch (cause) {
+                setError(actionErrorMessage(cause, "Something went wrong."));
+                if (
+                  closeOnCode &&
+                  cause instanceof ApiError &&
+                  cause.code === closeOnCode
+                ) {
+                  setRetryable(false);
+                  setPending(false);
+                }
+                throw cause;
+              }
+            }}
+            onStatusChange={(status) => setPending(status === "pending")}
+            pendingLabel={pendingLabel}
+            successLabel={successLabel}
+          >
+            {actionLabel}
+          </LoadingButton>
+        ) : null}
       </SettingsDialogActions>
     </div>
   );

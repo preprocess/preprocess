@@ -431,6 +431,7 @@ export function DeleteOrganizationPanel() {
           content={(close) => (
             <SettingsConfirmBody
               actionLabel="Delete"
+              closeOnCode="ENTERPRISE_CONTRACT_ACTIVE"
               errorContent={withSupportLink}
               onCancel={close}
               onConfirm={onDelete}

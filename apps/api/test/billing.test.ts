@@ -1763,6 +1763,7 @@ describe("deleting an organization", () => {
     const refused = await deleting(kept.owner, kept.org);
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({
+      code: "ENTERPRISE_CONTRACT_ACTIVE",
       message:
         "Your Enterprise contract ends Mar 15, 2099. To delete it sooner, email support@preprocess.com.",
     });
@@ -1793,6 +1794,7 @@ describe("deleting an organization", () => {
       const refused = await deleting(kept.owner, kept.org);
       expect(refused.status).toBe(403);
       expect(refused.body).toMatchObject({
+        code: "ENTERPRISE_CONTRACT_ACTIVE",
         message:
           "Your Enterprise contract is still active. To delete this organization, email support@preprocess.com.",
       });
@@ -1822,6 +1824,7 @@ describe("deleting an organization", () => {
     const refused = await deleting(kept.owner, kept.org);
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({
+      code: "ENTERPRISE_CONTRACT_ACTIVE",
       message:
         "Your Enterprise contract ends Mar 15, 2099. To delete it sooner, email support@preprocess.com.",
     });

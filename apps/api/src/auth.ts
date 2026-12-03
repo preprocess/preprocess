@@ -1023,7 +1023,10 @@ export const createAuth = async (
               await endBillingForDeletion(env, org.id);
             } catch (error) {
               if (error instanceof EnterpriseDeletion)
-                throw new APIError("FORBIDDEN", { message: error.message });
+                throw new APIError("FORBIDDEN", {
+                  message: error.message,
+                  code: "ENTERPRISE_CONTRACT_ACTIVE",
+                });
               console.error("billing: deleting organization", org.id, error);
               throw new APIError("SERVICE_UNAVAILABLE", {
                 message:
