@@ -1308,6 +1308,7 @@ export class CaseRuntime extends DurableObject<Env> {
         }),
       );
       let turn = 0;
+      let sent: string[] = [];
       const models = openModels(
         this.env,
         (fn) => (model, modelContext, options) => {
@@ -1346,6 +1347,12 @@ export class CaseRuntime extends DurableObject<Env> {
               return stop("aborted", "spending_limit_reached");
             const current = ++turn;
             const started = Date.now();
+            const messages = modelContext.messages.map((m) =>
+              JSON.stringify(m),
+            );
+            let from = 0;
+            while (from < sent.length && messages[from] === sent[from]) from++;
+            sent = messages;
             this.record("model.request", {
               turn: current,
               model: model.id,
@@ -1355,7 +1362,7 @@ export class CaseRuntime extends DurableObject<Env> {
               reasoning:
                 (options as { reasoning?: string } | undefined)?.reasoning ??
                 options?.reasoningEffort,
-              context: modelContext,
+              delta: { from, messages: modelContext.messages.slice(from) },
             });
             const events = fn(model, modelContext, options);
             void events.result().then(
