@@ -40,6 +40,7 @@ function AgentCasesPage() {
       void import("./$caseId");
       void import("../../../../features/agent-cases/case-input-workspace");
       void import("../../../../components/agent-elements/markdown");
+      void import("@preprocess/ui/components/combobox");
     });
     return () => window.cancelIdleCallback(idle);
   }, []);
