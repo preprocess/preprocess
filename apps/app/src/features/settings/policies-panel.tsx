@@ -116,7 +116,7 @@ function GuardrailsSection({ highlight }: { highlight?: string }) {
       description="Requests to loosen a guardrail, from Developers and deployments."
       title="Guardrails"
     >
-      <div className={requests.data ? "w-max max-w-full" : "hidden"}>
+      <div className={requests.data ? undefined : "hidden"}>
         <Tabs
           aria-label="Request status"
           onSelect={(index) => setStatus(STATUSES[index]?.value ?? "pending")}
@@ -124,6 +124,8 @@ function GuardrailsSection({ highlight }: { highlight?: string }) {
             0,
             STATUSES.findIndex((option) => option.value === status),
           )}
+          stretch="mobile"
+          variant="contained"
         >
           {STATUSES.map((option, index) => (
             <TabsItem

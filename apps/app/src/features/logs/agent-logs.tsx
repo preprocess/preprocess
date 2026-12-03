@@ -178,31 +178,25 @@ export function AgentLogs({ agentSlug }: Readonly<{ agentSlug: string }>) {
       title="Logs"
     >
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <ScrollArea
+        <Tabs
+          aria-label="Log level"
           className="min-w-0 md:shrink-0"
-          orientation="horizontal"
-          viewportClassName="scroll-fade-x"
+          onSelect={(index) => setFilter(FILTERS[index] ?? "all")}
+          selectedIndex={Math.max(0, FILTERS.indexOf(filter))}
+          variant="contained"
         >
-          <div className="w-max">
-            <Tabs
-              aria-label="Log level"
-              onSelect={(index) => setFilter(FILTERS[index] ?? "all")}
-              selectedIndex={Math.max(0, FILTERS.indexOf(filter))}
-            >
-              {FILTERS.map((value, index) => {
-                const count = counts.get(value) ?? 0;
-                const label = value === "all" ? "All" : LEVEL_LABEL[value];
-                return (
-                  <TabsItem
-                    index={index}
-                    key={value}
-                    label={`${label} ${countFormat.format(count)}${more ? "+" : ""}`}
-                  />
-                );
-              })}
-            </Tabs>
-          </div>
-        </ScrollArea>
+          {FILTERS.map((value, index) => {
+            const count = counts.get(value) ?? 0;
+            const label = value === "all" ? "All" : LEVEL_LABEL[value];
+            return (
+              <TabsItem
+                index={index}
+                key={value}
+                label={`${label} ${countFormat.format(count)}${more ? "+" : ""}`}
+              />
+            );
+          })}
+        </Tabs>
         <SettingsSearchField
           className="md:min-w-48 md:flex-1"
           label="Search logs"

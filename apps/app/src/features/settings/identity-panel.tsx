@@ -59,6 +59,8 @@ export function IdentityPanel({ tab }: { tab: IdentityTab }) {
             });
         }}
         selectedIndex={TABS.findIndex((item) => item.tab === tab)}
+        stretch="mobile"
+        variant="contained"
       >
         {TABS.map((item, index) => (
           <TabsItem index={index} key={item.tab} label={item.label} />

@@ -28,24 +28,24 @@ function AuditAndData() {
   const retentionRole = useRetentionRole();
   return (
     <div className="flex flex-col gap-8">
-      <div className="w-max">
-        <Tabs
-          aria-label="Audit & data"
-          onSelect={(index) => {
-            const next = TABS[index];
-            if (next)
-              void navigate({
-                search: (prev) => ({ ...prev, tab: next.tab }),
-                replace: true,
-              });
-          }}
-          selectedIndex={TABS.findIndex((item) => item.tab === tab)}
-        >
-          {TABS.map((item, index) => (
-            <TabsItem index={index} key={item.tab} label={item.label} />
-          ))}
-        </Tabs>
-      </div>
+      <Tabs
+        aria-label="Audit & data"
+        onSelect={(index) => {
+          const next = TABS[index];
+          if (next)
+            void navigate({
+              search: (prev) => ({ ...prev, tab: next.tab }),
+              replace: true,
+            });
+        }}
+        selectedIndex={TABS.findIndex((item) => item.tab === tab)}
+        stretch="mobile"
+        variant="contained"
+      >
+        {TABS.map((item, index) => (
+          <TabsItem index={index} key={item.tab} label={item.label} />
+        ))}
+      </Tabs>
       {tab === "retention" ? (
         retentionRole ? (
           <RetentionPanel role={retentionRole} />

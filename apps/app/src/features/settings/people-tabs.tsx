@@ -27,6 +27,8 @@ export function PeopleTabs({
           if (tab) void navigate({ to: tab.to });
         }}
         selectedIndex={TABS.findIndex((tab) => tab.label === selected)}
+        stretch="mobile"
+        variant="contained"
       >
         {TABS.map((tab, index) => (
           <TabsItem index={index} key={tab.to} label={tab.label} />

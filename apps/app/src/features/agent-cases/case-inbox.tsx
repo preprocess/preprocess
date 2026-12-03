@@ -875,6 +875,7 @@ export function CaseInbox({
       onSelect={(index) => onSearchChange({ view: VIEW_ORDER[index] ?? "all" })}
       selectedIndex={Math.max(0, VIEW_ORDER.indexOf(search.view))}
       size="compact"
+      variant="contained"
     >
       {VIEW_ORDER.map((view, index) => (
         <TabsItem

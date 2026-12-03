@@ -39,27 +39,26 @@ export function ObservabilityTabs({
   }
   return (
     <div className="flex flex-col gap-8">
-      <div className="w-max">
-        <Tabs
-          aria-label="Observability"
-          onSelect={(index) => {
-            const tab = tabs[index];
-            if (!tab) return;
-            setShown(tab);
-            void navigate({
-              to: ".",
-              search: (prev: Record<string, unknown>) => ({ ...prev, tab }),
-              replace: true,
-              resetScroll: false,
-            });
-          }}
-          selectedIndex={Math.max(0, tabs.indexOf(shown))}
-        >
-          {tabs.map((tab, index) => (
-            <TabsItem index={index} key={tab} label={LABEL[tab]} />
-          ))}
-        </Tabs>
-      </div>
+      <Tabs
+        aria-label="Observability"
+        onSelect={(index) => {
+          const tab = tabs[index];
+          if (!tab) return;
+          setShown(tab);
+          void navigate({
+            to: ".",
+            search: (prev: Record<string, unknown>) => ({ ...prev, tab }),
+            replace: true,
+            resetScroll: false,
+          });
+        }}
+        selectedIndex={Math.max(0, tabs.indexOf(shown))}
+        variant="contained"
+      >
+        {tabs.map((tab, index) => (
+          <TabsItem index={index} key={tab} label={LABEL[tab]} />
+        ))}
+      </Tabs>
       {children(shown)}
     </div>
   );
