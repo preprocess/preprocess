@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import type { CaseState, CaseView } from "../src/case-runtime.ts";
 import type { CaseKey, Env, StartCase } from "../src/env.ts";
-import { billedAs, modelCost, routeFetch } from "../src/models.ts";
+import {
+  billedAs,
+  modelCost,
+  openModels,
+  PROVIDER,
+  routeFetch,
+} from "../src/models.ts";
 import { deploy } from "./deploy.ts";
 // Bundled by vitest.config.ts, as the deploy command uploads it.
 import sampleAgent from "./dist/sample-agent.js?raw";
@@ -195,14 +201,18 @@ describe("the spending limit", () => {
       return Promise.resolve(new Response("{}"));
     };
     try {
-      await routeFetch({ STAGE: "dev" } as Env, {
-        url: "https://inference.baseten.co",
-        key: "b",
-        model: "moonshotai/Kimi-K3.1-Pro",
-      })("https://inference.baseten.co/v1/chat/completions", {
-        method: "POST",
-        headers: { authorization: "Bearer routed" },
-        body: JSON.stringify({ model: "kimi-k3.1-pro", messages: [] }),
+      const models = openModels(
+        {
+          STAGE: "dev",
+          PREPROCESS_REGION: "us",
+          BASETEN_API_KEY: "b",
+          MISTRAL_API_KEY: "m",
+          AI: {},
+        } as unknown as Env,
+        (fn) => fn,
+      );
+      await models.completeSimple(models.getModel(PROVIDER, "kimi-k3.1-pro")!, {
+        messages: [{ role: "user", content: "hi", timestamp: 1 }],
       });
     } finally {
       globalThis.fetch = original;

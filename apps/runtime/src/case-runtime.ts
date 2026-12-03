@@ -354,12 +354,12 @@ export class CaseRuntime extends DurableObject<Env> {
     );
   }
 
-  private sentSince(messages: string[]) {
+  private sentSince(messages: readonly unknown[]) {
     const sent = this.ctx.storage.sql
       .exec<{ hash: string }>("SELECT hash FROM capture_sent ORDER BY i")
       .toArray();
     const hashes = messages.map((m) =>
-      createHash("sha256").update(m).digest("base64"),
+      createHash("sha256").update(JSON.stringify(m)).digest("base64"),
     );
     let from = 0;
     while (from < sent.length && hashes[from] === sent[from]!.hash) from++;
@@ -1508,9 +1508,7 @@ export class CaseRuntime extends DurableObject<Env> {
               return stop("aborted", "spending_limit_reached");
             const current = this.nextTurn();
             const started = Date.now();
-            const from = this.sentSince(
-              modelContext.messages.map((m) => JSON.stringify(m)),
-            );
+            const from = this.sentSince(modelContext.messages);
             this.record(
               "model.request",
               {
