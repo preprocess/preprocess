@@ -215,6 +215,7 @@ secrets:
 | `PLANETSCALE_DATABASE`                              | Postgres database previews branch from                                                          |
 | `BETTER_AUTH_SECRET`, `AUDIT_SIGNING_KEY`           | API secrets: 32 random bytes in base64, and an Ed25519 PKCS #8 private key in base64            |
 | `EMAIL_FROM`, `AUDIT_SIGNING_KEY_ID`                | Invitation sender address, and the id published with the audit public key                       |
+| `AUTUMN_SECRET_KEY` (optional)                      | Autumn's sandbox key, shared with the plans preview; never the live key. Unset, billing is off  |
 
 To run a stage by hand with the same values exported:
 `pnpm --filter @preprocess/infra preview:deploy pr-<n>` and
