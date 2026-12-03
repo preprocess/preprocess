@@ -201,7 +201,9 @@ export const billingOrgs: Partial<
 // apps/app/src/server/flags.ts), so a change is measured on a test
 // organization before everyone gets it. Not secret. A stage not listed sets
 // no FLAG_ORGS, and every flag is off there.
-export const flagOrgs: Partial<Record<Stage, Record<string, string[]>>> = {
+export const flagOrgs: Partial<
+  Record<Stage | "preview", Record<string, string[]>>
+> = {
   // page-folds and case-room are on for everyone
   // (apps/app/src/server/flags.ts). This list is who may turn them off with
   // the pp_flags cookie, to compare against the old path on the same
@@ -218,6 +220,10 @@ export const flagOrgs: Partial<Record<Stage, Record<string, string[]>>> = {
     "case-room-cache": ["org_01m8nat34reh5rs2wydb4na562"],
     "case-room-shell": ["org_01m8nat34reh5rs2wydb4na562"],
   },
+  // Every pull request preview is its own stage and database. Its test
+  // organization is created on the preview, so its flag is set to that one
+  // organization; another organization there is the flag-off side (PRE-240).
+  preview: { "case-room-shell": ["org_01m8xb3bwpe8kv2ss1gvcn4dsw"] },
 };
 // The addresses our test runs sign up with, comma-separated, `*` for any
 // characters before the @ (apps/api/src/analytics.ts): PostHog marks
