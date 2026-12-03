@@ -389,7 +389,7 @@ function Events({ organizationId }: { organizationId: string }) {
                         {(sameDay(at, new Date()) ? timeOnly : when).format(at)}
                       </time>
                     </span>
-                    <span className="truncate text-caption text-muted-foreground">
+                    <span className="id-text truncate text-caption text-muted-foreground">
                       {event.targetId
                         ? `${actors.name(event)} · ${event.targetId}`
                         : actors.name(event)}
@@ -422,7 +422,7 @@ function Events({ organizationId }: { organizationId: string }) {
                     </TableCell>
                     <TableCell>
                       <span
-                        className="block md:max-w-40 md:truncate"
+                        className="id-text block md:max-w-40 md:truncate"
                         title={event.actorId}
                       >
                         {actors.name(event)}
@@ -434,7 +434,7 @@ function Events({ organizationId }: { organizationId: string }) {
                           {event.action}
                         </code>
                         {event.targetId ? (
-                          <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
+                          <span className="id-text text-caption text-muted-foreground [overflow-wrap:anywhere]">
                             {event.targetId}
                           </span>
                         ) : null}
