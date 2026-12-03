@@ -135,9 +135,9 @@ export type AgentDefinition<S extends string> = {
   network?: readonly string[];
   timeoutSeconds?: number;
   toolRetries?: number;
-  // Tool rounds one run takes at most, 100 when unset. Each message to the
-  // case starts a new run with a fresh count.
-  maxTurns?: number;
+  // Tool rounds one run takes at most, 100 when unset and no limit when null.
+  // Each message to the case starts a new run with a fresh count.
+  maxTurns?: number | null;
   /** @deprecated Ignored: custom sandbox images are not supported. Use `sandbox.setup` to build tools over a preset. */
   sandboxImage?: string;
   // A Linux sandbox the case can run commands in, started on first use. The
@@ -249,9 +249,10 @@ const check = (definition: AgentDefinition<string>) => {
     problems.push("toolRetries must be a whole number");
   if (
     definition.maxTurns !== undefined &&
+    definition.maxTurns !== null &&
     !(Number.isInteger(definition.maxTurns) && definition.maxTurns > 0)
   )
-    problems.push("maxTurns must be a positive integer");
+    problems.push("maxTurns must be a positive integer or null");
   if (definition.sandboxImage !== undefined && !definition.sandboxImage.trim())
     problems.push("sandboxImage must not be empty");
   if (definition.sandbox !== undefined)
