@@ -103,7 +103,7 @@ const Billing = z
       .object({
         people: z.number().int().openapi({
           description:
-            "People who lost their seat when Team ended, whose previous roles the Owner can restore on Team",
+            "People who lost their seat when Team ended, whose previous roles an Owner can restore on Team",
         }),
         agents: z
           .array(z.object({ id: z.string(), slug: z.string() }))
@@ -143,9 +143,9 @@ const Billing = z
         expYear: z.number().int(),
       })
       .nullable()
-      .openapi({ description: "The card on file, shown to the Owner only" }),
+      .openapi({ description: "The card on file, shown to Owners only" }),
     email: z.string().nullable().openapi({
-      description: "Where invoices and receipts go, shown to the Owner only",
+      description: "Where invoices and receipts go, shown to Owners only",
     }),
     pastDue: z.boolean().openapi({
       description:
@@ -164,7 +164,7 @@ const Billing = z
         }),
       )
       .openapi({
-        description: "The newest 3 invoices, shown to the Owner only",
+        description: "The newest 3 invoices, shown to Owners only",
       }),
     commit: z
       .object({ usedUsd: z.number(), totalUsd: z.number() })
@@ -244,14 +244,14 @@ const action = z
   .nullable()
   .openapi({
     description:
-      "Why the Owner must finish on the payment page: the bank needs to confirm the payment, the card was declined, or there is no card on file; null when the card on file was charged or a new card was asked for",
+      "Why the caller must finish on the payment page: the bank needs to confirm the payment, the card was declined, or there is no card on file; null when the card on file was charged or a new card was asked for",
   });
 
 const Purchase = z
   .object({
     url: z.string().url().nullable().openapi({
       description:
-        "The payment page to send the Owner to when the card on file can't be charged (no card yet, the bank needs to confirm the payment, or the card was declined) or a new card was asked for; null when the card on file was charged",
+        "The payment page to send the caller to when the card on file can't be charged (no card yet, the bank needs to confirm the payment, or the card was declined) or a new card was asked for; null when the card on file was charged",
     }),
     action,
   })
@@ -261,7 +261,7 @@ const returnTo = z
   .string()
   .url()
   .optional()
-  .openapi({ description: "Where the Owner returns after paying" });
+  .openapi({ description: "Where the caller returns after paying" });
 
 const off = () =>
   new HTTPException(404, { message: "Billing is not available here." });
@@ -271,7 +271,7 @@ const requireOwner = (vars: OrgVariables, message: string) => {
     throw new HTTPException(403, { message });
 };
 
-const OWNER_ONLY = "Only the organization's Owner can manage billing.";
+const OWNER_ONLY = "Only an Owner can manage billing.";
 
 const backTo = (env: Env, url: string | undefined) => {
   const back = url ?? `${env.APP_URL}/`;
@@ -521,7 +521,7 @@ export const billingRoutes = new OpenAPIHono<{
                 .object({
                   url: z.string().url().openapi({
                     description:
-                      "The checkout page to send the Owner to, or returnTo when Team was charged to the card on file",
+                      "The checkout page to send the caller to, or returnTo when Team was charged to the card on file",
                   }),
                   paid: z.boolean().openapi({
                     description:
@@ -532,15 +532,15 @@ export const billingRoutes = new OpenAPIHono<{
                 .openapi("BillingCheckout"),
             },
           },
-          description: "The checkout page to send the Owner to",
+          description: "The checkout page to send the caller to",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         409: { description: "Already on this plan" },
         404: { description: "Billing is off" },
       },
     }),
     async (c) => {
-      requireOwner(c.var, "Only the organization's Owner can change its plan.");
+      requireOwner(c.var, "Only an Owner can change the plan.");
       const billing = autumn(c.env);
       if (!billing) throw off();
       const { plan, credits: first, returnTo } = c.req.valid("json");
@@ -640,7 +640,7 @@ export const billingRoutes = new OpenAPIHono<{
           },
           description: "The charge",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         404: { description: "Billing is off" },
       },
     }),
@@ -674,7 +674,7 @@ export const billingRoutes = new OpenAPIHono<{
       path: "/billing/plan",
       tags: ["Billing"],
       summary:
-        "Change between Free and Team (Owner), once a plan is started at checkout. Moving up to Team is immediate. Moving down to Free cancels Team at the end of its billing period, and the organization keeps its credits; until then the Owner can keep Team. At the switch, the people in keep hold Free's seats and everyone else with a seat becomes a viewer; without keep, Owners keep theirs first, then the most recently active. Enterprise changes go through us.",
+        "Change between Free and Team (Owner), once a plan is started at checkout. Moving up to Team is immediate. Moving down to Free cancels Team at the end of its billing period, and the organization keeps its credits; until then an Owner can keep Team. At the switch, the people in keep hold Free's seats and everyone else with a seat becomes a viewer; without keep, Owners keep theirs first, then the most recently active. Enterprise changes go through us.",
       request: {
         params: OrgParam,
         body: {
@@ -688,7 +688,7 @@ export const billingRoutes = new OpenAPIHono<{
                     "Moving to Free: the user ids who keep a developer or operator seat, at most 3",
                 }),
                 reason: z.string().max(2000).optional().openapi({
-                  description: "Moving to Free: why, in the Owner's words",
+                  description: "Moving to Free: why, in the caller's words",
                 }),
               }),
             },
@@ -700,7 +700,7 @@ export const billingRoutes = new OpenAPIHono<{
           content: { "application/json": { schema: Purchase } },
           description: "The change, or the payment page to finish it on",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         409: {
           description:
             "No plan started yet, already on this plan, or on Enterprise",
@@ -710,7 +710,7 @@ export const billingRoutes = new OpenAPIHono<{
       },
     }),
     async (c) => {
-      requireOwner(c.var, "Only the organization's Owner can change its plan.");
+      requireOwner(c.var, "Only an Owner can change the plan.");
       const billing = autumn(c.env);
       if (!billing) throw off();
       const { plan, returnTo, keep, reason } = c.req.valid("json");
@@ -796,13 +796,13 @@ export const billingRoutes = new OpenAPIHono<{
       request: { params: OrgParam },
       responses: {
         204: { description: "The plan stays as it is" },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         409: { description: "No plan change is waiting" },
         404: { description: "Billing is off" },
       },
     }),
     async (c) => {
-      requireOwner(c.var, "Only the organization's Owner can change its plan.");
+      requireOwner(c.var, "Only an Owner can change the plan.");
       const billing = autumn(c.env);
       if (!billing) throw off();
       const current = readPlan(await billing.customer(c.var.org));
@@ -864,7 +864,7 @@ export const billingRoutes = new OpenAPIHono<{
                             email: z.string(),
                             keeps: z.boolean().openapi({
                               description:
-                                "Keeps a seat unless the Owner picks otherwise",
+                                "Keeps a seat unless an Owner picks otherwise",
                             }),
                           }),
                         ),
@@ -894,13 +894,13 @@ export const billingRoutes = new OpenAPIHono<{
           },
           description: "What changes",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         409: { description: "Not on Team" },
         404: { description: "Billing is off" },
       },
     }),
     async (c) => {
-      requireOwner(c.var, "Only the organization's Owner can change its plan.");
+      requireOwner(c.var, "Only an Owner can change the plan.");
       const billing = autumn(c.env);
       if (!billing) throw off();
       const customer = await billing.customer(c.var.org);
@@ -959,13 +959,13 @@ export const billingRoutes = new OpenAPIHono<{
           },
           description: "Restored",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         409: { description: "Not on a plan without a seat limit" },
         404: { description: "Billing is off" },
       },
     }),
     async (c) => {
-      requireOwner(c.var, "Only the organization's Owner can change its plan.");
+      requireOwner(c.var, "Only an Owner can change the plan.");
       const plan = await cloudPlan(c.env, c.var.org);
       if (!plan) throw off();
       if (!plan.started || plan.seats !== null)
@@ -1007,7 +1007,7 @@ export const billingRoutes = new OpenAPIHono<{
           content: { "application/json": { schema: Purchase } },
           description: "The purchase, or the payment page to finish it on",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         409: { description: "Not on Free or Team" },
         404: { description: "Billing is off" },
       },
@@ -1097,7 +1097,7 @@ export const billingRoutes = new OpenAPIHono<{
           content: { "application/json": { schema: AutoReload } },
           description: "The auto-reload settings",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         409: { description: "Not on Free or Team" },
         404: { description: "Billing is off" },
       },
@@ -1179,7 +1179,7 @@ export const billingRoutes = new OpenAPIHono<{
           content: { "application/json": { schema: Purchase } },
           description: "The purchase, or the payment page to finish it on",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         409: { description: "Not on Free or Team, or no auto-reload set" },
         404: { description: "Billing is off" },
       },
@@ -1251,7 +1251,7 @@ export const billingRoutes = new OpenAPIHono<{
           content: { "application/json": { schema: Usage } },
           description: "The month so far",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         404: { description: "Billing is off" },
       },
     }),
@@ -1268,7 +1268,7 @@ export const billingRoutes = new OpenAPIHono<{
       path: "/billing/portal",
       tags: ["Billing"],
       summary:
-        "Open the payment portal (Owner), where the Owner updates the card and the billing email and finds every invoice",
+        "Open the payment portal (Owner), where an Owner updates the card and the billing email and finds every invoice",
       request: {
         params: OrgParam,
         body: {
@@ -1292,10 +1292,10 @@ export const billingRoutes = new OpenAPIHono<{
                 .openapi("BillingPortal"),
             },
           },
-          description: "The portal page to send the Owner to",
+          description: "The portal page to send the caller to",
         },
         400: { description: "returnTo is not on this app" },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
         404: { description: "Billing is off" },
       },
     }),

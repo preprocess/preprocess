@@ -92,9 +92,6 @@ const layers = [];
 // moves on every change, as the API's secrets version does.
 const secrets = new Map();
 let versions = 0;
-// Case files tests put, which caseFile returns only for their own case.
-const caseFiles = new Map();
-const fileKey = (f) => f.organizationId + ":" + f.caseId + ":" + f.fileId;
 const ref = (d) => d.organizationId + ":" + d.agentId + ":" + d.deploymentId;
 export class Platform extends WorkerEntrypoint {
   async setSecrets(d, values) { secrets.set(ref(d), { version: "v" + ++versions, values }); }
@@ -112,11 +109,6 @@ export class Platform extends WorkerEntrypoint {
     return "ok";
   }
   async ocrFile() { throw new Error("no OCR in the runtime tests"); }
-  async putCaseFile(f, text) { caseFiles.set(fileKey(f), text); }
-  async caseFile(f) {
-    const text = caseFiles.get(fileKey(f));
-    return text === undefined ? null : { size: text.length, body: new Response(text).body };
-  }
   async evalEvent() {}
   // Sandbox lifecycle events, which tests read back with sandboxEvents().
   async sandboxGate(organizationId, size) {

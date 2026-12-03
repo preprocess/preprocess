@@ -22,7 +22,11 @@ import { ssoDomains as ssoDomainRows } from "@preprocess/db/schema/sso";
 import { runMode } from "@preprocess/runmode";
 import { betterAuth } from "better-auth/minimal";
 import { generateRandomString } from "better-auth/crypto";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import {
   bearer,
@@ -48,6 +52,7 @@ import {
 } from "@preprocess/logs";
 
 import type { Env } from "./env.ts";
+import { keepAnOwner, lockOwners } from "./owners.ts";
 import { SCIM_PATH } from "./scim-path.ts";
 import type { ChangeKind } from "@preprocess/sync/protocol";
 
@@ -112,8 +117,9 @@ const idKinds: Record<string, IdKind> = {
 };
 
 // Where an SSO sign-in lands: the OIDC callback and the SAML assertion
-// consumer, each with the provider in the path.
-const SSO_CALLBACK = /^\/sso\/(callback|saml2\/sp\/acs)\//;
+// consumer, each with the provider in the path. The bare paths match too, so
+// a callback without a provider meets the same domain gate and fails it.
+const SSO_CALLBACK = /^\/sso\/(callback|saml2\/sp\/acs)(\/|$)/;
 // The plugin's management routes. The app manages a connection through
 // /v1/orgs/{org}/sso (routes/sso.ts), which checks the plan and the Owner and
 // writes the audit event; these HTTP routes are off.
@@ -126,6 +132,10 @@ export const SSO_MANAGEMENT_PATHS = [
   "/sso/request-domain-verification",
   "/sso/verify-domain",
 ];
+// The plugin's shared OIDC callback, which takes the provider from the state
+// rather than the path. Connections never set a shared redirect URI, so it is
+// off.
+const SSO_SHARED_CALLBACK = "/sso/callback";
 // Better Auth's own domain proof is unused: sso_domains holds each domain's
 // TXT record (routes/sso.ts), and the connection the plugin sees lists only
 // verified domains and counts as verified.
@@ -532,7 +542,7 @@ export const createAuth = async (
     baseURL: env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: () => [env.APP_URL, ...request.idpOrigins],
-    disabledPaths: SSO_MANAGEMENT_PATHS,
+    disabledPaths: [...SSO_MANAGEMENT_PATHS, SSO_SHARED_CALLBACK],
     // Native transactions (savepoints in the request's transaction): the
     // SCIM plugin refuses to run without them.
     database: drizzleAdapter(tx, {
@@ -713,6 +723,80 @@ export const createAuth = async (
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path?.startsWith("/scim/v2")) {
           await directory?.before(ctx);
+          return;
+        }
+        // Removing, demoting or leaving can take away an Owner. Lock the
+        // organization's Owners before Better Auth reads anyone's role, then
+        // refuse the change if no other Owner would remain (owners.ts).
+        if (
+          (ctx.path === "/organization/remove-member" ||
+            ctx.path === "/organization/update-member-role" ||
+            ctx.path === "/organization/leave") &&
+          request.actorId
+        ) {
+          const body = ctx.body as
+            | {
+                organizationId?: unknown;
+                memberId?: unknown;
+                memberIdOrEmail?: unknown;
+                role?: unknown;
+              }
+            | undefined;
+          const organizationId: unknown =
+            typeof body?.organizationId === "string"
+              ? body.organizationId
+              : (await getSessionFromCtx(ctx))?.session.activeOrganizationId;
+          if (typeof organizationId !== "string" || !organizationId) return;
+          await lockOwners(tx, organizationId);
+          const { member, user } = authSchema;
+          const named = body?.memberIdOrEmail ?? body?.memberId;
+          const which =
+            ctx.path === "/organization/leave"
+              ? eq(member.userId, request.actorId)
+              : typeof named !== "string"
+                ? undefined
+                : named.includes("@")
+                  ? sql`lower(${user.email}) = lower(${named})`
+                  : eq(member.id, named);
+          if (!which) return;
+          const [target] = await tx
+            .select({ id: member.id, role: member.role })
+            .from(member)
+            .innerJoin(user, eq(user.id, member.userId))
+            .where(and(eq(member.organizationId, organizationId), which))
+            .limit(1);
+          if (!target) return;
+          if (ctx.path === "/organization/update-member-role") {
+            const roles = [body?.role]
+              .flat()
+              .flatMap((role) =>
+                typeof role === "string" ? role.split(",") : [],
+              )
+              .map((role) => role.trim());
+            if (roles.includes("owner")) return;
+          }
+          // Better Auth tells an Admin removing an Owner that they can't
+          // leave as the only owner, which isn't what happened.
+          if (
+            ctx.path === "/organization/remove-member" &&
+            target.role === "owner"
+          ) {
+            const [caller] = await tx
+              .select({ role: member.role })
+              .from(member)
+              .where(
+                and(
+                  eq(member.organizationId, organizationId),
+                  eq(member.userId, request.actorId),
+                ),
+              );
+            if (caller && caller.role !== "owner")
+              throw new APIError("FORBIDDEN", {
+                code: "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER",
+                message: "Only an Owner can remove an Owner.",
+              });
+          }
+          await keepAnOwner(tx, organizationId, target.id);
           return;
         }
         // Refuse a sign-up link up front rather than at the link, so the

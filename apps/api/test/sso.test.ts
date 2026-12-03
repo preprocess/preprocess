@@ -286,6 +286,28 @@ const isMember = (org: string, userId: string) =>
       ).length === 1,
   );
 
+// An Owner invites the address, and the person signs up and accepts.
+const joinAt = async (
+  owner: Client,
+  org: string,
+  name: string,
+  email: string,
+) => {
+  const invited = await owner.call<{ id: string }>(
+    "/api/auth/organization/invite-member",
+    { body: { email, role: "member", organizationId: org } },
+  );
+  expect(invited.status).toBe(200);
+  const person = await signUp(name, environment, email);
+  const accepted = await person.client.call(
+    "/api/auth/organization/accept-invitation",
+    { body: { invitationId: invited.body.id } },
+  );
+  expect(accepted.status).toBe(200);
+  expect(await isMember(org, person.userId)).toBe(true);
+  return person;
+};
+
 const userByEmail = (email: string) =>
   withoutOrg(environment, "test", (tx) =>
     tx.select().from(user).where(eq(user.email, email)),
@@ -700,9 +722,52 @@ describe("SSO sign-in", () => {
     expect(await isMember(org, ivy.userId!)).toBe(false);
   });
 
-  it("is required only after a verified domain and a passed test, then ends other sessions, except Owners'", async () => {
+  it("lands only on the connection's own callback, and only for its verified domains", async () => {
     const { org, owner, domain } = await organization();
-    const jo = await signUp("Jo Member", environment, `jo@${domain}`);
+    await connect(owner.client, org, domain);
+    // The plugin's shared callback, which skips the domain gate, is off.
+    const client = new Client(environment);
+    for (const path of ["/api/auth/sso/callback", "/api/auth/sso/callback/"])
+      expect((await client.call(`${path}?code=c&state=s`)).status).toBe(404);
+
+    const sam = await ssoSignIn(`sam@${domain}`);
+    expect(sam.landed.status).toBe(302);
+    expect(await isMember(org, sam.userId!)).toBe(true);
+
+    // An IdP that answers with an address outside the verified domains signs
+    // nobody in and creates nobody.
+    const outside = `eve@${unique("elsewhere")}.test`;
+    const eve = new Client(environment);
+    const started = await eve.call<{ url: string }>("/api/auth/sign-in/sso", {
+      body: { email: `eve@${domain}`, callbackURL: "/" },
+    });
+    expect(started.status).toBe(200);
+    await next({
+      sub: "eve",
+      email: outside,
+      given_name: "Eve",
+      family_name: "Out",
+    });
+    const authorized = await fetch(started.body.url, { redirect: "manual" });
+    const back = new URL(authorized.headers.get("location")!);
+    expect(back.pathname).toMatch(/^\/api\/auth\/sso\/callback\/.+/);
+    await eve.call(back.pathname + back.search);
+    expect((await eve.call<unknown>("/api/auth/get-session")).body).toBeNull();
+    expect(await userByEmail(outside)).toHaveLength(0);
+  });
+
+  it("is required only after a verified domain and a passed test, then ends its other members' sessions, except Owners'", async () => {
+    const { org, owner, domain } = await organization();
+    const jo = await joinAt(owner.client, org, "Jo Member", `jo@${domain}`);
+    // Kim is at the same domain but a member of another organization only.
+    const other = await signUp("Otto Owner", environment);
+    const otherOrg = await createOrganization(other.client, "Elsewhere");
+    const kim = await joinAt(
+      other.client,
+      otherOrg,
+      "Kim Kay",
+      `kim@${domain}`,
+    );
     await owner.client.call(`/v1/orgs/${org}/sso`, {
       method: "PUT",
       body: oidc(),
@@ -729,10 +794,18 @@ describe("SSO sign-in", () => {
       to: { requireSso: true },
       endedSessions: 1,
     });
-    // Jo's email-link session is over; the Owner's and the SSO one aren't.
+    // Jo's email-link session is over; the Owner's, the SSO one and Kim's
+    // aren't.
     expect(
       (await jo.client.call<unknown>("/api/auth/get-session")).body,
     ).toBeNull();
+    expect(
+      (
+        await kim.client.call<{ user: { id: string } } | null>(
+          "/api/auth/get-session",
+        )
+      ).body?.user.id,
+    ).toBe(kim.userId);
     expect((await settings(owner.client, org)).status).toBe(200);
     expect(
       (await sso.client.call<{ user: unknown } | null>("/api/auth/get-session"))

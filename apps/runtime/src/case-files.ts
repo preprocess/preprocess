@@ -1,23 +1,11 @@
 // A case's uploaded files for its agent (PRE-211). A sandbox gets read-only
 // copies at /workspace/files/<name> on its first command, again after each
-// wake, and when files are added, and small text files go straight into the prompt. The bytes come from
-// the API, which reads them in the organization's scope and only for the case
+// wake, and when files are added. The bytes come from the API, which reads them in the organization's scope and only for the case
 // they belong to, so no agent reaches another case's files.
 
 import type { CaseFile } from "./env.ts";
 
 export const FILES_DIR = "/workspace/files";
-
-// Text files up to this size go into the prompt whole.
-export const INLINE_BYTES = 16_000;
-
-const TEXT =
-  /^text\/|^application\/(json|xml|yaml|x-yaml|toml|csv|sql|x-ndjson|javascript|x-sh)\b|\+(json|xml)\b/i;
-
-export const inlined = (file: CaseFile) =>
-  file.size !== undefined &&
-  file.size <= INLINE_BYTES &&
-  TEXT.test(file.contentType);
 
 // Each file's path in a sandbox: its name made safe for one path segment,
 // numbered when two of the case's files share a name. Files only join the end
@@ -70,21 +58,25 @@ const tarHeader = (type: "x" | "0", size: number) => {
   return block;
 };
 
+// The stream hands copy.sh pieces of about this size, not each header, path
+// record and padding on its own, since every write to the sandbox costs a trip.
+const PIECE = 1 << 20;
+
 const padding = (size: number) => new Uint8Array((512 - (size % 512)) % 512);
 
-// The files as one tar stream for copy.sh: a pax path record names each file
-// (one path segment, as filePaths makes it),
-// so long and non-ASCII names survive, and every file is read-only (0444).
-// A body that is not the size it was announced as fails the stream.
+// The files as one tar stream for copy.sh, their bytes read from one body
+// that holds them one after another: a pax path record names each file (one
+// path segment, as filePaths makes it), so long and non-ASCII names survive,
+// and every file is read-only (0444). A body that is not the files' sizes
+// added up fails the stream.
 export const tarStream = (
-  files: AsyncIterable<{
-    name: string;
-    size: number;
-    body: ReadableStream<Uint8Array>;
-  }>,
+  files: { name: string; size: number }[],
+  body: ReadableStream<Uint8Array>,
 ) => {
+  const reader = body.getReader();
+  let held: Uint8Array = new Uint8Array(0);
   const blocks = (async function* () {
-    for await (const file of files) {
+    for (const file of files) {
       if (/^\.{0,2}$|\//.test(file.name))
         throw new Error(`${JSON.stringify(file.name)} is not a file name`);
       const field = encoder.encode(` path=${file.name}\n`).length;
@@ -95,25 +87,60 @@ export const tarStream = (
       yield encoder.encode(`${length} path=${file.name}\n`);
       yield padding(length);
       yield tarHeader("0", file.size);
-      let sent = 0;
-      for await (const chunk of file.body) {
-        sent += chunk.byteLength;
+      for (let left = file.size; left > 0;) {
+        if (held.byteLength === 0) {
+          const { value, done } = await reader.read();
+          if (done)
+            throw new Error(
+              `${file.name} was ${file.size - left} bytes, not ${file.size}`,
+            );
+          held = value;
+        }
+        const whole = held.byteLength <= left;
+        const chunk = whole ? held : held.slice(0, left);
+        held = whole ? new Uint8Array(0) : held.subarray(left);
+        left -= chunk.byteLength;
         yield chunk;
       }
-      if (sent !== file.size)
-        throw new Error(`${file.name} was ${sent} bytes, not ${file.size}`);
       yield padding(file.size);
     }
+    if (held.byteLength > 0 || !(await reader.read()).done)
+      throw new Error("the files' bytes ran past their sizes");
     yield new Uint8Array(1024);
   })();
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
-      const { value, done } = await blocks.next();
-      if (done) controller.close();
-      else controller.enqueue(value);
+      try {
+        const parts: Uint8Array[] = [];
+        let size = 0;
+        let done = false;
+        while (size < PIECE && !done) {
+          const next = await blocks.next();
+          done = next.done === true;
+          if (next.value) {
+            parts.push(next.value);
+            size += next.value.byteLength;
+          }
+        }
+        if (parts.length === 1) controller.enqueue(parts[0]);
+        else if (size > 0) {
+          const piece = new Uint8Array(size);
+          let at = 0;
+          for (const part of parts) {
+            piece.set(part, at);
+            at += part.byteLength;
+          }
+          controller.enqueue(piece);
+        }
+        if (done) controller.close();
+      } catch (error) {
+        void reader.cancel(error).catch(() => {});
+        throw error;
+      }
     },
-    async cancel() {
+    async cancel(reason) {
       await blocks.return(undefined);
+      await reader.cancel(reason);
     },
   });
 };

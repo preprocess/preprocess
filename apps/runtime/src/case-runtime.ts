@@ -32,7 +32,7 @@ import {
   APPROVAL_TABLES,
   Approvals,
 } from "./approvals.ts";
-import { filePaths, FILES_DIR, inlined } from "./case-files.ts";
+import { filePaths, FILES_DIR } from "./case-files.ts";
 import { agentWorker } from "./dispatch.ts";
 import type {
   CaseEvent,
@@ -1391,10 +1391,10 @@ export class CaseRuntime extends DurableObject<Env> {
 
   lifecycle = Lifecycle.install(this).use(this.harness);
 
-  // The case's input for the agent's first run. Small text files go in
-  // whole, and OCR reads every other file before the first model call when
-  // the agent switched it on; otherwise the agent learns the files' names,
-  // and with a sandbox their paths. Null when the spending limit halted the
+  // The case's input for the agent's first run. OCR reads the files before
+  // the first model call when the agent switched it on; otherwise the agent
+  // learns the files' names, and with a sandbox their paths, and reads them
+  // there. Null when the spending limit halted the
   // case.
   private async firstPrompt(meta: Meta) {
     const files = meta.input.files ?? [];
@@ -1409,21 +1409,11 @@ export class CaseRuntime extends DurableObject<Env> {
     return `${meta.input.text}\n\nFiles:\n${parts.join("\n")}`;
   }
 
-  // One file for a prompt: a small text file's text, else its text by OCR
-  // when the agent switched OCR on, else its name. With a sandbox, also its
-  // path there.
+  // One file for a prompt: its text by OCR when the agent switched OCR on,
+  // else its name. With a sandbox, also its path there.
   private async filePart(meta: Meta, file: CaseFile, path: string) {
     const at = meta.manifest.sandbox ? ` path="${path}"` : "";
     const named = `- ${file.name} (${file.contentType})${meta.manifest.sandbox ? ` at ${path}` : ""}`;
-    if (inlined(file) && this.env.PLATFORM) {
-      const read = await this.env.PLATFORM.caseFile({
-        organizationId: meta.organizationId,
-        caseId: meta.eval?.sourceCaseId ?? meta.caseId,
-        fileId: file.id,
-      }).catch(() => null);
-      if (read)
-        return `<file name="${file.name}"${at}>\n${await new Response(read.body).text()}\n</file>`;
-    }
     if (!meta.manifest.ocr || !this.env.PLATFORM) return named;
     try {
       const { markdown, pages, costMicroUsd } = await this.env.PLATFORM.ocrFile(

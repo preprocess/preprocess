@@ -43,11 +43,10 @@ schema.
   and images (PNG, JPEG, or WebP, up to 50 MB and 1,000 pages) before the first
   turn. Leave `ocr` off for files your tools parse directly. Operators can
   attach more files later for the next rerun.
-- **What the agent sees:** text files up to 16 KB (such as plain text, CSV,
-  JSON, XML, YAML or Markdown) go into the prompt whole. Other files appear by
-  name and type, or as OCR text when `ocr` is on. An agent with a
-  [sandbox](/sdk/sandbox) also finds every file, read-only, in
-  `/workspace/files`.
+- **What the agent sees:** files appear in the prompt by name and type, or as
+  OCR text when `ocr` is on, never with their contents pasted in. An agent with
+  a [sandbox](/sdk/sandbox) finds every file, read-only, in `/workspace/files`,
+  and reads it there.
 
 ## Lifecycle statuses
 

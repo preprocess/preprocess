@@ -244,13 +244,16 @@ export type Platform = {
     organizationId: string;
     fileId: string;
   }): Promise<{ markdown: string; pages: number; costMicroUsd: number }>;
-  // A case's own file (PRE-211): null for a file of another case or
-  // organization.
-  caseFile(file: {
+  // The case's own files among fileIds in one read, in that order, their
+  // bytes one after another in body.
+  caseFiles(request: {
     organizationId: string;
     caseId: string;
-    fileId: string;
-  }): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null>;
+    fileIds: string[];
+  }): Promise<{
+    files: { id: string; size: number }[];
+    body: ReadableStream<Uint8Array>;
+  }>;
   // Before a case's sandbox starts or wakes: the size guardrail as it is now,
   // then the spending limit and plan credit (spec 5 and 16a).
   sandboxGate(
