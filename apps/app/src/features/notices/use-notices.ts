@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
 
 import { currentScenario } from "../../scenarios/current-scenario";
 import { useOrganizationId } from "../auth/auth-context";
@@ -12,6 +13,8 @@ import { buildNotices, seededNotices } from "./notices";
 
 const DISMISSED = ["notice-dismissals"];
 
+const rootRoute = getRouteApi("__root__");
+
 type Dismissed = { ids: string[] };
 
 /** The sidebar notice stack's notices, and dismissing an announcement. */
@@ -19,6 +22,7 @@ export function useNotices() {
   const organizationId = useOrganizationId();
   const queryClient = useQueryClient();
   const seeded = seededNotices(currentScenario().notices);
+  const { docsUrl } = rootRoute.useLoaderData({ select: (d) => d.helpLinks });
   const administers = useAdministers();
   const owner = useOwns();
   const billing = useQuery({
@@ -84,6 +88,7 @@ export function useNotices() {
     dismissed: new Set(dismissed.data?.ids),
     announcements: Boolean(dismissed.data) && (seeded?.announcements ?? true),
     removedGroups: removedGroups.data ?? [],
+    docsUrl,
   });
 
   const dismiss = (id: string) => {

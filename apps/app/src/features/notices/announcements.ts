@@ -6,7 +6,8 @@ export type Announcement = {
   id: string;
   title: string;
   detail: string;
-  href: string;
+  /** The docs page it announces, as a path under the docs URL. */
+  docs: string;
   date: string;
 };
 
@@ -15,7 +16,7 @@ export const ANNOUNCEMENTS: readonly Announcement[] = [
     id: "case-sandboxes",
     title: "Case sandboxes are live",
     detail: "Run agent code in containers",
-    href: "/settings/organization/policies#sandboxes",
+    docs: "sdk/sandbox",
     date: "2026-11-27",
   },
 ];

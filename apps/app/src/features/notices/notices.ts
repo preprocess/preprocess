@@ -16,6 +16,8 @@ export type Notice = {
   detail?: string;
   /** Where the card links; none for read-only notices. */
   href?: string;
+  /** Whether the href leaves the app, so it opens in a new tab. */
+  external?: boolean;
   /** What to do: the link's label when there is an href, else who can act. */
   action?: string;
   /** When it was posted, for newest-first within a level. Billing notices
@@ -242,6 +244,7 @@ export function buildNotices({
   dismissed,
   announcements = true,
   removedGroups = [],
+  docsUrl = null,
 }: {
   billing: Billing | null;
   /** Self-hosted only; null on our cloud and for Members. */
@@ -253,6 +256,9 @@ export function buildNotices({
   announcements?: boolean;
   /** Synced groups the identity provider removed. */
   removedGroups?: readonly RemovedGroup[];
+  /** Where the docs live; null on installs without docs, so an
+   *  announcement has no link there. */
+  docsUrl?: string | null;
 }): Notice[] {
   const fromBilling = billing?.started
     ? (administers ? MANAGER_NOTICES : MEMBER_NOTICES)
@@ -268,12 +274,12 @@ export function buildNotices({
       : [];
   const fromAnnouncements = announcements
     ? ANNOUNCEMENTS.filter(({ id }) => !dismissed.has(id)).map(
-        ({ id, title, detail, href, date }): Notice => ({
+        ({ id, title, detail, docs, date }): Notice => ({
           id,
           level: "announcement",
           title,
           detail,
-          href,
+          ...(docsUrl ? { href: `${docsUrl}/${docs}`, external: true } : {}),
           date,
           dismissible: true,
         }),

@@ -67,6 +67,7 @@ function NoticeCard({
         className="min-h-0 rounded-xl bg-surface-3 pb-0 shadow-xs ring-1 ring-border"
         dismissOnHover={false}
         dismissible={notice.dismissible}
+        external={notice.external}
         href={notice.href}
         label={
           notice.href
