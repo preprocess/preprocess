@@ -60,6 +60,23 @@ export async function caseRoomFastOn() {
  * unless the organization is listed for it; a listed one can turn it off
  * with the pp_flags cookie. The response says which, in `x-seed-trim`.
  */
+/**
+ * Whether a return visit to a case room paints the work this tab last showed
+ * (PRE-196). Off unless the organization is listed for it; a listed one can
+ * turn it off with the pp_flags cookie. The response says which, in
+ * `x-case-room-cache`.
+ */
+export async function caseRoomCacheOn() {
+  const on = flagOn(
+    env,
+    await activeOrganizationId(),
+    "case-room-cache",
+    getCookie(FLAGS_COOKIE),
+  );
+  setResponseHeader("x-case-room-cache", on ? "on" : "off");
+  return on;
+}
+
 export async function seedTrimOn() {
   const on = flagOn(
     env,

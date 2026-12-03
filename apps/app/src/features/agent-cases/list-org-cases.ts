@@ -23,6 +23,7 @@ import {
   liveSyncSeed,
 } from "./case-api";
 import { loadCaseDirectory } from "./case-directory";
+import type { CaseRoomState } from "./case-room-state";
 import { getCaseFiles, getCaseRoom } from "./case-room-data";
 import {
   AWAITING_NONE,
@@ -498,6 +499,8 @@ export async function loadAgentsPage() {
   return { rights, seed: null, seeded: await listOrgAgents() };
 }
 
+const roomsShown = new Map<string, CaseRoomState>();
+
 /**
  * The case room: its agent, the person's case access and the case's files,
  * and the room's work as a promise, so the room paints before the case's
@@ -509,18 +512,29 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
     const room = liveCaseRoom(caseId);
     // Its failure shows where the room shows it, not as an unhandled one.
     room.catch(() => undefined);
-    const [fast, page, directory, seed] = await Promise.all([
-      caseRoomFast().catch(() => false),
+    // Browser only: the server never shares one user's room with another.
+    if (typeof document !== "undefined")
+      room.then(
+        (read) => roomsShown.set(caseId, read),
+        () => undefined,
+      );
+    const [flags, page, directory, seed] = await Promise.all([
+      caseRoomFast().catch(() => ({ fast: false, cache: false })),
       liveCaseRoomPage({ data: { agent: agentId, caseId } }),
       caseDirectory(),
       syncSeed(),
     ]);
+    const shown =
+      flags.cache && typeof document !== "undefined"
+        ? roomsShown.get(caseId)
+        : undefined;
     return {
       agent: live() ? page.agent : await getCaseAgent(agentId),
       room,
       // Settled when the flag is on, so the document carries the thread and
-      // a preloaded navigation doesn't skeleton. Null on the old path.
-      work: fast ? await room : null,
+      // a preloaded navigation doesn't skeleton. Null on the old path. A
+      // return visit shows what this tab showed, while the read settles.
+      work: flags.fast ? (shown ?? (await room)) : null,
       access: page.access,
       files: page.files,
       directory,

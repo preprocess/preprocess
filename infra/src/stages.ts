@@ -213,6 +213,9 @@ export const flagOrgs: Partial<Record<Stage, Record<string, string[]>>> = {
     // Whose seeds run together, to measure before everyone does.
     "seed-parallel": ["org_01m8nat34reh5rs2wydb4na562"],
     "case-room": ["org_01m8nat34reh5rs2wydb4na562"],
+    // Whose return visits to a case room paint what the tab showed, to
+    // measure before everyone does.
+    "case-room-cache": ["org_01m8nat34reh5rs2wydb4na562"],
   },
 };
 // The addresses our test runs sign up with, comma-separated, `*` for any
