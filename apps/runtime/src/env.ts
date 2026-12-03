@@ -193,10 +193,12 @@ export type CaseEvent = CaseKey &
         haltReason?: Exclude<SpendVerdict, "ok">;
         // Everything the case has been charged so far (spec 16a), which the
         // spending limit reads from the case index, and its parts, which are
-        // metered. The size of the run capture last stored, for storage.
+        // metered. The size of the run capture last stored, and of a
+        // Computer-mode case's workspace, for storage.
         costMicroUsd?: number;
         charges?: Charges;
         captureBytes?: number;
+        workspaceBytes?: number;
         // Set when the case waits on an approval, whose own event notifies.
         approvalId?: string;
         // On completion or failure: what the run used, for product
@@ -271,6 +273,9 @@ export type Platform = {
     deployment: DeploymentRef;
     result: LayerResult;
   }): Promise<{ ok: true } | { error: string }>;
+  // A Sandbox-mode case's /workspace was saved: the save's size in R2, which
+  // replaces the last one's in storage.
+  workspaceSaved(saved: CaseKey & { bytes: number }): Promise<void>;
   // Run-log records (design doc 09), queued for the API's consumer.
   logs(records: LogRecord[]): Promise<void>;
   // The memory_propose tool (spec 10); the answer is the tool's result.

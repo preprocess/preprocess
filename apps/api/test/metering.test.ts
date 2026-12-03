@@ -1,8 +1,9 @@
 // Metering (spec 16a): cases counted once at creation and never on rerun,
 // each case's charges recorded once as they grow, active seats marked by the
-// work people do, and nothing recorded on a self-hosted install.
+// work people do, case workspaces counted as storage until the case is
+// deleted, and nothing recorded on a self-hosted install.
 
-import { orgId, withOrg } from "@preprocess/db/client";
+import { orgId, withOrg, withoutOrg } from "@preprocess/db/client";
 import { newId } from "@preprocess/db/ids";
 import {
   agentGrants,
@@ -16,11 +17,13 @@ import { deployments } from "@preprocess/db/schema/deployments";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { storedBytes } from "../src/billing.ts";
 import type { CaseEvent } from "../src/cases.ts";
 import { deploySeatHolder } from "../src/deploy.ts";
 import type { Env, Runtime } from "../src/env.ts";
 import { meter, monthOf } from "../src/metering.ts";
 import { Platform } from "../src/platform.ts";
+import { deleteCases } from "../src/retention.ts";
 import { Client, createOrganization, signUp, testEnv } from "./helpers.ts";
 
 const runtime = {
@@ -207,5 +210,103 @@ describe("metering", () => {
     expect((await usage()).filter((r) => r.feature === "cases")).toHaveLength(
       1,
     );
+  });
+});
+
+describe("case workspaces as storage", () => {
+  const stored = async () =>
+    (
+      await withoutOrg(environment, "test: storage", (tx) =>
+        storedBytes(tx, org),
+      )
+    )[0]!.bytes;
+  const newCase = async () => {
+    const id = newId("case");
+    await withOrg(environment, orgId(org), (tx) =>
+      tx.insert(cases).values({
+        id,
+        organizationId: org,
+        agentId,
+        deploymentId,
+        status: "running",
+        source: "api",
+      }),
+    );
+    return id;
+  };
+  const platform = new Platform({} as ExecutionContext, environment);
+  const workspaceBytes = async (id: string) =>
+    (
+      await withOrg(environment, orgId(org), (tx) =>
+        tx
+          .select({ bytes: cases.workspaceBytes })
+          .from(cases)
+          .where(eq(cases.id, id)),
+      )
+    )[0]!.bytes;
+
+  it("count a Computer-mode case's workspace as its runs report it, and a Sandbox-mode case's last save", async () => {
+    const before = await stored();
+    const computer = await newCase();
+    await status(computer, { workspaceBytes: 4_000 });
+    await status(computer, {
+      status: "completed",
+      captureBytes: 1_000,
+      workspaceBytes: 6_000,
+    });
+    const sandbox = await newCase();
+    await platform.workspaceSaved({
+      organizationId: org,
+      agentId,
+      caseId: sandbox,
+      bytes: 50_000,
+    });
+    await platform.workspaceSaved({
+      organizationId: org,
+      agentId,
+      caseId: sandbox,
+      bytes: 30_000,
+    });
+    expect(await workspaceBytes(computer)).toBe(6_000);
+    expect(await workspaceBytes(sandbox)).toBe(30_000);
+    expect((await stored()) - before).toBe(6_000 + 1_000 + 30_000);
+
+    // A status without a size, as a runtime older than this sends, keeps it.
+    await status(computer, { status: "completed" });
+    expect(await workspaceBytes(computer)).toBe(6_000);
+  });
+
+  it("never let another organization's report set a case's size", async () => {
+    const other = await createOrganization(owner, "Othermeter");
+    const mine = await newCase();
+    await platform.workspaceSaved({
+      organizationId: org,
+      agentId,
+      caseId: mine,
+      bytes: 700,
+    });
+    await platform.workspaceSaved({
+      organizationId: other,
+      agentId,
+      caseId: mine,
+      bytes: 9_000_000_000,
+    });
+    expect(await workspaceBytes(mine)).toBe(700);
+  });
+
+  it("stop counting a case's workspace once the case is deleted", async () => {
+    const before = await stored();
+    const id = await newCase();
+    await status(id, { status: "completed", workspaceBytes: 12_345 });
+    expect((await stored()) - before).toBe(12_345);
+    const deleting = testEnv({
+      RUNTIME: { deleteCase: () => Promise.resolve() } as unknown as Runtime,
+    });
+    await withOrg(deleting, orgId(org), (tx) =>
+      deleteCases(deleting, tx, orgId(org), [
+        { id, agentId, createdAt: new Date(), closedAt: new Date() },
+      ]),
+    );
+    expect(await stored()).toBe(before);
   });
 });
