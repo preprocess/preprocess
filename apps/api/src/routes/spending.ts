@@ -1,7 +1,7 @@
 // The spending-limit guardrail (spec 5, design doc 04): this month's spend
 // against the limit, and setting it. Optional, none by default. Anyone who
-// sees Policies reads it; only the Owner changes it (billing goes to Owners,
-// spec 2), and their change is the approval a loosening needs.
+// sees Policies reads it; Owners and Admins change it, in person, and their
+// change is the approval a loosening needs.
 
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { audit } from "@preprocess/db/audit";
@@ -26,10 +26,13 @@ import {
 
 const OrgParam = z.object({ org: z.string() });
 
-export const requireLimitOwner = (caller: Caller) => {
-  if (caller.type !== "person" || caller.role !== "owner")
+export const requireLimitEditor = (caller: Caller) => {
+  if (
+    caller.type !== "person" ||
+    (caller.role !== "owner" && caller.role !== "admin")
+  )
     throw new HTTPException(403, {
-      message: "Only the organization's Owner can change the spending limit.",
+      message: "Only Owners and Admins can change the spending limit.",
     });
 };
 
@@ -102,7 +105,7 @@ export const trackLimitChange = (
   );
 
 // Sets the limit and audits the change with its old and new values; the
-// caller is the Owner whose change is the approval. Returns the
+// caller is the Owner or Admin whose change is the approval. Returns the
 // change for trackLimitChange.
 export const setSpendingLimit = async (
   tx: Tx,
@@ -169,7 +172,7 @@ export const spendingRoutes = new OpenAPIHono<{
       path: "/spending/limit",
       tags: ["Guardrails"],
       summary:
-        "Set or remove the monthly spending limit (Owner; raising or removing it loosens a guardrail)",
+        "Set or remove the monthly spending limit (Owner or Admin; raising or removing it loosens a guardrail)",
       request: {
         params: OrgParam,
         body: {
@@ -187,11 +190,11 @@ export const spendingRoutes = new OpenAPIHono<{
           content: { "application/json": { schema: Spending } },
           description: "Spend and the new limit",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner or Admin" },
       },
     }),
     async (c) => {
-      requireLimitOwner(c.var.caller);
+      requireLimitEditor(c.var.caller);
       const { limitUsd } = c.req.valid("json");
       const next = limitUsd === null ? null : toMicro(limitUsd);
       const { body, change } = await withOrg(c.env, c.var.org, async (tx) => {

@@ -117,8 +117,7 @@ export function HomePage({
 
   const rows = previewRows(
     home,
-    owner &&
-      (billing.isPending || (!!billing.data && billingShown(billing.data))),
+    owner && (billing.isPending || billingShown(owner, billing.data)),
   );
   const counts = {
     running: home.today?.running ?? 0,

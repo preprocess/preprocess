@@ -99,6 +99,6 @@ export const refuseOverLimit = async (tx: Tx) => {
     throw new ApiError(
       402,
       "spending_limit_reached",
-      "This organization has reached the monthly spending limit its Owner set.",
+      "This organization has reached the monthly spending limit an Owner or Admin set.",
     );
 };

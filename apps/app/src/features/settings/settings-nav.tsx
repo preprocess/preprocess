@@ -174,8 +174,8 @@ export function deniedTo(
   return Boolean(role && page?.roles && !page.roles.includes(role));
 }
 
-// Billing shows only to the Owner, on our cloud with billing on, once the plan
-// has started or billing holds for the organization; License takes its slot on
+// Billing shows only to Owners, on our cloud with billing on, on every plan
+// (billingShown); License takes its slot on
 // a self-hosted install, for Owners and Admins, and in seeded license states.
 // Pages with roles show only to those roles, once the role has loaded, so no
 // one lands on a page they can't use.
@@ -185,8 +185,7 @@ function useVisible() {
   const billing = useBilling();
   const administers = useAdministers();
   const role = useSettingsRole();
-  const showBilling =
-    owner === true && Boolean(billing.data && billingShown(billing.data));
+  const showBilling = billingShown(owner, billing.data);
   const license = useLicense(administers === true);
   const showLicense = Boolean(license.data);
   return (page: Page) => {

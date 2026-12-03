@@ -1,5 +1,5 @@
 // The spending-limit guardrail (spec 5, design doc 04): none by default, set
-// only by the Owner, counted per calendar month in UTC, and enforced
+// by Owners and Admins, counted per calendar month in UTC, and enforced
 // with 402 spending_limit_reached at case creation, rerun and OCR.
 
 import { orgId, withOrg } from "@preprocess/db/client";
@@ -41,8 +41,6 @@ const environment: Env = testEnv({
 
 let owner: Client;
 let ownerId: string;
-let member: Client;
-let admin: Client;
 let keyed: Client;
 let org: string;
 const agentId = newId("agent");
@@ -73,8 +71,6 @@ beforeAll(async () => {
   owner = ana.client;
   ownerId = ana.userId;
   org = await createOrganization(owner, "Spendco");
-  member = (await addMember(owner, org, "Max")).client;
-  admin = (await addMember(owner, org, "Ada", "admin")).client;
   // An organization API key acts as Admin and may start any agent's cases.
   const key = await owner.call<{ key: string }>("/api/auth/api-key/create", {
     body: { name: "ci", organizationId: org },
@@ -138,19 +134,6 @@ describe("spending limit", () => {
     });
     expect(spending.body.month).toBe(new Date().toISOString().slice(0, 7));
     expect((await startCase()).status).toBe(202);
-  });
-
-  it("is set only by the Owner, and read by Admins too", async () => {
-    for (const client of [admin, keyed, member]) {
-      const refused = await setLimit(client, 1);
-      expect(refused.status).toBe(403);
-      expect(refused.body).toEqual({
-        error: "Only the organization's Owner can change the spending limit.",
-      });
-    }
-    const read = await admin.call<Spending>(`/v1/orgs/${org}/spending`);
-    expect(read.status).toBe(200);
-    expect(read.body.limitUsd).toBeNull();
   });
 
   it("refuses new cases, reruns and OCR with 402 once reached", async () => {
@@ -250,8 +233,86 @@ describe("spending limit", () => {
   });
 });
 
+// PRE-222: one editor, in Policies › Guardrails, for Owners and Admins. The
+// role is what counts, never which person, so every Owner may set it.
+describe("who sets the spending limit", () => {
+  it("is Owners and Admins in person; Developers, Members and API keys are refused", async () => {
+    const boss = await signUp("Limit Owner", environment);
+    const limitOrg = await createOrganization(boss.client, "Limitco");
+    const ada = await addMember(boss.client, limitOrg, "Limit Admin", "admin");
+    const dev = await addMember(boss.client, limitOrg, "Limit Developer");
+    const plain = await addMember(boss.client, limitOrg, "Limit Member");
+    const groups = await boss.client.call<
+      { id: string; isDevelopers: boolean }[]
+    >(`/v1/orgs/${limitOrg}/groups`);
+    const developers = groups.body.find((g) => g.isDevelopers)!.id;
+    const joined = await boss.client.call(
+      `/v1/orgs/${limitOrg}/groups/${developers}/members/${dev.userId}`,
+      { method: "PUT" },
+    );
+    expect(joined.status).toBeLessThan(300);
+    const key = await boss.client.call<{ key: string }>(
+      "/api/auth/api-key/create",
+      { body: { name: "limit-ci", organizationId: limitOrg } },
+    );
+    const apiKey = new Client(environment, { "x-api-key": key.body.key });
+    const put = (client: Client, limitUsd: number | null) =>
+      client.call<Spending>(`/v1/orgs/${limitOrg}/spending/limit`, {
+        method: "PUT",
+        body: { limitUsd },
+      });
+
+    for (const client of [dev.client, plain.client, apiKey]) {
+      const refused = await put(client, 1);
+      expect(refused.status).toBe(403);
+      expect(refused.body).toEqual({
+        error: "Only Owners and Admins can change the spending limit.",
+      });
+      const read = await client.call<Spending>(`/v1/orgs/${limitOrg}/spending`);
+      expect(read.status).toBe(200);
+      expect(read.body.limitUsd).toBeNull();
+    }
+
+    const byAdmin = await put(ada.client, 40);
+    expect(byAdmin.status).toBe(200);
+    expect(byAdmin.body.limitUsd).toBe(40);
+    const byOwner = await put(boss.client, 30);
+    expect(byOwner.status).toBe(200);
+    expect(byOwner.body.limitUsd).toBe(30);
+    expect((await put(ada.client, null)).body.limitUsd).toBeNull();
+
+    const audit = await boss.client.call<{
+      events: { actorId: string; data: unknown }[];
+    }>(`/v1/orgs/${limitOrg}/audit-events?action=guardrail.updated`);
+    expect(audit.body.events.map((e) => [e.actorId, e.data])).toEqual([
+      [
+        ada.userId,
+        {
+          guardrail: "spending_limit",
+          loosened: false,
+          before: null,
+          after: 40,
+        },
+      ],
+      [
+        boss.userId,
+        { guardrail: "spending_limit", loosened: false, before: 40, after: 30 },
+      ],
+      [
+        ada.userId,
+        {
+          guardrail: "spending_limit",
+          loosened: true,
+          before: 30,
+          after: null,
+        },
+      ],
+    ]);
+  });
+});
+
 describe("a spending limit request", () => {
-  it("is approved only by the Owner", async () => {
+  it("is approved by an Owner or Admin in person, never by an API key", async () => {
     const boss = await signUp("Requester", environment);
     const reqOrg = await createOrganization(boss.client, "Requestco");
     const deputy = (await addMember(boss.client, reqOrg, "Deputy", "admin"))
@@ -267,14 +328,20 @@ describe("a spending limit request", () => {
     const approve = (client: Client) =>
       client.call(`${requests}/${filed.body.id}/approve`, { method: "POST" });
 
-    const refused = await approve(deputy);
+    const key = await boss.client.call<{ key: string }>(
+      "/api/auth/api-key/create",
+      { body: { name: "approver", organizationId: reqOrg } },
+    );
+    const refused = await approve(
+      new Client(environment, { "x-api-key": key.body.key }),
+    );
     expect(refused.status).toBe(403);
     expect(refused.body).toEqual({
-      error: "Only the organization's Owner can change the spending limit.",
+      error: "Only Owners and Admins can change the spending limit.",
     });
     expect(await limitOf()).toBeNull();
 
-    expect((await approve(boss.client)).status).toBe(200);
+    expect((await approve(deputy)).status).toBe(200);
     expect(await limitOf()).toBe(5);
   });
 });

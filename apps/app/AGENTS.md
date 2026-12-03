@@ -36,14 +36,15 @@ roles' nav and command menu, and a direct visit keeps the header over the
 no-access state. Developers see Runtime read-only; Operators see Account and
 Organization only. Runtime's Policies page holds Guardrails, Defaults, Network
 and Sandboxes as anchored sections, and each setting has one editor: the
-spending limit is edited in Billing, by the Owner only. A merged-away route
-redirects to its new page and section, and the command menu follows. The old
-`/developers/*` settings URLs redirect there. Observability
-(`/settings/organization/observability`, for Owners, Admins and Developers)
-holds Runs, Logs and, for Owners and Admins, Export, with each run's trace at
-`/settings/organization/observability/$runId`; a page marked `wide` in the nav
-uses the wider settings chrome. Scrolling panes use `ScrollArea` with
-`scroll-fade`.
+spending limit is edited in Policies › Guardrails by Owners and Admins, and
+Billing shows it read-only. Billing shows to Owners on every plan, Free
+included, before a plan starts. A merged-away route redirects to its new page
+and section, and the command menu follows. The old `/developers/*` settings URLs
+redirect there. Observability (`/settings/organization/observability`, for
+Owners, Admins and Developers) holds Runs, Logs and, for Owners and Admins,
+Export, with each run's trace at `/settings/organization/observability/$runId`;
+a page marked `wide` in the nav uses the wider settings chrome. Scrolling panes
+use `ScrollArea` with `scroll-fade`.
 
 Agents inherit the organization's secrets and network rules. An agent may
 override a network rule for itself, and the UI marks it "Overrides

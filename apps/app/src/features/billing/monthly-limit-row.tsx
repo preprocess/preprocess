@@ -1,7 +1,7 @@
 "use client";
 
-// The spending limit's one editor (spec amendment 2026-11-28): the Owner sets
-// the monthly limit in Billing. An empty field removes the limit.
+// The spending limit's one editor (PRE-222): Owners and Admins set the monthly
+// limit in Policies › Guardrails. An empty field removes the limit.
 
 import { LoadingButton } from "@preprocess/ui/components/loading-button";
 import { useQueryClient } from "@tanstack/react-query";
@@ -36,7 +36,7 @@ export function MonthlyLimitRow({ limitUsd }: { limitUsd: number | null }) {
       value={
         <SettingsTextField
           aria-label="Monthly limit in US dollars"
-          className="w-40"
+          className="w-full sm:w-40"
           inputMode="decimal"
           onChange={(event) => setText(event.target.value)}
           placeholder="No limit"
@@ -45,6 +45,7 @@ export function MonthlyLimitRow({ limitUsd }: { limitUsd: number | null }) {
       }
     >
       <LoadingButton
+        className="w-full sm:w-auto"
         disabled={text.trim() === saved}
         onAction={async () => {
           setError(null);

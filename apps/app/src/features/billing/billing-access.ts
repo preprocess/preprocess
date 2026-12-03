@@ -5,9 +5,8 @@ import { type Billing, billingShown } from "./billing-types";
 
 /**
  * Whether Billing exists for this person: our cloud with billing on (GET
- * /billing answers 200), a started plan or billing that holds for the
- * organization, and the organization's Owner. Seeded scenarios in
- * development always show it.
+ * /billing answers 200) and an Owner of the organization, on any plan.
+ * Seeded scenarios in development always show it.
  */
 export const loadBillingAccess = createServerFn({ method: "GET" }).handler(
   async (): Promise<boolean> => {
@@ -28,6 +27,6 @@ export const loadBillingAccess = createServerFn({ method: "GET" }).handler(
       await billing.body?.cancel();
       return false;
     }
-    return billingShown(await billing.json<Billing>());
+    return billingShown(true, await billing.json<Billing>());
   },
 );

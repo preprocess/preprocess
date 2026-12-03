@@ -419,7 +419,7 @@ export function homeCards(
   billing: Billing | null | undefined,
   origin: string,
 ): HomeCardView[] {
-  const ownsBilling = home.roles.owner && billing && billingShown(billing);
+  const ownsBilling = billing && billingShown(home.roles.owner, billing);
   const paying =
     ownsBilling && billing.plan !== "enterprise" && billing.plan !== "internal";
   const broken = home.cards.filter((c) => c.kind === "broken");

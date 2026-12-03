@@ -3,20 +3,21 @@
 // Settings › Runtime › Policies (spec amendment 2026-11-28): guardrail
 // requests and the spending limit, defaults, network rules and sandboxes on
 // one page, each section under its own anchor. Owners and Admins edit,
-// Developers read; the spending limit is edited only in Billing, by the Owner.
+// Developers read. The spending limit's one editor is here (PRE-222); Billing
+// shows it read-only and links to #spending-limit.
 
 import { Badge } from "@preprocess/ui/components/badge";
 import { Button } from "@preprocess/ui/components/button";
 import { Tabs, TabsItem } from "@preprocess/ui/components/tabs";
 import { useIsFetching } from "@tanstack/react-query";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AllCaughtUpArt, NoResultsArt } from "../../components/empty-art";
 import { shortDeploymentId } from "../agents/agent-store";
 import { useOrganizationId } from "../auth/auth-context";
-import { useBilling, useSpending } from "../billing/billing-api";
-import { billingShown } from "../billing/billing-types";
+import { useSpending } from "../billing/billing-api";
+import { Meter } from "../billing/meter";
 import { MonthlyLimitRow } from "../billing/monthly-limit-row";
 import { NetworkSection } from "../developers/network-section";
 import { SandboxesSection } from "../developers/sandboxes-overview";
@@ -113,9 +114,10 @@ function GuardrailsSection({ highlight }: { highlight?: string }) {
 
   return (
     <SettingsSection
-      description="Requests to loosen a guardrail, from Developers and deployments."
+      description="The spending limit, and requests to loosen a guardrail."
       title="Guardrails"
     >
+      <SpendingLimit />
       <div className={requests.data ? "w-max max-w-full" : "hidden"}>
         <Tabs
           aria-label="Request status"
@@ -155,7 +157,6 @@ function GuardrailsSection({ highlight }: { highlight?: string }) {
       ) : (
         <Requests highlight={highlight} requests={shown} />
       )}
-      <SpendingLimit />
     </SettingsSection>
   );
 }
@@ -265,52 +266,43 @@ const monthOf = (month: string) =>
     month: "long",
   });
 
-// The limit's value and this month's spend. The Owner edits it in Billing;
-// where this organization has no Billing page, the Owner edits it here.
+// This month's spend against the limit, then the limit: a field for Owners
+// and Admins, its value for everyone else.
 function SpendingLimit() {
   const role = useSettingsRole();
-  const owner = role === "owner";
   const spending = useSpending(true);
-  const billing = useBilling();
-  const hasBilling = Boolean(billing.data && billingShown(billing.data));
   const data = spending.data;
   if (spending.isError) return <SettingsError error={spending.error} />;
-  if (!data) return <SettingsSkeletonRows count={1} />;
+  if (!data || role === undefined) return <SettingsSkeletonRows count={2} />;
+  const month = monthOf(data.month);
+  const limit = data.limitUsd;
   return (
-    <SettingsRows>
-      <SettingsRow
-        description={
-          owner ? "Resets on the 1st, UTC" : "Owner only, in Billing"
-        }
-        label="Spending limit"
-        value={
-          <span className="flex flex-col">
-            <span>
-              {data.limitUsd === null
-                ? "No limit"
-                : `${wholeUsd(data.limitUsd)} a month`}
-            </span>
-            <span className="text-caption text-muted-foreground">
-              {`${usd(data.spentUsd)} spent in ${monthOf(data.month)}`}
-            </span>
-          </span>
-        }
-      >
-        {owner && hasBilling ? (
-          <Button
-            render={
-              <Link hash="spending" to="/settings/organization/billing" />
-            }
-            size="compact"
-            variant="secondary"
-          >
-            Edit in Billing
-          </Button>
-        ) : null}
-      </SettingsRow>
-      {owner && billing.data !== undefined && !hasBilling ? (
-        <MonthlyLimitRow limitUsd={data.limitUsd} />
-      ) : null}
-    </SettingsRows>
+    <div className="scroll-mt-8" id="spending-limit">
+      <SettingsRows>
+        {limit === null ? (
+          <Meter
+            hint={`${usd(data.spentUsd)} used in ${month}.`}
+            label="Spending limit"
+            value="No limit"
+          />
+        ) : (
+          <Meter
+            hint={`Usage in ${month}. Cases stop at the limit. Resets on the 1st, UTC.`}
+            label="Spending limit"
+            ratio={data.reached || limit === 0 ? 1 : data.spentUsd / limit}
+            value={`${usd(data.spentUsd)} of ${wholeUsd(limit)}`}
+          />
+        )}
+        {role === "owner" || role === "admin" ? (
+          <MonthlyLimitRow limitUsd={limit} />
+        ) : (
+          <SettingsRow
+            description="Owners and Admins change this"
+            label="Monthly limit"
+            value={limit === null ? "No limit" : `${wholeUsd(limit)} a month`}
+          />
+        )}
+      </SettingsRows>
+    </div>
   );
 }

@@ -3,9 +3,15 @@
 
 export type Plan = "free" | "team" | "enterprise" | "internal";
 
-/** Billing shows once the plan has started, or once billing holds and a plan must be started. */
-export const billingShown = (billing: Pick<Billing, "started" | "required">) =>
-  billing.started || billing.required;
+/**
+ * Billing shows to Owners, any number of them, wherever our cloud answers
+ * GET /billing, on every plan and before one starts: a Free Owner adds the
+ * card there that agents need to run. Admins and other roles never see it.
+ */
+export const billingShown = (
+  owner: boolean | undefined,
+  billing: Billing | null | undefined,
+) => owner === true && Boolean(billing);
 
 export type AutoReload = {
   enabled: boolean;

@@ -25,7 +25,7 @@ import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import { ChevronRight } from "@preprocess/ui/lib/icons";
 import { spring } from "@preprocess/ui/lib/springs";
 import { cn } from "@preprocess/ui/lib/utils";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -48,7 +48,7 @@ import {
   useSpending,
 } from "./billing-api";
 import { BillingDialogs, type BillingDialog } from "./billing-dialogs";
-import { MonthlyLimitRow } from "./monthly-limit-row";
+import { Meter } from "./meter";
 import {
   cardLabel,
   count,
@@ -76,53 +76,6 @@ const medium = { fontVariationSettings: fontWeights.medium };
 
 // Low below the reload threshold, or below $5 with auto-reload off.
 const LOW_CREDITS = 500;
-
-export function Bar({ value }: { value: number }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-    >
-      <div
-        className={
-          value >= 1
-            ? "h-full rounded-full bg-destructive"
-            : "h-full rounded-full bg-foreground"
-        }
-        style={{ width: `${Math.min(100, Math.max(0, value) * 100)}%` }}
-      />
-    </div>
-  );
-}
-
-function Meter({
-  label,
-  value,
-  ratio,
-  hint,
-}: {
-  label: ReactNode;
-  value?: ReactNode;
-  ratio: number;
-  hint?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2 px-5 py-4">
-      <div className="flex items-baseline justify-between gap-4">
-        <span className="text-body text-foreground">{label}</span>
-        {value ? (
-          <span className="text-body tabular-nums text-foreground">
-            {value}
-          </span>
-        ) : null}
-      </div>
-      <Bar value={ratio} />
-      {hint ? (
-        <span className="text-caption text-muted-foreground">{hint}</span>
-      ) : null}
-    </div>
-  );
-}
 
 const Amount = ({ children }: { children: ReactNode }) => (
   <span className="text-body tabular-nums text-foreground">{children}</span>
@@ -656,8 +609,8 @@ export function BillingPanel() {
         <BannerAction
           onClick={() =>
             void navigate({
-              to: "/settings/organization/billing",
-              hash: "spending",
+              to: "/settings/organization/policies",
+              hash: "spending-limit",
             })
           }
         >
@@ -891,20 +844,38 @@ export function BillingPanel() {
         </SettingsSection>
 
         {limit ? (
-          <div className="scroll-mt-8" id="spending">
-            <SettingsSection title="Spending limit">
-              <SettingsRows>
-                {limit.limitUsd !== null ? (
-                  <Meter
-                    hint="Counts usage only; seats and storage aren't included. New cases stop and running cases halt when usage reaches this limit. Resets on the 1st of each month (UTC)."
-                    label={`${usd(limit.spentUsd)} of ${usd(limit.limitUsd)} this month`}
-                    ratio={limit.reached ? 1 : limit.spentUsd / limit.limitUsd}
-                  />
-                ) : null}
-                <MonthlyLimitRow limitUsd={limit.limitUsd} />
-              </SettingsRows>
-            </SettingsSection>
-          </div>
+          <SettingsSection title="Spending limit">
+            <SettingsRows>
+              {limit.limitUsd !== null ? (
+                <Meter
+                  hint="Counts usage only; seats and storage aren't included. New cases stop and running cases halt when usage reaches this limit. Resets on the 1st of each month (UTC)."
+                  label={`${usd(limit.spentUsd)} of ${usd(limit.limitUsd)} this month`}
+                  ratio={limit.reached ? 1 : limit.spentUsd / limit.limitUsd}
+                />
+              ) : null}
+              <SettingsRow
+                label="Monthly limit"
+                value={
+                  limit.limitUsd === null
+                    ? "No limit"
+                    : `${usd(limit.limitUsd).replace(/\.00$/, "")} a month`
+                }
+              >
+                <Button
+                  render={
+                    <Link
+                      hash="spending-limit"
+                      to="/settings/organization/policies"
+                    />
+                  }
+                  size="compact"
+                  variant="secondary"
+                >
+                  Edit in Policies
+                </Button>
+              </SettingsRow>
+            </SettingsRows>
+          </SettingsSection>
         ) : null}
 
         {plan === "internal" ? null : (
