@@ -645,7 +645,7 @@ function TopBar({ appUrl, tree }: { appUrl: string; tree: PageTree.Root }) {
           render={<a href={supportHref} />}
           variant="ghost"
         >
-          <CircleHelp size={16} />
+          <CircleHelp size={14} />
           Support
         </Button>
         <GitHubLink />
