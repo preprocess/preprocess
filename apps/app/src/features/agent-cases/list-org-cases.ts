@@ -501,6 +501,18 @@ export async function loadAgentsPage() {
 
 const roomsShown = new Map<string, CaseRoomState>();
 
+/** An agent's shell before its read settles: the slug the case row names. */
+function placeholderAgent(slug: string): OrgAgentDetail {
+  return {
+    id: slug,
+    agentId: slug,
+    name: slug,
+    productionBranch: "main",
+    productionDeploymentId: null,
+    production: null,
+  };
+}
+
 /**
  * The case room: its agent, the person's case access and the case's files,
  * and the room's work as a promise, so the room paints before the case's
@@ -534,11 +546,12 @@ export async function loadCaseRoomPage(agentId: string, caseId: string) {
     // Browser navigations only: the server render keeps the awaited loader
     // until the cold-load regression behind the shell is fixed (PRE-240).
     if (flags.shell && typeof document !== "undefined") {
-      // The shell paints from the tab's synced agent; its rights and files
-      // follow as promises, and the room's work streams in after.
-      const agent = syncedAgent(agentId) ?? (await pageRead).agent;
+      // The shell paints from the tab's synced agent, or from the slug the
+      // case row names until the agent read settles. The rights, files and
+      // agent follow as promises, and the room's work streams in after.
       return {
-        agent,
+        agent: syncedAgent(agentId) ?? placeholderAgent(agentId),
+        agentRead: pageRead.then((page) => page.agent),
         room,
         work: shown ?? null,
         access: pageRead.then((page) => page.access),

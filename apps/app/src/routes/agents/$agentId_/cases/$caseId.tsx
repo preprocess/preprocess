@@ -62,7 +62,8 @@ function AgentCasePage() {
   const caseRef = Route.useParams();
   const { view } = Route.useSearch();
   const {
-    agent,
+    agent: loadedAgent,
+    agentRead,
     room: roomPromise,
     work: loadedWork,
     access: accessRead,
@@ -72,6 +73,7 @@ function AgentCasePage() {
     seeded,
   } = Route.useLoaderData();
   const { cases } = useOrgCases(seeded, directory, seed);
+  const agent = useSettled(agentRead) ?? loadedAgent;
   const access = useSettled(accessRead);
   const files = useSettled(filesRead) ?? [];
   const router = useRouter();
