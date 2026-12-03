@@ -87,6 +87,11 @@ const COPY = "/opt/preprocess/files/copy.sh";
 const BACKUP = "workspace:backup";
 // Root-owned, outside /workspace: when /workspace was last saved.
 const SAVED = "/.workspace-saved";
+// Prints the directory that holds /workspace's changes, readied for a backup.
+const GATHER = "/opt/preprocess/layer/save.sh";
+// Where a save of a layered /workspace's own changes is restored, for
+// mount.sh to put under the overlay.
+const RESTORED = "/.preprocess/restore/workspace";
 
 // exec() passes no image environment but PATH, so every process gets these.
 const PROCESS_ENV = {
@@ -219,6 +224,9 @@ export abstract class CaseSandbox extends DurableObject<Env> {
   // which is anything newer than SAVED, touched as each save starts. One save
   // runs at a time; calls during it ask for one more check when it finishes.
   // The case's files are left out, since they are copied in at every start.
+  // Under a custom environment only the case's own changes are saved (its
+  // overlay's upper dir, gathered by save.sh): the image and the layer
+  // provide the rest.
   private saving: Promise<void> | null = null;
   private saveAgain = false;
 
@@ -238,15 +246,26 @@ export abstract class CaseSandbox extends DurableObject<Env> {
         await (await container.exec(["touch", SAVED])).output();
         const previous =
           await this.ctx.storage.get<DirectoryBackupRecord>(BACKUP);
-        const record = await backups
-          .backup({
-            dir: WORKSPACE,
+        let record: DirectoryBackupRecord;
+        try {
+          const gathered = await (
+            await container.exec([GATHER, "workspace"])
+          ).output();
+          if (gathered.exitCode !== 0)
+            throw new Error(
+              `the sandbox's changes were not gathered: ${decoder.decode(gathered.stderr)}`,
+            );
+          const dir = decoder.decode(gathered.stdout).trim();
+          record = await backups.backup({
+            dir,
             exclude: [`/${FILES_DIR.slice(WORKSPACE.length + 1)}/`],
-          })
-          .catch(async (error: unknown) => {
-            await (await container.exec(["rm", "-f", SAVED])).output();
-            throw error;
           });
+          if (dir !== WORKSPACE)
+            await (await container.exec(["rm", "-rf", dir])).output();
+        } catch (error) {
+          await (await container.exec(["rm", "-f", SAVED])).output();
+          throw error;
+        }
         await this.ctx.storage.put(BACKUP, record);
         if (previous) await backups.delete(previous);
         await this.env.PLATFORM?.workspaceSaved({
@@ -270,14 +289,23 @@ export abstract class CaseSandbox extends DurableObject<Env> {
   }
 
   // Puts the last saved /workspace back in a container that just started,
-  // then marks it saved. A save that is gone leaves /workspace as the image
+  // then marks it saved. A save of a layered /workspace's own changes goes
+  // where mount.sh lays it under the overlay; a save of the whole directory
+  // replaces the image's. A save that is gone leaves /workspace as the image
   // has it.
   private async restore(container: Container, config: SandboxConfig) {
     const saved = await this.ctx.storage.get<DirectoryBackupRecord>(BACKUP);
     if (saved) {
-      await (await execWhenUp(container, ["true"], {})).output();
+      const dir = saved.dir === WORKSPACE ? WORKSPACE : RESTORED;
+      await (
+        await execWhenUp(
+          container,
+          ["mkdir", "-p", dir.slice(0, dir.lastIndexOf("/"))],
+          {},
+        )
+      ).output();
       try {
-        await this.backups(config).restore(saved);
+        await this.backups(config).restore(saved, { dir });
       } catch (error) {
         if (
           !SandboxBackupError.is(error) ||
@@ -444,8 +472,8 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       await this.destroy();
       throw error;
     }
-    // Before the layer mounts over /workspace, so it lands on the image's
-    // own directory.
+    // Before the layer mounts over /workspace, which takes in what it
+    // restored.
     await this.restore(container, config);
     if (layer) {
       const mounting = Date.now();
