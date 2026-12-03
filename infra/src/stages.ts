@@ -223,7 +223,7 @@ export const flagOrgs: Partial<
   // Every pull request preview is its own stage and database. Its test
   // organization is created on the preview, so its flag is set to that one
   // organization; another organization there is the flag-off side (PRE-240).
-  preview: { "case-room-shell": ["org_01m8xb3bwpe8kv2ss1gvcn4dsw"] },
+  preview: { "case-room-shell": ["org_01m8xb6h8xeh6b0pnbnp7t618h"] },
 };
 // The addresses our test runs sign up with, comma-separated, `*` for any
 // characters before the @ (apps/api/src/analytics.ts): PostHog marks
