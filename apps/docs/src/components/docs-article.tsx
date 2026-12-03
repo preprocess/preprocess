@@ -17,7 +17,6 @@ import { CopyPage } from "./copy-page";
 import { DocsContext } from "./docs-context";
 import { FoldedToc, RightColumn } from "./docs-toc";
 import { PageLink, pageLabel, sectionFor, textOf } from "./page-tree";
-import { SiteFooter } from "./site-footer";
 
 function Neighbours({ tree, url }: { tree: PageTree.Root; url: string }) {
   const { previous, next } = PageTree.findNeighbour(tree, url);
@@ -198,13 +197,12 @@ export function DocsArticle({
             <Neighbours tree={tree} url={url} />
           </article>
           {rail ? (
-            <aside className="docs-app-step sticky top-12 hidden max-h-[calc(100svh-10rem)] w-[200px] shrink-0 self-start xl:block">
+            <aside className="docs-app-step sticky top-28 ml-auto hidden max-h-[calc(100svh-10rem)] w-[200px] shrink-0 self-start xl:block">
               <RightColumn />
             </aside>
           ) : null}
         </div>
       </div>
-      <SiteFooter />
     </>
   );
 }

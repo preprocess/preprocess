@@ -77,7 +77,7 @@ import {
   sectionsOf,
   textOf,
 } from "./page-tree";
-import { ThemeTabs } from "./site-footer";
+import { SiteFooter, ThemeTabs } from "./site-footer";
 import { Wordmark } from "./wordmark";
 
 // The docs sit on one surface: the page, top bar, sidebar and footer are all
@@ -618,7 +618,7 @@ function DocsSearch({
 // bar, with no border under it.
 function TopBar({ appUrl, tree }: { appUrl: string; tree: PageTree.Root }) {
   return (
-    <header className="hidden h-16 shrink-0 items-center gap-4 px-6 lg:flex">
+    <header className="sticky top-0 z-30 hidden h-16 shrink-0 items-center gap-4 bg-surface-1 px-6 lg:flex">
       <PageLink className="flex w-[200px] shrink-0 items-center" url="/">
         <Wordmark />
         <span className="sr-only">Docs</span>
@@ -651,7 +651,7 @@ function MobileHeader({
   tree: PageTree.Root;
 }) {
   return (
-    <div className="shrink-0 lg:hidden">
+    <div className="sticky top-0 z-30 shrink-0 bg-surface-1 lg:hidden">
       <header className="flex h-14 items-center gap-1 pr-[11px] pl-5">
         <PageLink className="flex min-w-0 flex-1 items-center gap-1.5" url="/">
           <Wordmark className="shrink-0" />
@@ -812,55 +812,50 @@ export function DocsShell({
   return (
     <DocsContext value={context}>
       <SurfaceProvider value={1}>
-        <div className="flex h-svh flex-col bg-surface-1">
-          <TopBar appUrl={appUrl} tree={tree} />
-          <MobileHeader
-            onMenu={() => setMenuOpen(true)}
-            onSearch={openSearch}
-            tree={tree}
-          />
-          <SidebarProvider
-            className="min-h-0 flex-1"
-            mobileBreakpoint={1024}
-            persist={false}
-            shortcut={null}
-          >
-            <ShapeProvider defaultShape="rounded">
-              <Sidebar
-                bordered={false}
-                className="h-full max-lg:hidden"
-                collapsible="none"
-                rail={false}
-                style={{ width: "16rem" }}
-              >
-                <ScrollArea
-                  className="min-h-0 flex-1"
-                  viewportClassName="scroll-fade"
+        <ScrollArea
+          className="h-svh bg-surface-1"
+          ref={(root) => {
+            root
+              ?.querySelector('[data-slot="scroll-area-viewport"]')
+              ?.setAttribute("data-scroll-restoration-id", "docs-content");
+          }}
+        >
+          <div className="flex min-h-svh flex-col">
+            <TopBar appUrl={appUrl} tree={tree} />
+            <MobileHeader
+              onMenu={() => setMenuOpen(true)}
+              onSearch={openSearch}
+              tree={tree}
+            />
+            <SidebarProvider
+              className="min-h-0 flex-1"
+              mobileBreakpoint={1024}
+              persist={false}
+              shortcut={null}
+            >
+              <ShapeProvider defaultShape="rounded">
+                <Sidebar
+                  bordered={false}
+                  className="top-16 h-[calc(100svh-4rem)] max-lg:hidden"
+                  collapsible="none"
+                  rail={false}
+                  style={{ width: "16rem" }}
                 >
-                  <SidebarRows onSearch={openSearch} tree={tree} />
-                </ScrollArea>
-              </Sidebar>
-            </ShapeProvider>
-            <SidebarInset className="min-h-0 bg-surface-1">
-              <TOCProvider toc={toc}>
-                <ScrollArea
-                  className="min-h-0 flex-1"
-                  ref={(root) => {
-                    root
-                      ?.querySelector('[data-slot="scroll-area-viewport"]')
-                      ?.setAttribute(
-                        "data-scroll-restoration-id",
-                        "docs-content",
-                      );
-                  }}
-                  viewportClassName="scroll-fade"
-                >
-                  {children}
-                </ScrollArea>
-              </TOCProvider>
-            </SidebarInset>
-          </SidebarProvider>
-        </div>
+                  <ScrollArea
+                    className="min-h-0 flex-1"
+                    viewportClassName="scroll-fade"
+                  >
+                    <SidebarRows onSearch={openSearch} tree={tree} />
+                  </ScrollArea>
+                </Sidebar>
+              </ShapeProvider>
+              <SidebarInset className="min-h-0 bg-surface-1">
+                <TOCProvider toc={toc}>{children}</TOCProvider>
+              </SidebarInset>
+            </SidebarProvider>
+            <SiteFooter />
+          </div>
+        </ScrollArea>
         <MobileSheet
           appUrl={appUrl}
           onClose={() => setMenuOpen(false)}
