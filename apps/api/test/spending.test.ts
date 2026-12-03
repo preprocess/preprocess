@@ -145,7 +145,7 @@ describe("spending limit", () => {
       const refused = await setLimit(client, 1);
       expect(refused.status).toBe(403);
       expect(refused.body).toEqual({
-        error: "Only the organization's Owner can change the spending limit.",
+        error: "Only an Owner can change the spending limit.",
       });
     }
     const read = await admin.call<Spending>(`/v1/orgs/${org}/spending`);
@@ -270,7 +270,7 @@ describe("a spending limit request", () => {
     const refused = await approve(deputy);
     expect(refused.status).toBe(403);
     expect(refused.body).toEqual({
-      error: "Only the organization's Owner can change the spending limit.",
+      error: "Only an Owner can change the spending limit.",
     });
     expect(await limitOf()).toBeNull();
 

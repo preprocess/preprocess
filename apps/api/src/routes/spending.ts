@@ -29,7 +29,7 @@ const OrgParam = z.object({ org: z.string() });
 export const requireLimitOwner = (caller: Caller) => {
   if (caller.type !== "person" || caller.role !== "owner")
     throw new HTTPException(403, {
-      message: "Only the organization's Owner can change the spending limit.",
+      message: "Only an Owner can change the spending limit.",
     });
 };
 
@@ -187,7 +187,7 @@ export const spendingRoutes = new OpenAPIHono<{
           content: { "application/json": { schema: Spending } },
           description: "Spend and the new limit",
         },
-        403: { description: "Not the Owner" },
+        403: { description: "Not an Owner" },
       },
     }),
     async (c) => {
