@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DurableObject } from "cloudflare:workers";
 import { Workspace } from "@cloudflare/computer";
 import { CodemodeBackend } from "@cloudflare/computer/backends/codemode";
@@ -247,6 +248,7 @@ export class CaseRuntime extends DurableObject<Env> {
       `CREATE TABLE IF NOT EXISTS case_meta (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS capture (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS capture_messages (seq INTEGER NOT NULL, i INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (seq, i));
+       CREATE TABLE IF NOT EXISTS capture_sent (i INTEGER PRIMARY KEY, hash TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS thread (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, grp TEXT, run INTEGER NOT NULL);${SCHEMA_TABLES}${APPROVAL_TABLES}`,
     );
     if (this.meta()?.status === "running") {
@@ -337,6 +339,38 @@ export class CaseRuntime extends DurableObject<Env> {
     log.set(entry.fields);
     if (entry.level !== "info") log.setLevel(entry.level);
     log.emit(entry.ms === undefined ? undefined : { _durationMs: entry.ms });
+  }
+
+  // Model requests are numbered and stored as deltas from the previous one.
+  // Both come from storage, so a host that restarts mid-case carries on from
+  // the last request instead of recording the whole context again as turn 1.
+  private nextTurn() {
+    return (
+      this.ctx.storage.sql
+        .exec<{ n: number }>(
+          "SELECT count(*) AS n FROM capture WHERE kind = 'model.request'",
+        )
+        .one().n + 1
+    );
+  }
+
+  private sentSince(messages: string[]) {
+    const sent = this.ctx.storage.sql
+      .exec<{ hash: string }>("SELECT hash FROM capture_sent ORDER BY i")
+      .toArray();
+    const hashes = messages.map((m) =>
+      createHash("sha256").update(m).digest("base64"),
+    );
+    let from = 0;
+    while (from < sent.length && hashes[from] === sent[from]!.hash) from++;
+    this.ctx.storage.sql.exec("DELETE FROM capture_sent WHERE i >= ?", from);
+    for (let i = from; i < hashes.length; i++)
+      this.ctx.storage.sql.exec(
+        "INSERT INTO capture_sent (i, hash) VALUES (?, ?)",
+        i,
+        hashes[i],
+      );
+    return from;
   }
 
   private events(): CaptureEvent[] {
@@ -1436,8 +1470,6 @@ export class CaseRuntime extends DurableObject<Env> {
           tools: [...tools, ...this.platformTools(meta)],
         }),
       );
-      let turn = 0;
-      let sent: string[] = [];
       const models = openModels(
         this.env,
         (fn) => (model, modelContext, options) => {
@@ -1474,14 +1506,11 @@ export class CaseRuntime extends DurableObject<Env> {
           void (async () => {
             if (await this.overLimit())
               return stop("aborted", "spending_limit_reached");
-            const current = ++turn;
+            const current = this.nextTurn();
             const started = Date.now();
-            const messages = modelContext.messages.map((m) =>
-              JSON.stringify(m),
+            const from = this.sentSince(
+              modelContext.messages.map((m) => JSON.stringify(m)),
             );
-            let from = 0;
-            while (from < sent.length && messages[from] === sent[from]) from++;
-            sent = messages;
             this.record(
               "model.request",
               {
@@ -2401,6 +2430,7 @@ export class CaseRuntime extends DurableObject<Env> {
   dropCapture() {
     this.ctx.storage.sql.exec("DELETE FROM capture");
     this.ctx.storage.sql.exec("DELETE FROM capture_messages");
+    this.ctx.storage.sql.exec("DELETE FROM capture_sent");
   }
 
   async wipe() {
