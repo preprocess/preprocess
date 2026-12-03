@@ -42,6 +42,7 @@ import {
   SettingsPanelMessage,
   SettingsReveal,
   SettingsRowMenu,
+  SettingsRows,
   SkeletonButton,
   SkeletonCircle,
   SkeletonLine,
@@ -446,78 +447,131 @@ export function MembersPanel() {
             </div>
           ) : null}
           {resendError ? <SettingsError error={resendError} inline /> : null}
-          <SettingsCard table>
-            <Table>
-              <MembersHeader />
-              <TableBody>
-                {rows.map((row, index) => {
-                  const self = row.kind === "member" && row.userId === user?.id;
-                  const name = row.kind === "member" ? row.name : row.email;
-                  const actions = rowActions(
-                    row,
-                    callerRole,
-                    self,
-                    setDialog,
-                    (invitation) => void resend(invitation),
-                  );
-                  return (
-                    <TableRow index={index} key={row.id}>
-                      <TableCell>
-                        <div className="flex min-w-0 items-center gap-3">
-                          <SettingsAvatar
-                            userId={row.kind === "member" ? row.userId : null}
-                            pictureUrl={
-                              row.kind === "member" ? row.image : null
-                            }
-                          />
-                          <div className="flex min-w-0 flex-col">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span
-                                className="truncate text-body text-foreground"
-                                style={{
-                                  fontVariationSettings: fontWeights.semibold,
-                                }}
-                                title={name}
-                              >
-                                {name}
+          <div className="hidden sm:block">
+            <SettingsCard table>
+              <Table>
+                <MembersHeader />
+                <TableBody>
+                  {rows.map((row, index) => {
+                    const self =
+                      row.kind === "member" && row.userId === user?.id;
+                    const name = row.kind === "member" ? row.name : row.email;
+                    const actions = rowActions(
+                      row,
+                      callerRole,
+                      self,
+                      setDialog,
+                      (invitation) => void resend(invitation),
+                    );
+                    return (
+                      <TableRow index={index} key={row.id}>
+                        <TableCell>
+                          <div className="flex min-w-0 items-center gap-3">
+                            <SettingsAvatar
+                              userId={row.kind === "member" ? row.userId : null}
+                              pictureUrl={
+                                row.kind === "member" ? row.image : null
+                              }
+                            />
+                            <div className="flex min-w-0 flex-col">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className="truncate text-body text-foreground"
+                                  style={{
+                                    fontVariationSettings: fontWeights.semibold,
+                                  }}
+                                  title={name}
+                                >
+                                  {name}
+                                </span>
+                                <RowBadge row={row} self={self} />
+                              </div>
+                              <span className="truncate text-caption text-muted-foreground">
+                                {row.kind === "member"
+                                  ? row.email
+                                  : `Invitation expires ${formatDate(row.expiresAt)}`}
                               </span>
-                              <RowBadge row={row} self={self} />
                             </div>
-                            <span className="truncate text-caption text-muted-foreground">
-                              {row.kind === "member"
-                                ? row.email
-                                : `Invitation expires ${formatDate(row.expiresAt)}`}
-                            </span>
                           </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>{ROLE_LABELS[row.role]}</TableCell>
-                      <TableCell>
-                        {row.kind === "member" && row.groups.length > 0 ? (
-                          <span
-                            className="truncate text-foreground"
-                            title={row.groups.join(", ")}
-                          >
-                            {row.groups.join(", ")}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">
-                            <span className="sr-only">No groups</span>
-                            <span aria-hidden="true">—</span>
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="w-10 text-right">
-                        {actions.length > 0 ? (
-                          <SettingsRowMenu actions={actions} label="Actions" />
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </SettingsCard>
+                        </TableCell>
+                        <TableCell>{ROLE_LABELS[row.role]}</TableCell>
+                        <TableCell>
+                          {row.kind === "member" && row.groups.length > 0 ? (
+                            <span
+                              className="truncate text-foreground"
+                              title={row.groups.join(", ")}
+                            >
+                              {row.groups.join(", ")}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              <span className="sr-only">No groups</span>
+                              <span aria-hidden="true">—</span>
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="w-10 text-right">
+                          {actions.length > 0 ? (
+                            <SettingsRowMenu
+                              actions={actions}
+                              label="Actions"
+                            />
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </SettingsCard>
+          </div>
+          <SettingsRows className="sm:hidden">
+            {rows.map((row) => {
+              const self = row.kind === "member" && row.userId === user?.id;
+              const name = row.kind === "member" ? row.name : row.email;
+              const groups = row.kind === "member" ? row.groups : [];
+              const actions = rowActions(
+                row,
+                callerRole,
+                self,
+                setDialog,
+                (invitation) => void resend(invitation),
+              );
+              return (
+                <div className="flex items-center gap-3 px-4 py-3" key={row.id}>
+                  <SettingsAvatar
+                    userId={row.kind === "member" ? row.userId : null}
+                    pictureUrl={row.kind === "member" ? row.image : null}
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="truncate text-body text-foreground"
+                        style={{ fontVariationSettings: fontWeights.semibold }}
+                        title={name}
+                      >
+                        {name}
+                      </span>
+                      <RowBadge row={row} self={self} />
+                    </div>
+                    <span className="truncate text-caption text-muted-foreground">
+                      {row.kind === "member"
+                        ? row.email
+                        : `Invitation expires ${formatDate(row.expiresAt)}`}
+                    </span>
+                    <span className="truncate text-caption text-muted-foreground">
+                      {[ROLE_LABELS[row.role], groups.join(", ")]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </div>
+                  {actions.length > 0 ? (
+                    <SettingsRowMenu actions={actions} label="Actions" />
+                  ) : null}
+                </div>
+              );
+            })}
+          </SettingsRows>
 
           <InviteDialog
             allowOwner={callerRole === "owner"}
