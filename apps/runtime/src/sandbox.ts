@@ -71,7 +71,6 @@ const UID = "1000:1000";
 const CA = "/etc/cloudflare/certs/cloudflare-containers-ca.crt";
 const BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
 const COPY = "/opt/preprocess/files/copy.sh";
-const READ_AHEAD = 6;
 
 // exec() passes no image environment but PATH, so every process gets these.
 const PROCESS_ENV = {
@@ -538,9 +537,9 @@ export abstract class CaseSandbox extends DurableObject<Env> {
   // Copies in the case's files this container does not have yet (PRE-211):
   // all of them after a start or wake, and those added to the case since.
   // They go in as one tar through one copy.sh run, which makes each one
-  // read-only, read from the API a few at a time ahead of the stream. A file
-  // the API no longer has is left out. Calls at the same time copy one after
-  // another.
+  // read-only, from one API read that starts while the container boots. A
+  // file no longer in the case is left out. Calls at the same time copy one
+  // after another.
   private copying: Promise<void> = Promise.resolve();
 
   private copyFiles(config: SandboxConfig) {
@@ -557,47 +556,33 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     if (missing.length === 0) return;
     const platform = this.env.PLATFORM;
     if (!platform) throw new Error("case files need the platform");
-    const read = (file: SandboxConfig["files"][number]) =>
-      platform
-        .caseFile({
-          organizationId: config.organizationId,
-          caseId: config.caseId,
-          fileId: file.id,
-        })
-        .then((found) => found && { ...file, ...found });
-    const sent: string[] = [];
-    const pending = missing.slice(0, READ_AHEAD).map(read);
-    async function* files() {
-      try {
-        for (let next = pending.length; pending.length > 0;) {
-          const file = await pending.shift()!;
-          if (next < missing.length) pending.push(read(missing[next++]!));
-          if (!file) continue;
-          sent.push(file.id);
-          yield {
-            name: file.path.slice(FILES_DIR.length + 1),
-            size: file.size,
-            body: file.body,
-          };
-        }
-      } finally {
-        for (const rest of pending)
-          void rest.then(
-            (file) => file?.body.cancel(),
-            () => {},
-          );
-      }
-    }
+    const found = await platform.caseFiles({
+      organizationId: config.organizationId,
+      caseId: config.caseId,
+      fileIds: missing.map((f) => f.id),
+    });
+    if (found.files.length === 0) return void (await found.body.cancel());
+    const paths = new Map(missing.map((f) => [f.id, f.path]));
+    const stdin = tarStream(
+      found.files.map((f) => ({
+        name: paths.get(f.id)!.slice(FILES_DIR.length + 1),
+        size: f.size,
+      })),
+      found.body,
+    );
     const process = await execWhenUp(this.container(), [COPY], {
-      stdin: tarStream(files()),
+      stdin,
       stderr: "combined",
+    }).catch(async (error: unknown) => {
+      await stdin.cancel(error).catch(() => {});
+      throw error;
     });
     const output = await process.output();
     if (output.exitCode !== 0)
       throw new Error(
         `The case's files were not copied in: ${tail(decoder.decode(output.stdout)).text}`,
       );
-    for (const id of sent) copied.add(id);
+    for (const f of found.files) copied.add(f.id);
     await this.ctx.storage.put("files:copied", [...copied]);
   }
 
