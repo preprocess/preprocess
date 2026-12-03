@@ -100,6 +100,58 @@ describe("Computer mode file tools", () => {
     );
   });
 
+  it("runs a script on the case's files that calls the agent's tool, without network", async () => {
+    const key = {
+      organizationId: "org_cmp",
+      agentId: "agt_cmp",
+      caseId: "case_script",
+    };
+    const { bundleHash } = await deploy(
+      { ...key, deploymentId: "dep_1" },
+      sampleAgent,
+    );
+    await runtime.startCase({
+      ...key,
+      deploymentId: "dep_1",
+      bundleHash,
+      network: { allow: [], block: [] },
+      input: {
+        text: "Check the notes with a script.",
+        files: [file("fil_notes", "notes.txt")],
+      },
+    });
+    const view = await settle(key);
+    expect(view.status).toBe("completed");
+
+    const events = view.capture.filter(
+      (e) => e.kind === "tool.call" || e.kind === "tool.result",
+    );
+    expect(events.map((e) => [e.kind, e.data.name])).toEqual([
+      ["tool.call", "exec"],
+      ["tool.call", "lookup_stock"],
+      ["tool.result", "lookup_stock"],
+      ["tool.result", "exec"],
+      ["tool.call", "exec"],
+      ["tool.result", "exec"],
+      ["tool.call", "read"],
+      ["tool.result", "read"],
+    ]);
+    const results = events
+      .filter((e) => e.kind === "tool.result")
+      .map((e) => e.data as { output: unknown; isError: boolean });
+    expect(results[0]).toMatchObject({
+      output: { sku: "A-1", stock: 12 },
+      isError: false,
+    });
+    expect(results[1]!.output).toContain('"exitCode":0');
+    expect(results[1]!.output).toContain("contents of fil_notes");
+    expect(results[2]!.output).toContain(
+      "not permitted to access the internet",
+    );
+    expect(results[3]!.output).toContain("contents of fil_notes");
+    expect(results[3]!.output).toContain('"stock":12');
+  });
+
   it("copies a file added later into the read-only files", async () => {
     const stub = env.CASE_RUNTIME.getByName("org_cmp:agt_cmp:case_mount");
     await runInDurableObject(stub, async (_, state) => {

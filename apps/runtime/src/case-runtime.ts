@@ -1,5 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { Workspace } from "@cloudflare/computer";
+import { CodemodeBackend } from "@cloudflare/computer/backends/codemode";
+import { createToolBindings } from "@cloudflare/computer/modules/tools";
+import { forPiTools } from "@cloudflare/computer/tools/pi-ai";
 import {
   createRegistry,
   defineExtension,
@@ -7,7 +10,10 @@ import {
   Harness,
   section,
 } from "@earendil-works/pi-durable";
-import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
+import {
+  createAssistantMessageEventStream,
+  validateToolArguments,
+} from "@earendil-works/pi-ai";
 import { initLogs, wideEvent } from "@preprocess/logs";
 import { ModelError } from "@preprocess/models/client";
 import { decide } from "@preprocess/models/decide";
@@ -860,7 +866,9 @@ export class CaseRuntime extends DurableObject<Env> {
 
   // A Computer-mode case's workspace (PRE-211), in this object's own storage
   // beside pi's, so deleting the case deletes it. A new one when the case's
-  // files change, since a workspace checks its mounts' versions once.
+  // files change, since a workspace checks its mounts' versions once. Its
+  // scripts run in a Dynamic Worker with no network, and reach the agent's
+  // own tools through codemode:tools, each call made as the model's would be.
   private workspace: { files: string; workspace: Workspace } | undefined;
 
   private caseWorkspace() {
@@ -879,9 +887,37 @@ export class CaseRuntime extends DurableObject<Env> {
               files,
             }),
           },
+          backends: [
+            new CodemodeBackend({
+              loader: this.env.LOADER,
+              globalOutbound: null,
+              modules: {
+                "codemode:tools": createToolBindings(
+                  forPiTools(() => this.scriptTools(), {
+                    validate: validateToolArguments,
+                  }),
+                ),
+              },
+            }),
+          ],
         }),
       };
     return this.workspace.workspace;
+  }
+
+  private scriptTools() {
+    return this.meta()!.manifest.tools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.inputSchema,
+      execute: async (callId: string, input: unknown) => {
+        const done = await this.callTool(this.meta()!, tool, input, callId);
+        return {
+          content: [{ type: "text" as const, text: done.text }],
+          isError: done.isError,
+        };
+      },
+    }));
   }
 
   private sandboxTools(meta: Meta) {
