@@ -393,7 +393,7 @@ export function SettingsSwitcher() {
                             <Link
                               activeOptions={{ exact: true }}
                               aria-current={isCurrent ? "page" : undefined}
-                              className={`flex h-10 items-center justify-between gap-3 rounded-full px-3 text-body text-foreground${isCurrent ? " bg-active" : ""}`}
+                              className={`flex h-10 items-center justify-between gap-3 rounded-full px-3 text-body text-foreground outline-none focus-visible:ring-1 focus-visible:ring-(--focus-ring)${isCurrent ? " bg-active" : ""}`}
                               key={page.to}
                               onClick={() => setOpenPath(null)}
                               style={
