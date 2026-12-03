@@ -72,19 +72,19 @@ const tarHeader = (type: "x" | "0", size: number) => {
 
 const padding = (size: number) => new Uint8Array((512 - (size % 512)) % 512);
 
-// The files as one tar stream for copy.sh: a pax path record names each file
-// (one path segment, as filePaths makes it),
-// so long and non-ASCII names survive, and every file is read-only (0444).
-// A body that is not the size it was announced as fails the stream.
+// The files as one tar stream for copy.sh, their bytes read from one body
+// that holds them one after another: a pax path record names each file (one
+// path segment, as filePaths makes it), so long and non-ASCII names survive,
+// and every file is read-only (0444). A body that is not the files' sizes
+// added up fails the stream.
 export const tarStream = (
-  files: AsyncIterable<{
-    name: string;
-    size: number;
-    body: ReadableStream<Uint8Array>;
-  }>,
+  files: { name: string; size: number }[],
+  body: ReadableStream<Uint8Array>,
 ) => {
+  const reader = body.getReader();
+  let held: Uint8Array = new Uint8Array(0);
   const blocks = (async function* () {
-    for await (const file of files) {
+    for (const file of files) {
       if (/^\.{0,2}$|\//.test(file.name))
         throw new Error(`${JSON.stringify(file.name)} is not a file name`);
       const field = encoder.encode(` path=${file.name}\n`).length;
@@ -95,25 +95,41 @@ export const tarStream = (
       yield encoder.encode(`${length} path=${file.name}\n`);
       yield padding(length);
       yield tarHeader("0", file.size);
-      let sent = 0;
-      for await (const chunk of file.body) {
-        sent += chunk.byteLength;
+      for (let left = file.size; left > 0;) {
+        if (held.byteLength === 0) {
+          const { value, done } = await reader.read();
+          if (done)
+            throw new Error(
+              `${file.name} was ${file.size - left} bytes, not ${file.size}`,
+            );
+          held = value;
+        }
+        const whole = held.byteLength <= left;
+        const chunk = whole ? held : held.slice(0, left);
+        held = whole ? new Uint8Array(0) : held.subarray(left);
+        left -= chunk.byteLength;
         yield chunk;
       }
-      if (sent !== file.size)
-        throw new Error(`${file.name} was ${sent} bytes, not ${file.size}`);
       yield padding(file.size);
     }
+    if (held.byteLength > 0 || !(await reader.read()).done)
+      throw new Error("the files' bytes ran past their sizes");
     yield new Uint8Array(1024);
   })();
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
-      const { value, done } = await blocks.next();
-      if (done) controller.close();
-      else controller.enqueue(value);
+      try {
+        const { value, done } = await blocks.next();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (error) {
+        void reader.cancel(error).catch(() => {});
+        throw error;
+      }
     },
-    async cancel() {
+    async cancel(reason) {
       await blocks.return(undefined);
+      await reader.cancel(reason);
     },
   });
 };

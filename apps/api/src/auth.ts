@@ -112,8 +112,9 @@ const idKinds: Record<string, IdKind> = {
 };
 
 // Where an SSO sign-in lands: the OIDC callback and the SAML assertion
-// consumer, each with the provider in the path.
-const SSO_CALLBACK = /^\/sso\/(callback|saml2\/sp\/acs)\//;
+// consumer, each with the provider in the path. The bare paths match too, so
+// a callback without a provider meets the same domain gate and fails it.
+const SSO_CALLBACK = /^\/sso\/(callback|saml2\/sp\/acs)(\/|$)/;
 // The plugin's management routes. The app manages a connection through
 // /v1/orgs/{org}/sso (routes/sso.ts), which checks the plan and the Owner and
 // writes the audit event; these HTTP routes are off.
@@ -126,6 +127,10 @@ export const SSO_MANAGEMENT_PATHS = [
   "/sso/request-domain-verification",
   "/sso/verify-domain",
 ];
+// The plugin's shared OIDC callback, which takes the provider from the state
+// rather than the path. Connections never set a shared redirect URI, so it is
+// off.
+const SSO_SHARED_CALLBACK = "/sso/callback";
 // Better Auth's own domain proof is unused: sso_domains holds each domain's
 // TXT record (routes/sso.ts), and the connection the plugin sees lists only
 // verified domains and counts as verified.
@@ -532,7 +537,7 @@ export const createAuth = async (
     baseURL: env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: () => [env.APP_URL, ...request.idpOrigins],
-    disabledPaths: SSO_MANAGEMENT_PATHS,
+    disabledPaths: [...SSO_MANAGEMENT_PATHS, SSO_SHARED_CALLBACK],
     // Native transactions (savepoints in the request's transaction): the
     // SCIM plugin refuses to run without them.
     database: drizzleAdapter(tx, {

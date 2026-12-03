@@ -471,6 +471,70 @@ export const readCaseFile = async (
   return object ? { size: object.size, body: object.body } : null;
 };
 
+const READ_AHEAD = 6;
+
+// A case's files for its sandbox in one read (PRE-211): those of fileIds
+// that belong to the case in that organization, in that order, with their
+// bytes one after another in body, a few opened in R2 ahead of the stream.
+// One lookup for every file keeps a case with many files as quick to copy in
+// as one with a few large ones. A file whose bytes are gone or not the size
+// recorded fails the stream.
+export const readCaseFiles = async (
+  env: Env,
+  request: { organizationId: string; caseId: string; fileIds: string[] },
+) => {
+  const rows = request.fileIds.length
+    ? await withOrg(env, orgId(request.organizationId), (tx) =>
+        tx
+          .select({ id: files.id, size: files.size, r2Key: files.r2Key })
+          .from(files)
+          .where(
+            and(
+              eq(files.caseId, request.caseId),
+              inArray(files.id, request.fileIds),
+            ),
+          ),
+      )
+    : [];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const found = request.fileIds.flatMap((id) => byId.get(id) ?? []);
+  const chunks = (async function* () {
+    const pending: Promise<R2ObjectBody | null>[] = [];
+    let next = 0;
+    try {
+      for (const row of found) {
+        while (pending.length < READ_AHEAD && next < found.length)
+          pending.push(env.FILES.get(found[next++]!.r2Key));
+        const object = await pending.shift()!;
+        if (object?.size !== row.size) {
+          void object?.body.cancel();
+          throw new Error(`file ${row.id} is not as recorded`);
+        }
+        yield* object.body as ReadableStream<Uint8Array>;
+      }
+    } finally {
+      for (const rest of pending)
+        void rest.then(
+          (object) => object?.body.cancel(),
+          () => {},
+        );
+    }
+  })();
+  return {
+    files: found.map(({ id, size }) => ({ id, size })),
+    body: new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const { value, done } = await chunks.next();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      async cancel() {
+        await chunks.return(undefined);
+      },
+    }),
+  };
+};
+
 // The CASES consumer: resolve the case's deployment, files and groups and
 // start it in the runtime. The runtime's start is idempotent on the case id,
 // so a repeated delivery is harmless.
