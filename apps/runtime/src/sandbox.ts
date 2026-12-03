@@ -11,9 +11,9 @@
 // the first call after each start (PRE-211). Files go through the Sandbox
 // SDK's Files, which runs the image's sandbox-shim. Everything else in
 // /workspace is saved to BUNDLES under the organization's prefix by the
-// Sandbox SDK's DirectoryBackup after each command and write, and restored at
-// the next start, so it outlives sleep, the lifetime destroy and the case
-// closing; deleting the case or the organization deletes it. The container's awake time is reported through SandboxMeter
+// Sandbox SDK's DirectoryBackup after each command or write that changed it,
+// and restored at the next start, so it outlives the container; it is kept
+// until the case or the organization is deleted. The container's awake time is reported through SandboxMeter
 // (@preprocess/sandbox) to the API, which times and bills it.
 
 import {
@@ -82,6 +82,8 @@ const CA = "/etc/cloudflare/certs/cloudflare-containers-ca.crt";
 const BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
 const COPY = "/opt/preprocess/files/copy.sh";
 const BACKUP = "workspace:backup";
+// Root-owned, outside /workspace: when /workspace was last saved.
+const SAVED = "/.workspace-saved";
 
 // exec() passes no image environment but PATH, so every process gets these.
 const PROCESS_ENV = {
@@ -199,24 +201,38 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     );
   }
 
-  // Saves /workspace after a command or write. One save runs at a time; calls
-  // during it ask for one more save when it finishes. The case's files are
-  // left out, since they are copied in at every start.
+  // Saves /workspace after a command or write that changed something in it,
+  // which is anything newer than SAVED, touched as each save starts. One save
+  // runs at a time; calls during it ask for one more check when it finishes.
+  // The case's files are left out, since they are copied in at every start.
   private saving: Promise<void> | null = null;
   private saveAgain = false;
 
   private save(config: SandboxConfig) {
     if (this.saving) return void (this.saveAgain = true);
+    const container = this.container();
     const backups = this.backups(config);
     const run = async () => {
       do {
         this.saveAgain = false;
+        const changed = await container.exec([
+          "sh",
+          "-c",
+          `[ ! -e ${SAVED} ] || [ -n "$(find ${WORKSPACE} -path ${FILES_DIR} -prune -o -newer ${SAVED} -print -quit)" ]`,
+        ]);
+        if ((await changed.output()).exitCode !== 0) continue;
+        await (await container.exec(["touch", SAVED])).output();
         const previous =
           await this.ctx.storage.get<DirectoryBackupRecord>(BACKUP);
-        const record = await backups.backup({
-          dir: WORKSPACE,
-          exclude: [`/${FILES_DIR.slice(WORKSPACE.length + 1)}/`],
-        });
+        const record = await backups
+          .backup({
+            dir: WORKSPACE,
+            exclude: [`/${FILES_DIR.slice(WORKSPACE.length + 1)}/`],
+          })
+          .catch(async (error: unknown) => {
+            await (await container.exec(["rm", "-f", SAVED])).output();
+            throw error;
+          });
         await this.ctx.storage.put(BACKUP, record);
         if (previous) await backups.delete(previous);
       } while (this.saveAgain);
@@ -231,22 +247,29 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     this.ctx.waitUntil(this.saving);
   }
 
-  // Puts the last saved /workspace back in a container that just started.
-  // A save that is gone leaves /workspace as the image has it.
+  // Puts the last saved /workspace back in a container that just started,
+  // then marks it saved. A save that is gone leaves /workspace as the image
+  // has it.
   private async restore(container: Container, config: SandboxConfig) {
     const saved = await this.ctx.storage.get<DirectoryBackupRecord>(BACKUP);
-    if (!saved) return;
-    await (await execWhenUp(container, ["true"], {})).output();
-    try {
-      await this.backups(config).restore(saved);
-    } catch (error) {
-      if (SandboxBackupError.is(error) && error.code === "BACKUP_NOT_FOUND")
-        return void (await this.ctx.storage.delete(BACKUP));
-      await this.destroy();
-      throw new Error(
-        `the sandbox's files were not restored: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    if (saved) {
+      await (await execWhenUp(container, ["true"], {})).output();
+      try {
+        await this.backups(config).restore(saved);
+      } catch (error) {
+        if (
+          !SandboxBackupError.is(error) ||
+          error.code !== "BACKUP_NOT_FOUND"
+        ) {
+          await this.destroy();
+          throw new Error(
+            `the sandbox's files were not restored: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        await this.ctx.storage.delete(BACKUP);
+      }
     }
+    await (await execWhenUp(container, ["touch", SAVED], {})).output();
   }
 
   private watch() {
