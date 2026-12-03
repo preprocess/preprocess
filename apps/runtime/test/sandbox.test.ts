@@ -36,6 +36,10 @@ const runtime = (exports as unknown as { default: unknown }).default as {
   deleteSandboxLayer(organizationId: string, key: string): Promise<boolean>;
 };
 const platform = env.PLATFORM as unknown as {
+  putCaseFile(
+    f: { organizationId: string; caseId: string; fileId: string },
+    text: string,
+  ): Promise<void>;
   sandboxEvents(): Promise<SandboxEvent[]>;
   layerResults(): Promise<
     { deployment: { deploymentId: string }; result: { error?: string } }[]
@@ -222,7 +226,68 @@ const results = (view: CaseView) =>
     .filter((e) => e.kind === "tool.result" && e.data.name === "sandbox_exec")
     .map((e) => e.data);
 
+const strings = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : value && typeof value === "object"
+      ? Object.values(value).flatMap(strings)
+      : [];
+
 describe("sandbox tools in a case", () => {
+  it("gives the first prompt each file's sandbox path and the text of small text files", async () => {
+    const key = {
+      organizationId: "org_sbx",
+      agentId: "agt_sbx",
+      caseId: "case_files",
+    };
+    await platform.putCaseFile({ ...key, fileId: "fil_note" }, "Total: 42 EUR");
+    await platform.putCaseFile(
+      { ...key, fileId: "fil_big" },
+      "never read for the prompt",
+    );
+    const view = await run(key, "Check the totals.", {
+      input: {
+        text: "Check the totals.",
+        files: [
+          {
+            id: "fil_note",
+            name: "note.txt",
+            contentType: "text/plain",
+            size: 13,
+          },
+          {
+            id: "fil_scan",
+            name: "note.txt",
+            contentType: "application/pdf",
+            size: 90_000,
+          },
+          {
+            id: "fil_big",
+            name: "rows.csv",
+            contentType: "text/csv",
+            size: 1_000_000,
+          },
+        ],
+      },
+    });
+    const request = view.capture.find((e) => e.kind === "model.request");
+    const prompt = strings(request?.data.context).find((s) =>
+      s.includes("Files:"),
+    );
+    expect(prompt).toBe(
+      [
+        "Check the totals.",
+        "",
+        "Files:",
+        '<file name="note.txt" path="/workspace/files/note.txt">',
+        "Total: 42 EUR",
+        "</file>",
+        "- note.txt (application/pdf) at /workspace/files/note-2.txt",
+        "- rows.csv (text/csv) at /workspace/files/rows.csv",
+      ].join("\n"),
+    );
+  });
+
   it("destroys the sandbox when the case closes", async () => {
     const key = {
       organizationId: "org_sbx",

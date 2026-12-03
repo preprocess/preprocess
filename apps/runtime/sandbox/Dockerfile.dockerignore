@@ -1,4 +1,5 @@
-# The image copies only layer/ from its context, so changes elsewhere beside
-# the Dockerfile (such as test/) reuse the published images.
+# The image copies only layer/ and files/ from its context, so changes
+# elsewhere beside the Dockerfile (such as test/) reuse the published images.
 *
 !layer/
+!files/

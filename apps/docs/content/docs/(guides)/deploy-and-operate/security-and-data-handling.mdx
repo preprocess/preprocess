@@ -80,6 +80,8 @@ When an agent opts into `sandbox`, each case gets a dedicated Linux container:
   plus declared packages or custom setup layers—never arbitrary untrusted base
   images.
 - Obeys the same outbound HTTP/HTTPS network allowlist as your agent code.
+- Holds read-only copies of its own case's uploaded files in `/workspace/files`,
+  never another case's files, and never secrets.
 
 ## Retention controls
 

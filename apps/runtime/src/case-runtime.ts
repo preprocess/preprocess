@@ -32,6 +32,7 @@ import {
   APPROVAL_TABLES,
   Approvals,
 } from "./approvals.ts";
+import { filePaths, FILES_DIR, inlined } from "./case-files.ts";
 import { agentWorker } from "./dispatch.ts";
 import type {
   CaseEvent,
@@ -789,6 +790,10 @@ export class CaseRuntime extends DurableObject<Env> {
         caseId: meta.caseId,
         network: meta.network,
         sandbox,
+        files: [...filePaths(meta.input.files ?? [])].map(([id, path]) => ({
+          id,
+          path,
+        })),
       });
       return settle({ output, isError: false });
     } catch (error) {
@@ -824,7 +829,7 @@ export class CaseRuntime extends DurableObject<Env> {
       Object.values(sandbox.packages).some((l) => l.length)
         ? " and this agent's packages"
         : ""
-    }, sleeps after ${sandbox.idleTimeoutMinutes} idle minutes and loses its files when it sleeps, so keep work short and read results back before ending your turn.`;
+    }, sleeps after ${sandbox.idleTimeoutMinutes} idle minutes and loses the files you made when it sleeps, so keep work short and read results back before ending your turn. The case's files are in ${FILES_DIR}, read-only, each time it starts; write your own files elsewhere in /workspace.`;
     return [
       defineTool({
         name: "sandbox_exec",
@@ -1386,26 +1391,40 @@ export class CaseRuntime extends DurableObject<Env> {
 
   lifecycle = Lifecycle.install(this).use(this.harness);
 
-  // The case's input for the agent's first run. OCR every file before the
-  // first model call when the agent switched it on; otherwise the agent only
-  // learns the files' names. Null when the spending limit halted the case.
+  // The case's input for the agent's first run. Small text files go in
+  // whole, and OCR reads every other file before the first model call when
+  // the agent switched it on; otherwise the agent learns the files' names,
+  // and with a sandbox their paths. Null when the spending limit halted the
+  // case.
   private async firstPrompt(meta: Meta) {
     const files = meta.input.files ?? [];
     if (files.length === 0) return meta.input.text;
+    const paths = filePaths(files);
     const parts: string[] = [];
     for (const file of files) {
       if (meta.manifest.ocr && this.env.PLATFORM && (await this.overLimit()))
         return null;
-      parts.push(await this.filePart(meta, file));
+      parts.push(await this.filePart(meta, file, paths.get(file.id)!));
     }
     return `${meta.input.text}\n\nFiles:\n${parts.join("\n")}`;
   }
 
-  // One file for a prompt: its text by OCR when the agent switched OCR on,
-  // else its name.
-  private async filePart(meta: Meta, file: CaseFile) {
-    if (!meta.manifest.ocr || !this.env.PLATFORM)
-      return `- ${file.name} (${file.contentType})`;
+  // One file for a prompt: a small text file's text, else its text by OCR
+  // when the agent switched OCR on, else its name. With a sandbox, also its
+  // path there.
+  private async filePart(meta: Meta, file: CaseFile, path: string) {
+    const at = meta.manifest.sandbox ? ` path="${path}"` : "";
+    const named = `- ${file.name} (${file.contentType})${meta.manifest.sandbox ? ` at ${path}` : ""}`;
+    if (inlined(file) && this.env.PLATFORM) {
+      const read = await this.env.PLATFORM.caseFile({
+        organizationId: meta.organizationId,
+        caseId: meta.eval?.sourceCaseId ?? meta.caseId,
+        fileId: file.id,
+      }).catch(() => null);
+      if (read)
+        return `<file name="${file.name}"${at}>\n${await new Response(read.body).text()}\n</file>`;
+    }
+    if (!meta.manifest.ocr || !this.env.PLATFORM) return named;
     try {
       const { markdown, pages, costMicroUsd } = await this.env.PLATFORM.ocrFile(
         {
@@ -1419,10 +1438,10 @@ export class CaseRuntime extends DurableObject<Env> {
         pages,
         costMicroUsd,
       });
-      return `<file name="${file.name}">\n${markdown}\n</file>`;
+      return `<file name="${file.name}"${at}>\n${markdown}\n</file>`;
     } catch (error) {
       this.record("ocr", { fileId: file.id, error: String(error) });
-      return `- ${file.name} (${file.contentType}; OCR failed)`;
+      return `${named}; OCR failed`;
     }
   }
 
@@ -1773,7 +1792,9 @@ export class CaseRuntime extends DurableObject<Env> {
       .filter((n) => n.kind === "file.added")
       .map((n) => n.after as CaseFile);
     const addedParts: string[] = [];
-    for (const file of added) addedParts.push(await this.filePart(meta, file));
+    const paths = filePaths([...(meta.input.files ?? []), ...added]);
+    for (const file of added)
+      addedParts.push(await this.filePart(meta, file, paths.get(file.id)!));
     notes = notes.filter((n) => n.kind !== "file.added");
     // Rules accepted or deleted since the last run apply from this one.
     this.save({

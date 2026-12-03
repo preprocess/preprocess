@@ -39,7 +39,7 @@ export type StartCase = CaseKey & {
   settings?: EffectiveSettings;
   input: {
     text: string;
-    files?: { id: string; name: string; contentType: string }[];
+    files?: { id: string; name: string; contentType: string; size?: number }[];
   };
   groups?: GroupRef[];
   // The agent's accepted memory rules (spec 10); an eval run's own snapshot.

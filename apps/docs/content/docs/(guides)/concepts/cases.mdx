@@ -41,9 +41,13 @@ schema.
   `POST /v1/orgs/{org}/files` first and pass their IDs when creating the case.
 - **OCR:** Set `ocr: true` on the agent to extract Markdown from attached PDFs
   and images (PNG, JPEG, or WebP, up to 50 MB and 1,000 pages) before the first
-  turn. Leave `ocr` off for plain text or files your tools parse directly;
-  without OCR, the agent only sees file names and types. Operators can attach
-  more files later for the next rerun.
+  turn. Leave `ocr` off for files your tools parse directly. Operators can
+  attach more files later for the next rerun.
+- **What the agent sees:** text files up to 16 KB (such as plain text, CSV,
+  JSON, XML, YAML or Markdown) go into the prompt whole. Other files appear by
+  name and type, or as OCR text when `ocr` is on. An agent with a
+  [sandbox](/sdk/sandbox) also finds every file, read-only, in
+  `/workspace/files`.
 
 ## Lifecycle statuses
 

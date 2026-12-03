@@ -7,8 +7,9 @@
 // the Outbound entrypoint with the deployment's network rules, the same
 // gateway agent code uses; nothing else leaves it.
 //
-// Files go through the Sandbox SDK's Files, which runs the image's
-// sandbox-shim. The container's awake time is reported through SandboxMeter
+// The case's uploaded files are copied in read-only at /workspace/files on
+// the first call after each start (PRE-211). Files go through the Sandbox
+// SDK's Files, which runs the image's sandbox-shim. The container's awake time is reported through SandboxMeter
 // (@preprocess/sandbox) to the API, which times and bills it.
 
 import { Files } from "@cloudflare/sandbox";
@@ -68,6 +69,7 @@ const USER = "sandbox";
 const UID = "1000:1000";
 const CA = "/etc/cloudflare/certs/cloudflare-containers-ca.crt";
 const BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
+const COPY = "/opt/preprocess/files/copy.sh";
 
 // exec() passes no image environment but PATH, so every process gets these.
 const PROCESS_ENV = {
@@ -94,6 +96,8 @@ export type SandboxConfig = {
   caseId: string;
   network: NetworkRules;
   sandbox: SandboxManifest;
+  // The case's uploaded files and their paths under /workspace/files.
+  files: { id: string; path: string }[];
 };
 
 export type ExecResult = {
@@ -291,6 +295,8 @@ export abstract class CaseSandbox extends DurableObject<Env> {
       startedAt,
     );
     await this.ctx.storage.put("sandbox:startedAt", Date.now());
+    // A started container's disk is new: no case file is in it yet.
+    await this.ctx.storage.delete("files:copied");
     this.log(owner, "sandbox.start", startedAt, woken ? "wake" : "start");
     this.watch();
     try {
@@ -527,11 +533,54 @@ export abstract class CaseSandbox extends DurableObject<Env> {
     return null;
   }
 
+  // Copies in the case's files this container does not have yet (PRE-211):
+  // all of them after a start or wake, and those added to the case since.
+  // copy.sh makes each one read-only. A file the API no longer has is left
+  // out. Calls at the same time copy one after another.
+  private copying: Promise<void> = Promise.resolve();
+
+  private copyFiles(config: SandboxConfig) {
+    const run = this.copying.then(() => this.copyMissing(config));
+    this.copying = run.catch(() => {});
+    return run;
+  }
+
+  private async copyMissing(config: SandboxConfig) {
+    const copied = new Set(
+      (await this.ctx.storage.get<string[]>("files:copied")) ?? [],
+    );
+    const missing = config.files.filter((f) => !copied.has(f.id));
+    if (missing.length === 0) return;
+    const platform = this.env.PLATFORM;
+    if (!platform) throw new Error("case files need the platform");
+    const container = this.container();
+    for (const file of missing) {
+      const read = await platform.caseFile({
+        organizationId: config.organizationId,
+        caseId: config.caseId,
+        fileId: file.id,
+      });
+      if (!read) continue;
+      const process = await execWhenUp(container, [COPY, file.path], {
+        stdin: read.body,
+        stderr: "combined",
+      });
+      const output = await process.output();
+      if (output.exitCode !== 0)
+        throw new Error(
+          `${file.path} was not copied in: ${tail(decoder.decode(output.stdout)).text}`,
+        );
+      copied.add(file.id);
+    }
+    await this.ctx.storage.put("files:copied", [...copied]);
+  }
+
   async exec(
     config: SandboxConfig,
     input: { command: string; cwd?: string; timeoutSeconds?: number },
   ): Promise<ExecResult & { installFailed?: string }> {
     const installFailed = await this.ensure(config);
+    await this.copyFiles(config);
     const container = this.container();
     const seconds = Math.min(
       input.timeoutSeconds ?? EXEC_SECONDS.default,
@@ -567,6 +616,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
 
   async readFile(config: SandboxConfig, path: string) {
     await this.ensure(config);
+    await this.copyFiles(config);
     const response = await new Files(this.container()).readFile(path, {
       cwd: WORKSPACE,
       user: UID,
@@ -581,6 +631,7 @@ export abstract class CaseSandbox extends DurableObject<Env> {
 
   async writeFile(config: SandboxConfig, path: string, content: string) {
     await this.ensure(config);
+    await this.copyFiles(config);
     await new Files(this.container()).writeFile(path, content, {
       cwd: WORKSPACE,
       user: UID,

@@ -1,8 +1,9 @@
 // The API's internal entrypoint for the platform's other Workers. The runtime
 // reports case events here (the API is the one writer of the case index),
-// OCRs a case's files through it (design doc 04), reads the secrets agent
-// code receives when it loads that code (design doc 03) and the
-// organization's model endpoints at case start (design doc 10).
+// OCRs a case's files and reads their bytes through it (design doc 04,
+// PRE-211), reads the secrets agent code receives when it loads that code
+// (design doc 03) and the organization's model endpoints at case start
+// (design doc 10).
 
 import { orgId, withOrg } from "@preprocess/db/client";
 import type { LogRecord } from "@preprocess/logs";
@@ -135,6 +136,17 @@ export class Platform extends WorkerEntrypoint<Env> {
       pages: result.pages.length,
       costMicroUsd: result.costMicroUsd,
     };
+  }
+
+  // A case's own file for its agent's prompt and sandbox (PRE-211); null for a
+  // file of another case or organization.
+  async caseFile(file: {
+    organizationId: string;
+    caseId: string;
+    fileId: string;
+  }) {
+    const { readCaseFile } = await import("./cases.ts");
+    return readCaseFile(this.env, file);
   }
 
   // Asked on every call into agent code: a new version loads a fresh isolate,

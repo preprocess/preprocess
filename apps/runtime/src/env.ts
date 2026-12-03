@@ -121,7 +121,13 @@ export type ProposeResult =
   | { result: "proposed" | "duplicate"; id: string }
   | { result: "refused"; reason: string };
 
-export type CaseFile = { id: string; name: string; contentType: string };
+// size is absent from a case started before PRE-211.
+export type CaseFile = {
+  id: string;
+  name: string;
+  contentType: string;
+  size?: number;
+};
 
 export type StartCase = Deployment & {
   caseId: string;
@@ -238,6 +244,13 @@ export type Platform = {
     organizationId: string;
     fileId: string;
   }): Promise<{ markdown: string; pages: number; costMicroUsd: number }>;
+  // A case's own file (PRE-211): null for a file of another case or
+  // organization.
+  caseFile(file: {
+    organizationId: string;
+    caseId: string;
+    fileId: string;
+  }): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null>;
   // Before a case's sandbox starts or wakes: the size guardrail as it is now,
   // then the spending limit and plan credit (spec 5 and 16a).
   sandboxGate(
