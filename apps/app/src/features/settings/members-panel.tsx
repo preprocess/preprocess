@@ -435,7 +435,10 @@ export function MembersPanel() {
   return (
     <SettingsReveal data={rows} skeleton={<MembersSkeleton />}>
       {(rows) => (
-        <div className="flex flex-col gap-3" data-testid="members-panel">
+        <div
+          className="@container flex flex-col gap-3"
+          data-testid="members-panel"
+        >
           {canManage ? (
             <div className="flex justify-end">
               <Button
@@ -447,7 +450,7 @@ export function MembersPanel() {
             </div>
           ) : null}
           {resendError ? <SettingsError error={resendError} inline /> : null}
-          <div className="hidden sm:block">
+          <div className="hidden @min-[640px]:block">
             <SettingsCard table>
               <Table>
                 <MembersHeader />
@@ -525,7 +528,7 @@ export function MembersPanel() {
               </Table>
             </SettingsCard>
           </div>
-          <SettingsRows className="sm:hidden">
+          <SettingsRows className="@min-[640px]:hidden">
             {rows.map((row) => {
               const self = row.kind === "member" && row.userId === user?.id;
               const name = row.kind === "member" ? row.name : row.email;

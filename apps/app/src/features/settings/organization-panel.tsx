@@ -364,9 +364,10 @@ export function OrganizationDetailsPanel() {
 
   return (
     <SettingsRows>
-      <SettingsRow label="Organization ID">
-        <InputCopy value={current.id} />
-      </SettingsRow>
+      <SettingsRow
+        label="Organization ID"
+        value={<InputCopy value={current.id} />}
+      />
     </SettingsRows>
   );
 }
