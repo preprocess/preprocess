@@ -67,12 +67,12 @@ export function Pre({ title, ...props }: ComponentProps<"pre">) {
             </div>
           ) : (
             <div className="absolute top-0 right-1.5 z-2 flex h-12 items-center">
-              <CopyCode className="bg-surface-1" />
+              <CopyCode className="bg-surface-2" />
             </div>
           )
         }
         allowCopy={false}
-        className="docs-codeblock my-0 rounded-2xl border-0 bg-surface-1 shadow-[inset_0_0_0_1px_var(--border)]"
+        className="docs-codeblock my-0 rounded-2xl border-0 bg-surface-2"
         icon={title ? <FileText className="shrink-0" size={14} /> : undefined}
         title={title}
         viewportProps={{

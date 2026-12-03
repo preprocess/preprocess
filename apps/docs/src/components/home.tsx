@@ -1,23 +1,27 @@
 import { Button } from "@preprocess/ui/components/button";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import {
+  ArrowRight,
+  Braces,
   Check,
   ChevronDown,
-  ChevronRight,
+  Code,
   Copy,
+  Plug,
+  Terminal,
 } from "@preprocess/ui/lib/icons";
-import { spring } from "@preprocess/ui/lib/springs";
 import { typeClass } from "@preprocess/ui/lib/type-scale";
 import { cn } from "@preprocess/ui/lib/utils";
-import { motion } from "motion/react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
+import { CopyPage } from "./copy-page";
 import { PageLink } from "./page-tree";
 import { useAgentPrompt } from "@/lib/use-agent-prompt";
 
 const medium = { fontVariationSettings: fontWeights.medium };
 
-// The home page's opening: an eyebrow, the headline and the lede.
+// The home page's opening: an eyebrow, the headline and the lede. Where the
+// right column is folded away, Copy page is an icon beside the eyebrow.
 export function Hero({
   title,
   children,
@@ -27,17 +31,22 @@ export function Hero({
 }) {
   return (
     <header>
-      <p className={cn(typeClass("caption"), "text-muted-foreground")}>
-        Overview
-      </p>
+      <div className="flex h-8 items-center justify-between">
+        <p className={cn(typeClass("caption"), "text-muted-foreground")}>
+          Overview
+        </p>
+        <div className="xl:hidden">
+          <CopyPage icon />
+        </div>
+      </div>
       <h1
-        className="mt-3 text-[32px] leading-[38px] tracking-[-0.03em] text-foreground sm:text-[48px] sm:leading-[56px]"
+        className="mt-3 text-[28px] leading-[34px] tracking-[-0.03em] text-foreground sm:text-[40px] sm:leading-[48px] lg:mt-8"
         data-page-title
         style={medium}
       >
         {title}
       </h1>
-      <div className="mt-4 max-w-[700px] text-[15px] leading-6 text-muted-foreground sm:mt-5 sm:text-[17px] sm:leading-7">
+      <div className="mt-3 text-[15px] leading-6 text-muted-foreground sm:mt-4 sm:text-[17px] sm:leading-7">
         {children}
       </div>
     </header>
@@ -49,46 +58,7 @@ export function Highlight({ children }: { children: ReactNode }) {
   return <span className="docs-highlight">{children}</span>;
 }
 
-export function ArtCards({ children }: { children: ReactNode }) {
-  return (
-    <div className="mt-16 grid gap-8 sm:grid-cols-2 sm:gap-x-6 sm:gap-y-10">
-      {children}
-    </div>
-  );
-}
-
 const pearl = (alpha: number) => `rgb(251 247 240 / ${alpha})`;
-
-// Hairline circles around one point, fading outwards.
-function Rings({
-  x,
-  y,
-  diameters,
-  from,
-  to,
-}: {
-  x: string;
-  y: string;
-  diameters: number[];
-  from: number;
-  to: number;
-}) {
-  return diameters.map((diameter, index) => (
-    <span
-      className="home-ring"
-      key={diameter}
-      style={{
-        left: x,
-        top: y,
-        width: `${diameter}cqmin`,
-        height: `${diameter}cqmin`,
-        borderColor: pearl(
-          from + ((to - from) * index) / (diameters.length - 1),
-        ),
-      }}
-    />
-  ));
-}
 
 const tiles = [
   { left: "20%", top: "30%" },
@@ -130,132 +100,68 @@ function SdkArt() {
   );
 }
 
-// The command, with the cursor after it.
-function CliArt() {
+// The home page's list of ways in: the slate art, then the tools as rows.
+export function ArtCards({ children }: { children: ReactNode }) {
   return (
     <>
-      <Rings
-        diameters={[60, 72, 84, 96, 108, 120, 132, 144, 156, 168]}
-        from={0.09}
-        to={0.02}
-        x="8cqw"
-        y="110cqh"
-      />
-      <span className="home-command">
-        <span className="home-prompt">$</span> preprocess deploy
-        <span className="home-cursor" />
-      </span>
-    </>
-  );
-}
-
-const orbRings = [18, 32, 46, 60, 74, 88];
-
-// A client and a server, linked.
-function McpArt() {
-  return (
-    <>
-      <Rings diameters={orbRings} from={0.12} to={0.02} x="30%" y="58%" />
-      <Rings diameters={orbRings} from={0.12} to={0.02} x="70%" y="58%" />
-      <span className="home-link" />
-      <span className="home-orb" style={{ left: "30%" }} />
-      <span className="home-orb" style={{ left: "70%" }} />
-    </>
-  );
-}
-
-const endpoints = [
-  ["GET", "/orgs/{org}/members"],
-  ["GET", "/orgs/{org}/plan"],
-  ["GET", "/orgs/{org}/audit-events/{id}"],
-  ["DELETE", "/orgs/{org}/groups/{group}/members/{user}"],
-  ["DELETE", "/orgs/{org}/agents/{agent}/grants/{group}"],
-  ["GET", "/orgs/{org}/cases/{id}"],
-];
-const lit = 2;
-
-// The endpoint index, one row lit.
-function ApiArt() {
-  return (
-    <>
-      <div className="home-endpoints">
-        {endpoints.map(([method, path], index) => (
-          <div
-            className={cn(
-              "home-endpoint",
-              index === lit && "home-endpoint-lit",
-            )}
-            key={path}
-            style={
-              {
-                "--row":
-                  index === lit
-                    ? 0.95
-                    : Math.max(0.12, 0.5 - 0.14 * Math.abs(index - lit)),
-              } as CSSProperties
-            }
-          >
-            <span className="home-method">{method}</span>
-            {path}
-          </div>
-        ))}
+      <div aria-hidden className="home-art mt-10 lg:mt-12">
+        <SdkArt />
       </div>
-      <span className="home-crop" />
+      <section className="mt-14">
+        <h2
+          className={cn(typeClass("title"), "text-foreground")}
+          id="start-building"
+          style={medium}
+        >
+          Start building
+        </h2>
+        <div className="mt-2">{children}</div>
+      </section>
     </>
   );
 }
 
-const arts = { sdk: SdkArt, cli: CliArt, mcp: McpArt, api: ApiArt };
+const rowIcons = { sdk: Code, cli: Terminal, mcp: Plug, api: Braces };
 
-// A link to one of the four tools: its slate art, then its title, what it
-// covers and, optionally, the command that starts it.
+// A link to one of the four tools: an icon tile, its title, what it covers
+// and an arrow, with a hairline between rows.
 export function ArtCard({
   title,
   description,
   href,
   art,
-  hint,
 }: {
   title: string;
   description: string;
   href: string;
-  art: keyof typeof arts;
+  art: keyof typeof rowIcons;
   hint?: string;
 }) {
-  const Art = arts[art];
+  const Icon = rowIcons[art];
   return (
-    <motion.div animate="rest" initial="rest" whileHover="hover">
-      <PageLink className="flex flex-col gap-4" url={href}>
-        <div aria-hidden className="home-art">
-          <Art />
-        </div>
-        <span className="flex flex-col gap-1 px-1">
-          <span className="flex items-center gap-2">
-            <span
-              className={cn(typeClass("subtitle"), "flex-1 text-foreground")}
-              style={medium}
-            >
-              {title}
-            </span>
-            <motion.span
-              className="text-muted-foreground"
-              transition={spring.fast}
-              variants={{ rest: { x: 0 }, hover: { x: 2 } }}
-            >
-              <ChevronRight size={16} />
-            </motion.span>
-          </span>
-          <span className={cn(typeClass("caption"), "text-muted-foreground")}>
-            {description}
-          </span>
-          {hint ? (
-            <span className="mt-1 truncate font-mono text-[12px] leading-4 text-muted-foreground">
-              {hint}
-            </span>
-          ) : null}
+    <PageLink
+      className="group flex items-center gap-4 py-4 shadow-[inset_0_-1px_0_var(--border)] last:shadow-none sm:py-5"
+      url={href}
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-foreground shadow-[inset_0_0_0_1px_var(--border)]">
+        <Icon size={18} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          className={cn(typeClass("subtitle"), "text-foreground")}
+          style={medium}
+        >
+          {title}
         </span>
-      </PageLink>
-    </motion.div>
+        <span className={cn(typeClass("body"), "text-muted-foreground")}>
+          {description}
+        </span>
+      </span>
+      <ArrowRight
+        className="shrink-0 text-foreground transition-transform duration-150 group-hover:translate-x-0.5"
+        size={16}
+      />
+    </PageLink>
   );
 }
 
@@ -326,7 +232,7 @@ export function PromptBlock({
 }) {
   const prompt = useAgentPrompt("sdk");
   return (
-    <section className="mt-14 rounded-3xl bg-surface-3 p-5 shadow-[inset_0_0_0_1px_var(--border)] sm:mt-22 sm:p-7">
+    <section className="mt-14 rounded-3xl bg-surface-2 p-5 sm:mt-22 sm:p-7">
       <div className="flex flex-col items-start gap-4 sm:flex-row sm:justify-between">
         <div>
           <h2
@@ -348,7 +254,7 @@ export function PromptBlock({
           {prompt.copied ? "Copied" : "Copy prompt"}
         </Button>
       </div>
-      <div className="mt-5 overflow-hidden rounded-2xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--border)]">
+      <div className="mt-5 overflow-hidden rounded-2xl bg-surface-1 shadow-[inset_0_0_0_1px_var(--border)]">
         <div
           className={cn(
             typeClass("caption"),
@@ -368,7 +274,7 @@ export function PromptBlock({
             {prompt.text}
           </pre>
           {prompt.expanded ? null : (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent to-surface-2" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent to-surface-1" />
           )}
           <div
             className={cn(

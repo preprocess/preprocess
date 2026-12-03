@@ -1,31 +1,23 @@
+import { Button } from "@preprocess/ui/components/button";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
-import { ChevronLeftIcon, ChevronRight } from "@preprocess/ui/lib/icons";
+import {
+  ArrowRight,
+  ChevronLeftIcon,
+  Pencil,
+  ThumbsDown,
+  ThumbsUp,
+} from "@preprocess/ui/lib/icons";
 import { typeClass } from "@preprocess/ui/lib/type-scale";
 import { cn } from "@preprocess/ui/lib/utils";
 import * as PageTree from "fumadocs-core/page-tree";
 import { useTOCItems } from "fumadocs-ui/components/toc";
-import type { ReactNode } from "react";
+import { use, useState, type ReactNode } from "react";
 
-import { OnThisPage } from "./docs-toc";
-import { crumbsFor, PageLink, pageLabel, sectionFor } from "./page-tree";
-
-// Below lg the breadcrumb is one eyebrow line over the title: the page's
-// ancestors, or the section itself on its landing page.
-function Eyebrow({ tree, url }: { tree: PageTree.Root; url: string }) {
-  const crumbs = crumbsFor(tree, url);
-  const ancestors = crumbs.length > 1 ? crumbs.slice(0, -1) : crumbs;
-  return (
-    <p
-      className={cn(
-        typeClass("caption"),
-        "mb-2 text-muted-foreground lg:hidden",
-      )}
-      style={{ fontVariationSettings: fontWeights.medium }}
-    >
-      {ancestors.map((crumb) => crumb.label).join(" / ")}
-    </p>
-  );
-}
+import { CopyPage } from "./copy-page";
+import { DocsContext } from "./docs-context";
+import { FoldedToc, RightColumn } from "./docs-toc";
+import { PageLink, pageLabel, sectionFor, textOf } from "./page-tree";
+import { SiteFooter } from "./site-footer";
 
 function Neighbours({ tree, url }: { tree: PageTree.Root; url: string }) {
   const { previous, next } = PageTree.findNeighbour(tree, url);
@@ -35,10 +27,13 @@ function Neighbours({ tree, url }: { tree: PageTree.Root; url: string }) {
     <PageLink
       className={cn(
         "flex items-center gap-3 rounded-2xl px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--border)] transition-colors hover:bg-hover",
-        forward ? "sm:col-start-2" : "flex-row-reverse text-right",
+        forward ? "sm:col-start-2" : "",
       )}
       url={page.url}
     >
+      {forward ? null : (
+        <ChevronLeftIcon className="shrink-0 text-muted-foreground" size={16} />
+      )}
       <span
         className={cn(
           "flex min-w-0 flex-1 flex-col",
@@ -59,50 +54,75 @@ function Neighbours({ tree, url }: { tree: PageTree.Root; url: string }) {
         </span>
       </span>
       {forward ? (
-        <ChevronRight className="shrink-0 text-muted-foreground" size={16} />
-      ) : (
-        <ChevronLeftIcon className="shrink-0 text-muted-foreground" size={16} />
-      )}
+        <ArrowRight className="shrink-0 text-muted-foreground" size={16} />
+      ) : null}
     </PageLink>
   );
   return (
-    <nav aria-label="Next steps" className="grid gap-3 pt-14 sm:grid-cols-2">
+    <nav aria-label="Next steps" className="grid gap-3 pt-6 sm:grid-cols-2">
       {previous ? card(previous, "Previous", false) : null}
       {next ? card(next, "Next", true) : null}
     </nav>
   );
 }
 
-function PageFooter({ home }: { home: boolean }) {
-  const link = "transition-colors hover:text-foreground";
+// Was this helpful, and a way to suggest an edit on GitHub.
+function Feedback({ editPath }: { editPath?: string }) {
+  const [vote, setVote] = useState<"up" | "down" | null>(null);
+  const pick = (next: "up" | "down") => setVote(vote === next ? null : next);
   return (
-    <footer
+    <div
       className={cn(
-        typeClass("caption"),
-        home ? "mt-18" : "mt-12",
-        "flex items-center justify-between gap-4 border-t border-border py-6 text-muted-foreground",
+        typeClass("body"),
+        "mt-16 flex items-center justify-between gap-4 text-muted-foreground",
       )}
     >
-      <span>Preprocess, Inc.</span>
-      <span className="flex items-center gap-4">
-        <a className={link} href="https://www.preprocess.com">
-          preprocess.com
+      <div className="flex items-center gap-1">
+        <span className="mr-1">Was this helpful?</span>
+        <Button
+          aria-label="Yes"
+          aria-pressed={vote === "up"}
+          className={cn(vote === "up" && "text-foreground")}
+          onClick={() => pick("up")}
+          size="icon-compact"
+          variant="ghost"
+        >
+          <ThumbsUp size={16} />
+        </Button>
+        <Button
+          aria-label="No"
+          aria-pressed={vote === "down"}
+          className={cn(vote === "down" && "text-foreground")}
+          onClick={() => pick("down")}
+          size="icon-compact"
+          variant="ghost"
+        >
+          <ThumbsDown size={16} />
+        </Button>
+      </div>
+      {editPath ? (
+        <a
+          className="flex items-center gap-1.5 transition-colors hover:text-foreground"
+          href={`https://github.com/preprocess/preprocess/edit/main/apps/docs/content/docs/${editPath}`}
+          rel="noopener"
+          target="_blank"
+        >
+          <Pencil size={14} />
+          Suggest an edit
         </a>
-        <a className={link} href="https://github.com/preprocess">
-          GitHub
-        </a>
-      </span>
-    </footer>
+      ) : null}
+    </div>
   );
 }
 
-// One docs page as a document: a large title and a lead paragraph, the body
-// in a reading column with the table of contents to its right, and the pages
-// either side of it at the foot. The home page draws its own opening in one
-// wider column; API pages are wide enough for their examples column.
+// One docs page as a document: the section name, a large title and a lead
+// paragraph, the body in a reading column with the right column beside it
+// (below xl it folds into the article), then feedback, the pages either side
+// and the site footer. API pages are wide enough for their examples column.
 export function DocsArticle({
   title,
   description,
+  editPath,
   layout = "guide",
   tree,
   url,
@@ -110,69 +130,81 @@ export function DocsArticle({
 }: {
   title: ReactNode;
   description?: ReactNode;
+  editPath?: string;
   layout?: "home" | "guide" | "api";
   tree: PageTree.Root;
   url: string;
   children: ReactNode;
 }) {
   const toc = useTOCItems();
-  const rail = layout === "guide" && toc.length > 0;
+  const { markdown } = use(DocsContext);
+  const rail = layout !== "api" && (toc.length > 0 || !!markdown);
+  const section = sectionFor(tree, url);
   return (
-    <div className="docs-article @container">
-      <div
-        className={cn(
-          "mx-auto flex w-full justify-center gap-16 px-5 pb-8 lg:pb-24",
-          layout === "home" ? "pt-4 lg:px-12 lg:pt-10" : "pt-5 lg:pt-6",
-          layout === "api" ? "lg:px-10" : "lg:px-12",
-        )}
-      >
-        <article
+    <>
+      <div className="docs-article @container">
+        <div
           className={cn(
-            "w-full min-w-0",
-            layout === "home"
-              ? "max-w-[880px]"
-              : layout === "api"
-                ? "max-w-[1048px]"
-                : "max-w-[680px]",
+            "flex w-full gap-8 px-5 pt-4 pb-8 lg:pt-12 lg:pb-16",
+            layout === "api" ? "lg:px-10" : "lg:pr-12 lg:pl-16",
           )}
         >
-          {layout === "home" ? (
-            children
-          ) : (
-            <>
-              <Eyebrow tree={tree} url={url} />
-              <h1
-                className={cn(
-                  typeClass("display"),
-                  "tracking-[-0.03em] text-foreground",
-                )}
-                data-page-title
-                style={{ fontVariationSettings: fontWeights.medium }}
-              >
-                {title}
-              </h1>
-              {description ? (
-                <p
+          <article
+            className={cn(
+              "w-full min-w-0",
+              layout === "api" ? "mx-auto max-w-[1048px]" : "max-w-[680px]",
+            )}
+          >
+            {layout === "home" ? (
+              children
+            ) : (
+              <>
+                <div className="flex h-8 items-center justify-between">
+                  <p
+                    className={cn(
+                      typeClass("caption"),
+                      "text-muted-foreground",
+                    )}
+                    style={{ fontVariationSettings: fontWeights.medium }}
+                  >
+                    {section ? textOf(section.name) : null}
+                  </p>
+                  {layout === "guide" ? (
+                    <div className="xl:hidden">
+                      <CopyPage icon />
+                    </div>
+                  ) : null}
+                </div>
+                <h1
                   className={cn(
-                    typeClass("title"),
-                    "mt-3 text-muted-foreground",
+                    typeClass("display"),
+                    "mt-3 tracking-[-0.03em] text-foreground lg:mt-8",
                   )}
+                  data-page-title
+                  style={{ fontVariationSettings: fontWeights.medium }}
                 >
-                  {description}
-                </p>
-              ) : null}
-              <div className="typeset docs-prose mt-8">{children}</div>
-              <Neighbours tree={tree} url={url} />
-            </>
-          )}
-          <PageFooter home={layout === "home"} />
-        </article>
-        {rail ? (
-          <aside className="docs-app-step sticky top-6 mt-2 hidden max-h-[calc(100svh-8rem)] w-[200px] shrink-0 self-start xl:flex">
-            <OnThisPage />
-          </aside>
-        ) : null}
+                  {title}
+                </h1>
+                {description ? (
+                  <p className="mt-3 text-[15px] leading-6 text-muted-foreground sm:mt-4 sm:text-[17px] sm:leading-7">
+                    {description}
+                  </p>
+                ) : null}
+                {layout === "guide" && toc.length > 0 ? <FoldedToc /> : null}
+                <div className="typeset docs-prose mt-8">{children}</div>
+              </>
+            )}
+            <Feedback editPath={editPath} />
+            <Neighbours tree={tree} url={url} />
+          </article>
+          {rail ? (
+            <aside className="docs-app-step sticky top-12 hidden max-h-[calc(100svh-10rem)] w-[200px] shrink-0 self-start xl:block">
+              <RightColumn />
+            </aside>
+          ) : null}
+        </div>
       </div>
-    </div>
+      <SiteFooter />
+    </>
   );
 }

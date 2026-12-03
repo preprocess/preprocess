@@ -243,7 +243,7 @@ function Canvas({
                 "absolute -translate-y-1/2 whitespace-nowrap",
                 label.anchor === "center" && "-translate-x-1/2",
                 label.anchor === "right" && "-translate-x-full",
-                label.onLine && "bg-surface-1 px-1.5",
+                label.onLine && "bg-surface-2 px-1.5",
               )}
               key={`l${index}`}
               style={{ left: label.x, top: label.y }}
@@ -299,7 +299,7 @@ export function DiagramFrame({
   return (
     <figure
       aria-label={label}
-      className="diagram not-typeset @container my-6 overflow-hidden rounded-2xl bg-surface-1 shadow-[inset_0_0_0_1px_var(--border)]"
+      className="diagram not-typeset @container my-6 overflow-hidden rounded-2xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--border)]"
       role="group"
     >
       <Canvas

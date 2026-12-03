@@ -1,11 +1,5 @@
 import { Button } from "@preprocess/ui/components/button";
 import {
-  DropdownContent,
-  DropdownMenu,
-  DropdownTrigger,
-} from "@preprocess/ui/components/dropdown";
-import { MenuItem } from "@preprocess/ui/components/menu-item";
-import {
   CommandMenu,
   CommandMenuDialog,
   CommandMenuEmpty,
@@ -26,9 +20,7 @@ import {
 import {
   Sidebar,
   SidebarGroup,
-  SidebarFooter,
   SidebarGroupLabel,
-  SidebarHeader,
   SidebarInset,
   SidebarProvider,
 } from "@preprocess/ui/components/sidebar";
@@ -41,32 +33,20 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from "@preprocess/ui/components/sidebar-menu";
-import { useTouchPrimary } from "@preprocess/ui/hooks/use-touch-primary";
+import { Tabs, TabsItem } from "@preprocess/ui/components/tabs";
 import { fontWeights } from "@preprocess/ui/lib/font-weight";
 import {
-  Activity,
   ArrowUpRight,
-  BookOpen,
   Braces,
-  Check,
   ChevronRight,
-  ChevronsUpDown,
-  Code,
-  Copy,
   FileText,
   Hash,
-  Headset,
-  Home,
   Menu,
-  Moon,
   Search,
-  Sun,
-  Terminal,
   TextAlignStart,
   X,
 } from "@preprocess/ui/lib/icons";
 import { ShapeProvider } from "@preprocess/ui/lib/shape-context";
-import { spring } from "@preprocess/ui/lib/springs";
 import { SurfaceProvider } from "@preprocess/ui/lib/surface-context";
 import { typeClass } from "@preprocess/ui/lib/type-scale";
 import { cn } from "@preprocess/ui/lib/utils";
@@ -76,23 +56,18 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import type { TOCItemType } from "fumadocs-core/toc";
 import type * as PageTree from "fumadocs-core/page-tree";
 import { TOCProvider } from "fumadocs-ui/components/toc";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useTheme } from "next-themes";
 import {
   Fragment,
   useEffect,
-  useId,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
-  type RefObject,
 } from "react";
 
+import { DocsContext } from "./docs-context";
 import {
   contains,
-  crumbsFor,
   firstPage,
   folderPages,
   PageLink,
@@ -102,24 +77,13 @@ import {
   sectionsOf,
   textOf,
 } from "./page-tree";
-
-import { MobileContents, OnThisPagePopover } from "./docs-toc";
+import { ThemeTabs } from "./site-footer";
 import { Wordmark } from "./wordmark";
 
-// The docs use the app's own shell: a sidebar on the surface-1 chrome and the
-// page on an inset surface-2 panel. Fumadocs supplies the page tree and the
-// search index.
-
-// Each section by its first page's URL.
-const sectionIcons: Record<string, typeof Home> = {
-  "/": BookOpen,
-  "/sdk": Code,
-  "/cli": Terminal,
-  "/api": Braces,
-};
-
-const sectionIcon = (section: PageTree.Folder) =>
-  sectionIcons[firstPage(section) ?? ""] ?? BookOpen;
+// The docs sit on one surface: the page, top bar, sidebar and footer are all
+// surface-1, and structure comes from spacing and hairlines. The sections
+// are kit Tabs in the top bar; below lg they take a row under it. Fumadocs
+// supplies the page tree and the search index.
 
 // Sections whose anchors became pages of their own. The server never sees a
 // hash, so the page redirects old links once it loads.
@@ -233,9 +197,8 @@ function FolderRow({
   );
 }
 
-// One section's pages: its first page with the section's icon, then its
-// pages and folders, in groups under the labels the section's separators
-// name.
+// One section's pages: its first page, then its pages and folders, in
+// groups under the quiet labels the section's separators name.
 function SectionRows({
   pathname,
   section,
@@ -243,7 +206,6 @@ function SectionRows({
   pathname: string;
   section: PageTree.Folder;
 }) {
-  const first = firstPage(section);
   const groups: { label?: string; nodes: PageTree.Node[] }[] = [
     { nodes: section.index ? [section.index] : [] },
   ];
@@ -263,13 +225,6 @@ function SectionRows({
           node.type === "page" ? (
             <SidebarMenuItem key={node.url}>
               <SidebarMenuButton
-                icon={
-                  node.url === first
-                    ? first === "/api"
-                      ? Braces
-                      : Home
-                    : undefined
-                }
                 isActive={node.url === pathname}
                 render={<PageLink url={node.url} />}
               >
@@ -283,13 +238,12 @@ function SectionRows({
       </SidebarMenu>
     );
     return group.label ? (
-      <SidebarGroup className="px-0 pt-6" key={index}>
+      <SidebarGroup className="px-0 pt-4" key={index}>
         <SidebarGroupLabel
           className={cn(
             typeClass("caption"),
-            "h-auto px-2 pb-1.5 text-foreground",
+            "h-auto px-2 pb-1.5 text-muted-foreground",
           )}
-          style={{ fontVariationSettings: fontWeights.semibold }}
         >
           {group.label}
         </SidebarGroupLabel>
@@ -315,7 +269,7 @@ function SearchTrigger({ onOpen }: { onOpen: () => void }) {
     <button
       className={cn(
         typeClass("body"),
-        "flex h-9 w-full items-center gap-2 rounded-[10px] bg-surface-2 pr-1.5 pl-2.5 text-muted-foreground shadow-surface-2 transition-colors hover:text-foreground",
+        "flex h-9 w-full items-center gap-2 rounded-full pr-2 pl-3 text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] transition-colors hover:text-foreground",
       )}
       onClick={onOpen}
       type="button"
@@ -327,160 +281,12 @@ function SearchTrigger({ onOpen }: { onOpen: () => void }) {
       <kbd
         className={cn(
           typeClass("micro"),
-          "flex h-5 items-center rounded-md bg-surface-1 px-1.5 font-sans text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]",
+          "flex h-5 items-center rounded-md bg-surface-2 px-1.5 font-sans text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]",
         )}
       >
         {shortcut}
       </kbd>
     </button>
-  );
-}
-
-// The docs' sections as one menu under search. The trigger names the
-// section you are in; picking another opens its first page. In the mobile
-// menu the trigger and rows take the 44px touch height.
-function SectionSwitch({
-  touch = false,
-  tree,
-}: {
-  touch?: boolean;
-  tree: PageTree.Root;
-}) {
-  const router = useRouter();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const labelId = useId();
-  const sections = sectionsOf(tree);
-  const current = sectionFor(tree, pathname);
-  if (!current) return null;
-  const Icon = sectionIcon(current);
-  return (
-    <DropdownMenu>
-      <DropdownTrigger
-        aria-labelledby={`${labelId}-name ${labelId}-value`}
-        className={cn(
-          typeClass("body"),
-          "flex w-full shrink-0 items-center gap-2 rounded-[10px] px-2.5 text-foreground shadow-[inset_0_0_0_1px_var(--input)] outline-none transition-colors focus-visible:shadow-[inset_0_0_0_1px_var(--input),0_0_0_2px_var(--focus-ring,#6B97FF)] data-[popup-open]:bg-active",
-          touch ? "h-11 text-[15px]" : "h-9",
-        )}
-      >
-        <span className="sr-only" id={`${labelId}-name`}>
-          Docs section
-        </span>
-        <Icon className="shrink-0" size={16} />
-        <span
-          className="min-w-0 flex-1 truncate text-left"
-          id={`${labelId}-value`}
-          style={{ fontVariationSettings: fontWeights.medium }}
-        >
-          {textOf(current.name)}
-        </span>
-        <ChevronsUpDown className="shrink-0 text-muted-foreground" size={14} />
-      </DropdownTrigger>
-      <DropdownContent
-        checkedIndex={sections.indexOf(current)}
-        className={cn(
-          "w-[var(--anchor-width)]",
-          touch &&
-            "[&_[data-fluid-hover-index]]:h-11 [&_[data-fluid-hover-index]]:text-[15px]",
-        )}
-      >
-        {sections.map((section, index) => (
-          <MenuItem
-            checked={section === current}
-            icon={sectionIcon(section)}
-            index={index}
-            key={index}
-            label={textOf(section.name)}
-            onSelect={() => {
-              const url = firstPage(section);
-              if (url) void router.navigate({ href: url });
-            }}
-          />
-        ))}
-      </DropdownContent>
-    </DropdownMenu>
-  );
-}
-
-// Light or dark, one icon button as www.preprocess.com has it. The system
-// theme applies until the person picks one. Both icons render and the
-// .dark class picks one, so the icon is right before hydration; the label
-// follows the theme once it is known.
-function ThemeToggle({
-  className,
-  variant = "ghost",
-}: {
-  className?: string;
-  variant?: "ghost" | "tertiary";
-}) {
-  const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const isDark = mounted && resolvedTheme === "dark";
-  const nextTheme = isDark ? "light" : "dark";
-  return (
-    <Button
-      aria-label={`Switch to ${nextTheme} mode`}
-      aria-pressed={isDark}
-      className={cn("text-muted-foreground hover:text-foreground", className)}
-      onClick={() => setTheme(nextTheme)}
-      size="icon-sm"
-      title={`Switch to ${nextTheme} mode`}
-      type="button"
-      variant={variant}
-    >
-      <Moon aria-hidden className="dark:hidden" />
-      <Sun aria-hidden className="hidden dark:block" />
-    </Button>
-  );
-}
-
-const supportHref = "mailto:support@preprocess.com";
-
-// Support by email, beside GitHub and the theme.
-function SupportLink({
-  className,
-  variant = "ghost",
-}: {
-  className?: string;
-  variant?: "ghost" | "tertiary";
-}) {
-  return (
-    <Button
-      aria-label="Support"
-      className={cn("text-muted-foreground hover:text-foreground", className)}
-      render={<a href={supportHref} />}
-      size="icon-sm"
-      title="Support"
-      variant={variant}
-    >
-      <Headset aria-hidden />
-    </Button>
-  );
-}
-
-// Our status page, where the install links one.
-function StatusLink({
-  className,
-  url,
-  variant = "ghost",
-}: {
-  className?: string;
-  url: string | null;
-  variant?: "ghost" | "tertiary";
-}) {
-  if (!url) return null;
-  return (
-    <Button
-      aria-label="Status"
-      className={cn("text-muted-foreground hover:text-foreground", className)}
-      render={<a href={url} rel="noopener" target="_blank" />}
-      size="icon-sm"
-      title="Status"
-      variant={variant}
-    >
-      <Activity aria-hidden />
-    </Button>
   );
 }
 
@@ -520,68 +326,98 @@ function GitHubLink({
   );
 }
 
-function OpenApp({ appUrl }: { appUrl: string }) {
+const supportHref = "mailto:support@preprocess.com";
+
+function OpenApp({
+  appUrl,
+  className,
+}: {
+  appUrl: string;
+  className?: string;
+}) {
   return (
-    <Button render={<a href={appUrl} />} trailingIcon={ArrowUpRight}>
+    <Button
+      className={className}
+      render={<a href={appUrl} />}
+      trailingIcon={ArrowUpRight}
+    >
       Open the app
     </Button>
   );
 }
 
-// The sidebar's contents beside the page on wide screens.
-function SidebarBody({
+// The docs' sections as kit Tabs, as shipped: the current one on the floating
+// pill. A tab opens its section's first page.
+function SectionTabs({
+  className,
+  tree,
+}: {
+  className?: string;
+  tree: PageTree.Root;
+}) {
+  const router = useRouter();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const sections = sectionsOf(tree);
+  const current = sectionFor(tree, pathname);
+  return (
+    <Tabs
+      aria-label="Docs sections"
+      className={className}
+      onSelect={(index) => {
+        const url = sections[index] && firstPage(sections[index]);
+        if (url) void router.navigate({ href: url });
+      }}
+      selectedIndex={Math.max(0, current ? sections.indexOf(current) : 0)}
+    >
+      {sections.map((section, index) => (
+        <TabsItem
+          index={index}
+          key={index}
+          label={textOf(section.name)}
+          onFocus={() => {
+            const url = firstPage(section);
+            if (url)
+              void router.preloadRoute({
+                to: "/$",
+                params: { _splat: url.slice(1) },
+              });
+          }}
+          onMouseEnter={() => {
+            const url = firstPage(section);
+            if (url)
+              void router.preloadRoute({
+                to: "/$",
+                params: { _splat: url.slice(1) },
+              });
+          }}
+        />
+      ))}
+    </Tabs>
+  );
+}
+
+// The sidebar beside the page on wide screens: search first, then the
+// current section's pages. The sheet below lg holds the same rows.
+function SidebarRows({
   onSearch,
-  statusUrl,
   tree,
 }: {
   onSearch: () => void;
-  statusUrl: string | null;
   tree: PageTree.Root;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const section = sectionFor(tree, pathname);
-
   return (
     <>
-      <SidebarHeader className="gap-3 px-3 pt-0 pb-3">
-        <PageLink className="flex h-14 items-center gap-2 px-1.5" url="/">
-          <Wordmark />
-          <span
-            className="lockup text-muted-foreground"
-            style={{ fontVariationSettings: fontWeights.normal }}
-          >
-            Docs
-          </span>
-        </PageLink>
+      <div className="shrink-0 px-3 pt-4 pb-2">
         <SearchTrigger onOpen={onSearch} />
-        <SectionSwitch tree={tree} />
-      </SidebarHeader>
-      <ScrollArea className="min-h-0 flex-1" viewportClassName="scroll-fade">
-        <nav
-          aria-label={section ? textOf(section.name) : "Documentation"}
-          className="w-64 pt-2 pr-4 pb-6 pl-3"
-        >
-          {section ? (
-            <SectionRows pathname={pathname} section={section} />
-          ) : null}
-        </nav>
-      </ScrollArea>
-      <ShapeProvider defaultShape="pill">
-        <SidebarFooter className="flex-row items-center gap-1 px-4 pt-3 pb-4">
-          <Button
-            className="mr-auto"
-            leadingIcon={Headset}
-            render={<a href={supportHref} />}
-            size="sm"
-            variant="secondary"
-          >
-            Support
-          </Button>
-          <StatusLink url={statusUrl} />
-          <GitHubLink />
-          <ThemeToggle />
-        </SidebarFooter>
-      </ShapeProvider>
+      </div>
+      <nav
+        aria-label={section ? textOf(section.name) : "Documentation"}
+        className="min-h-0 flex-1 px-3 pt-1 pb-6"
+      >
+        {section ? <SectionRows pathname={pathname} section={section} /> : null}
+      </nav>
     </>
   );
 }
@@ -778,174 +614,109 @@ function DocsSearch({
   );
 }
 
-function Crumbs({ tree }: { tree: PageTree.Root }) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const crumbs = crumbsFor(tree, pathname);
+// Wide screens: the lockup, the section tabs and the way into the app on one
+// bar, with no border under it.
+function TopBar({ appUrl, tree }: { appUrl: string; tree: PageTree.Root }) {
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0">
-      <ol
-        className={cn(typeClass("body"), "flex min-w-0 items-center gap-1.5")}
-      >
-        {crumbs.map((crumb, index) => {
-          const last = index === crumbs.length - 1;
-          return (
-            <Fragment key={index}>
-              {index > 0 ? (
-                <ChevronRight
-                  aria-hidden
-                  className="shrink-0 text-muted-foreground"
-                  size={14}
-                />
-              ) : null}
-              <li className={cn("truncate", last ? "min-w-0" : "shrink-0")}>
-                {last ? (
-                  <span
-                    aria-current="page"
-                    className="text-foreground"
-                    style={{ fontVariationSettings: fontWeights.medium }}
-                  >
-                    {crumb.label}
-                  </span>
-                ) : crumb.url ? (
-                  <PageLink
-                    className="text-muted-foreground transition-colors hover:text-foreground"
-                    url={crumb.url}
-                  >
-                    {crumb.label}
-                  </PageLink>
-                ) : (
-                  <span className="text-muted-foreground">{crumb.label}</span>
-                )}
-              </li>
-            </Fragment>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
-function CopyPage({ markdown }: { markdown: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Button
-      leadingIcon={copied ? Check : Copy}
-      onClick={() => {
-        void navigator.clipboard.writeText(markdown).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-      variant="ghost"
-    >
-      {copied ? "Copied" : "Copy page"}
-    </Button>
-  );
-}
-
-// The panel's top bar on wide screens: where the page sits, and the way into
-// the app. The page dissolves under it through the scroll fade.
-function TopBar({
-  appUrl,
-  markdown,
-  tree,
-}: {
-  appUrl: string;
-  markdown?: string;
-  tree: PageTree.Root;
-}) {
-  return (
-    <header className="hidden h-14 shrink-0 items-center gap-4 pr-2.5 pl-6 lg:flex">
-      <Crumbs tree={tree} />
+    <header className="hidden h-16 shrink-0 items-center gap-4 px-6 lg:flex">
+      <PageLink className="flex w-[200px] shrink-0 items-center" url="/">
+        <Wordmark />
+        <span className="sr-only">Docs</span>
+      </PageLink>
+      <SectionTabs tree={tree} />
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        {markdown ? <CopyPage markdown={markdown} /> : null}
+        <Button
+          className="text-muted-foreground hover:text-foreground"
+          render={<a href={supportHref} />}
+          variant="ghost"
+        >
+          Support
+        </Button>
+        <GitHubLink />
         <OpenApp appUrl={appUrl} />
       </div>
     </header>
   );
 }
 
-// The lockup never truncates: when the bar is too narrow for "Docs" too,
-// "Docs" wraps onto a second line the bar's height hides.
-function Lockup({ onClick }: { onClick?: () => void }) {
-  return (
-    <PageLink
-      className="flex h-[27px] min-w-0 flex-wrap items-center gap-x-1.5 overflow-hidden"
-      onClick={onClick}
-      url="/"
-    >
-      <Wordmark className="shrink-0" />
-      <span
-        className="lockup shrink-0 text-muted-foreground"
-        style={{ fontVariationSettings: fontWeights.normal }}
-      >
-        Docs
-      </span>
-    </PageLink>
-  );
-}
-
-// The bar below lg: the lockup at the left, then search and the menu control
-// at the right edge. The open menu repeats it in place, with the close control
-// where the menu button was.
-function MobileBar({
-  children,
-  className,
+// Below lg: the lockup at the left, then search and the menu control at the
+// right edge, with the section tabs in a row under them.
+function MobileHeader({
+  onMenu,
   onSearch,
-  trigger,
+  tree,
 }: {
-  children: ReactNode;
-  className?: string;
+  onMenu: () => void;
   onSearch: () => void;
-  trigger: ReactNode;
+  tree: PageTree.Root;
 }) {
   return (
-    <header
-      className={cn(
-        "relative z-20 flex h-13 shrink-0 items-center gap-1 bg-surface-2 pr-[11px] pl-5 lg:hidden",
-        className,
-      )}
-    >
-      <div className="min-w-0 flex-1">{children}</div>
-      <Button
-        aria-label="Search documentation"
-        className="shrink-0 text-muted-foreground"
-        onClick={onSearch}
-        size="icon"
-        variant="ghost"
-      >
-        <Search size={18} />
-      </Button>
-      <div className="shrink-0">{trigger}</div>
-    </header>
+    <div className="shrink-0 lg:hidden">
+      <header className="flex h-14 items-center gap-1 pr-[11px] pl-5">
+        <PageLink className="flex min-w-0 flex-1 items-center gap-1.5" url="/">
+          <Wordmark className="shrink-0" />
+          <span
+            className="lockup shrink-0 text-muted-foreground"
+            style={{ fontVariationSettings: fontWeights.normal }}
+          >
+            Docs
+          </span>
+        </PageLink>
+        <Button
+          aria-label="Search documentation"
+          className="shrink-0 text-muted-foreground"
+          onClick={onSearch}
+          size="icon"
+          variant="ghost"
+        >
+          <Search size={18} />
+        </Button>
+        <Button
+          aria-label="Open navigation"
+          className="shrink-0 text-muted-foreground"
+          onClick={onMenu}
+          size="icon"
+          variant="ghost"
+        >
+          <Menu size={18} />
+        </Button>
+      </header>
+      <div className="px-5 pb-2">
+        <SectionTabs tree={tree} />
+      </div>
+    </div>
   );
 }
 
-// Below lg the menu fills the screen under the same bar: the section menu,
-// the section's pages below a divider, then one row at the
-// end of the list: the way into the app, the theme and GitHub.
-function MobileMenu({
+// Below lg the page list opens as a sheet from the right: the lockup and a
+// close control, search, the section's pages, then the theme and the way
+// into the app.
+function MobileSheet({
   appUrl,
   onClose,
   onSearch,
-  statusUrl,
+  open,
   tree,
 }: {
   appUrl: string;
   onClose: () => void;
   onSearch: () => void;
-  statusUrl: string | null;
+  open: boolean;
   tree: PageTree.Root;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const section = sectionFor(tree, pathname);
-
+  useEffect(onClose, [pathname]);
   return (
-    <>
-      <MobileBar
-        className="shadow-[inset_0_-1px_0_var(--border)]"
-        onSearch={onSearch}
-        trigger={
+    <Sheet onOpenChange={(next) => !next && onClose()} open={open}>
+      <SheetContent
+        className="w-full max-w-none gap-0 rounded-l-3xl border-0! bg-surface-1 p-0 text-foreground shadow-surface-5 data-[side=right]:w-[300px] lg:hidden"
+        showCloseButton={false}
+        side="right"
+      >
+        <SheetTitle className="sr-only">Navigation</SheetTitle>
+        <div className="flex h-14 shrink-0 items-center pr-2 pl-4">
+          <Wordmark className="flex-1" />
           <SheetClose
             render={
               <Button
@@ -958,164 +729,43 @@ function MobileMenu({
           >
             <X size={18} />
           </SheetClose>
-        }
-      >
-        <Lockup onClick={onClose} />
-      </MobileBar>
-      <ShapeProvider defaultShape="rounded">
-        <ScrollArea className="min-h-0 flex-1" viewportClassName="scroll-fade">
-          <nav
-            aria-label="Documentation"
-            className="flex flex-col px-3 pt-2 pb-8 [&_[data-sidebar=menu-badge]]:top-3 [&_[data-sidebar=menu-button]]:h-11 [&_[data-sidebar=menu-sub-button]]:h-11"
-            onClickCapture={(event) => {
-              if (event.target instanceof Element && event.target.closest("a"))
-                onClose();
+        </div>
+        <div className="shrink-0 px-3 pb-2">
+          <SearchTrigger
+            onOpen={() => {
+              onClose();
+              onSearch();
             }}
+          />
+        </div>
+        <ShapeProvider defaultShape="rounded">
+          <ScrollArea
+            className="min-h-0 flex-1"
+            viewportClassName="scroll-fade"
           >
-            <SectionSwitch touch tree={tree} />
-            <hr className="mx-2 my-3 h-px border-0 bg-border" />
-            {section ? (
-              <SectionRows pathname={pathname} section={section} />
-            ) : null}
-            <hr className="mx-2 my-3 h-px border-0 bg-border" />
-            <ShapeProvider defaultShape="pill">
-              <div className="flex items-center gap-2 px-2 pt-3">
-                <Button
-                  className="h-11 min-w-0 flex-1 rounded-full"
-                  render={<a href={appUrl} />}
-                  trailingIcon={ArrowUpRight}
-                >
-                  Open the app
-                </Button>
-                <ThemeToggle
-                  className="size-11 rounded-full"
-                  variant="tertiary"
-                />
-                <SupportLink
-                  className="size-11 rounded-full"
-                  variant="tertiary"
-                />
-                <StatusLink
-                  className="size-11 rounded-full"
-                  url={statusUrl}
-                  variant="tertiary"
-                />
-                <GitHubLink
-                  className="size-11 rounded-full"
-                  variant="tertiary"
-                />
-              </div>
-            </ShapeProvider>
-          </nav>
-        </ScrollArea>
-      </ShapeProvider>
-    </>
-  );
-}
-
-// Below lg: one bar that never changes on scroll, and a contents bar that
-// slides in under it once the title has scrolled away.
-function MobileHeader({
-  appUrl,
-  hasToc,
-  onSearch,
-  panel,
-  statusUrl,
-  title,
-  tree,
-}: {
-  appUrl: string;
-  hasToc: boolean;
-  onSearch: () => void;
-  panel: RefObject<HTMLElement | null>;
-  statusUrl: string | null;
-  title?: string;
-  tree: PageTree.Root;
-}) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const [pastTitle, setPastTitle] = useState(false);
-  const reduceMotion = useReducedMotion();
-  useEffect(() => setMenuOpen(false), [pathname]);
-
-  // The header hairline appears once the page scrolls, and the contents bar
-  // slides in under the header once the title has scrolled beneath it.
-  useEffect(() => {
-    const element = panel.current;
-    if (!element) return;
-    setScrolled(false);
-    setPastTitle(false);
-    const onScroll = (event: Event) => {
-      if (!(event.target instanceof HTMLElement)) return;
-      setScrolled(event.target.scrollTop > 0);
-      const title = element.querySelector("[data-page-title]");
-      if (!hasToc || !title) return;
-      const header = element.getBoundingClientRect().top + 52;
-      setPastTitle(title.getBoundingClientRect().bottom < header);
-    };
-    element.addEventListener("scroll", onScroll, { capture: true });
-    return () =>
-      element.removeEventListener("scroll", onScroll, { capture: true });
-  }, [hasToc, panel, pathname]);
-
-  return (
-    <>
-      <MobileBar
-        className={cn(
-          "transition-shadow",
-          scrolled && "shadow-[inset_0_-1px_0_var(--border)]",
-        )}
-        onSearch={onSearch}
-        trigger={
-          <Button
-            aria-label="Open navigation"
-            className="text-muted-foreground"
-            onClick={() => setMenuOpen(true)}
-            size="icon"
-            variant="ghost"
-          >
-            <Menu size={18} />
-          </Button>
-        }
-      >
-        <Lockup />
-      </MobileBar>
-      <AnimatePresence>
-        {hasToc && pastTitle ? (
-          <motion.div
-            animate={{ y: 0, opacity: 1 }}
-            className="absolute inset-x-0 top-13 z-10 bg-surface-2 shadow-[inset_0_-1px_0_var(--border)] lg:hidden"
-            exit={reduceMotion ? { opacity: 0 } : { y: "-100%" }}
-            initial={reduceMotion ? { opacity: 0 } : { y: "-100%" }}
-            transition={reduceMotion ? { duration: 0 } : spring.moderate}
-          >
-            <MobileContents title={title} />
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-      <Sheet onOpenChange={setMenuOpen} open={menuOpen}>
-        <SheetContent
-          className="inset-0 h-svh w-full max-w-none gap-0 rounded-none border-0! bg-surface-2 p-0 text-foreground shadow-none! transition-none lg:hidden"
-          showCloseButton={false}
-          side="top"
-        >
-          <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <SurfaceProvider value={2}>
-            <MobileMenu
-              appUrl={appUrl}
-              onClose={() => setMenuOpen(false)}
-              onSearch={() => {
-                setMenuOpen(false);
-                onSearch();
+            <nav
+              aria-label="Documentation"
+              className="px-3 pt-1 pb-6 [&_[data-sidebar=menu-badge]]:top-3 [&_[data-sidebar=menu-button]]:h-11 [&_[data-sidebar=menu-sub-button]]:h-11"
+              onClickCapture={(event) => {
+                if (
+                  event.target instanceof Element &&
+                  event.target.closest("a")
+                )
+                  onClose();
               }}
-              statusUrl={statusUrl}
-              tree={tree}
-            />
-          </SurfaceProvider>
-        </SheetContent>
-      </Sheet>
-    </>
+            >
+              {section ? (
+                <SectionRows pathname={pathname} section={section} />
+              ) : null}
+            </nav>
+          </ScrollArea>
+        </ShapeProvider>
+        <div className="flex shrink-0 flex-col gap-3 p-3">
+          <ThemeTabs />
+          <OpenApp appUrl={appUrl} className="h-11 w-full rounded-full" />
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -1124,7 +774,6 @@ export function DocsShell({
   appUrl,
   markdown,
   statusUrl,
-  title,
   toc = [],
   children,
 }: {
@@ -1136,16 +785,14 @@ export function DocsShell({
   toc?: TOCItemType[];
   children: ReactNode;
 }) {
-  const panel = useRef<HTMLElement>(null);
   const router = useRouter();
   const location = useRouterState({ select: (s) => s.location });
   useEffect(() => {
     const target = movedAnchors[location.pathname]?.[location.hash];
     if (target) void router.navigate({ href: target, replace: true });
   }, [location.hash, location.pathname, router]);
-  const touch = useTouchPrimary();
-  const headings = useMemo(() => (touch ? [...toc] : toc), [toc, touch]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "k" && (event.metaKey || event.ctrlKey)) {
@@ -1157,55 +804,76 @@ export function DocsShell({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const openSearch = () => setSearchOpen(true);
+  const context = useMemo(
+    () => ({ markdown, statusUrl }),
+    [markdown, statusUrl],
+  );
 
   return (
-    <SidebarProvider
-      className="h-svh"
-      mobileBreakpoint={1024}
-      persist={false}
-      shortcut={null}
-    >
-      <ShapeProvider defaultShape="rounded">
-        <Sidebar rail={false} variant="inset">
-          <SidebarBody
+    <DocsContext value={context}>
+      <SurfaceProvider value={1}>
+        <div className="flex h-svh flex-col bg-surface-1">
+          <TopBar appUrl={appUrl} tree={tree} />
+          <MobileHeader
+            onMenu={() => setMenuOpen(true)}
             onSearch={openSearch}
-            statusUrl={statusUrl}
             tree={tree}
           />
-        </Sidebar>
-      </ShapeProvider>
-      <SidebarInset
-        className="min-h-0 overflow-hidden max-lg:m-0! max-lg:rounded-none! max-lg:bg-surface-2 max-lg:shadow-none!"
-        ref={panel}
-      >
-        <TOCProvider toc={headings}>
-          <SurfaceProvider value={2}>
-            <MobileHeader
-              appUrl={appUrl}
-              hasToc={toc.length > 0}
-              onSearch={openSearch}
-              panel={panel}
-              statusUrl={statusUrl}
-              title={title}
-              tree={tree}
-            />
-            <TopBar appUrl={appUrl} markdown={markdown} tree={tree} />
-            {toc.length > 0 ? <OnThisPagePopover /> : null}
-            <ScrollArea
-              className="min-h-0 flex-1"
-              ref={(root) => {
-                root
-                  ?.querySelector('[data-slot="scroll-area-viewport"]')
-                  ?.setAttribute("data-scroll-restoration-id", "docs-content");
-              }}
-              viewportClassName="scroll-fade"
-            >
-              {children}
-            </ScrollArea>
-          </SurfaceProvider>
-        </TOCProvider>
-      </SidebarInset>
-      <DocsSearch onOpenChange={setSearchOpen} open={searchOpen} tree={tree} />
-    </SidebarProvider>
+          <SidebarProvider
+            className="min-h-0 flex-1"
+            mobileBreakpoint={1024}
+            persist={false}
+            shortcut={null}
+          >
+            <ShapeProvider defaultShape="rounded">
+              <Sidebar
+                bordered={false}
+                className="h-full max-lg:hidden"
+                collapsible="none"
+                rail={false}
+                style={{ width: "16rem" }}
+              >
+                <ScrollArea
+                  className="min-h-0 flex-1"
+                  viewportClassName="scroll-fade"
+                >
+                  <SidebarRows onSearch={openSearch} tree={tree} />
+                </ScrollArea>
+              </Sidebar>
+            </ShapeProvider>
+            <SidebarInset className="min-h-0 bg-surface-1">
+              <TOCProvider toc={toc}>
+                <ScrollArea
+                  className="min-h-0 flex-1"
+                  ref={(root) => {
+                    root
+                      ?.querySelector('[data-slot="scroll-area-viewport"]')
+                      ?.setAttribute(
+                        "data-scroll-restoration-id",
+                        "docs-content",
+                      );
+                  }}
+                  viewportClassName="scroll-fade"
+                >
+                  {children}
+                </ScrollArea>
+              </TOCProvider>
+            </SidebarInset>
+          </SidebarProvider>
+        </div>
+        <MobileSheet
+          appUrl={appUrl}
+          onClose={() => setMenuOpen(false)}
+          onSearch={openSearch}
+          open={menuOpen}
+          tree={tree}
+        />
+        <DocsSearch
+          onOpenChange={setSearchOpen}
+          open={searchOpen}
+          tree={tree}
+        />
+      </SurfaceProvider>
+    </DocsContext>
   );
 }

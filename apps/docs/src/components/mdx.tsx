@@ -82,7 +82,7 @@ function Card({
   const Icon = icon ? cardIcons[icon] : undefined;
   return (
     <PageLink
-      className="relative flex flex-col gap-4 rounded-3xl bg-surface-1 p-5 shadow-[inset_0_0_0_1px_var(--border)] transition-colors duration-80 hover:bg-accent"
+      className="relative flex flex-col gap-4 rounded-3xl bg-surface-2 p-5 transition-colors duration-80 hover:bg-accent"
       url={href}
     >
       <ChevronRight
@@ -90,7 +90,7 @@ function Card({
         size={16}
       />
       {Icon ? (
-        <span className="flex size-9 items-center justify-center rounded-xl bg-surface-2 text-foreground shadow-surface-2">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-surface-1 text-foreground shadow-[inset_0_0_0_1px_var(--border)]">
           <Icon size={18} />
         </span>
       ) : null}
@@ -124,7 +124,7 @@ function Card({
 const callouts = {
   note: {
     icon: InfoIcon,
-    className: "bg-muted",
+    className: "bg-surface-2",
     tone: "text-muted-foreground",
   },
   tip: {
@@ -184,7 +184,7 @@ function AgentPrompt({ name }: { name: keyof typeof agentPrompts }) {
   const { title, text, expanded, setExpanded, copied, copy } =
     useAgentPrompt(name);
   return (
-    <div className="not-typeset docs-app-step overflow-hidden rounded-2xl bg-surface-1 shadow-[inset_0_0_0_1px_var(--border)]">
+    <div className="not-typeset docs-app-step overflow-hidden rounded-2xl bg-surface-2">
       <div className="flex h-12 items-center gap-2 pr-2.5 pl-4 shadow-[inset_0_-1px_0_var(--border)]">
         <OrbitSparkle className="shrink-0 text-muted-foreground" size={16} />
         <span
@@ -225,7 +225,7 @@ function AgentPrompt({ name }: { name: keyof typeof agentPrompts }) {
           {text}
         </pre>
         {expanded ? null : (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-surface-1/70 sm:h-[88px]" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-surface-2/70 sm:h-[88px]" />
         )}
       </div>
       <div className="flex h-11 items-center justify-center">
