@@ -62,11 +62,20 @@ export default defineConfig({
             modules: true,
             compatibilityDate: "2026-07-26",
             serviceBindings: { MODEL: "model-stub" },
-            script: `export default {
-  fetch(request, env) {
+            // A model request that names [fail-once] gets one retryable 503,
+            // so the tests can catch a run in its retry backoff.
+            script: `const failed = new Set();
+export default {
+  async fetch(request, env) {
     const host = new URL(request.url).hostname;
-    if (host === "model-stub.test") return env.MODEL.fetch(request);
-    return new Response("reached " + host);
+    if (host !== "model-stub.test") return new Response("reached " + host);
+    const body = await request.clone().text();
+    const marker = body.match(/\\[fail-once [a-z0-9_]+\\]/)?.[0];
+    if (marker && !failed.has(marker)) {
+      failed.add(marker);
+      return Response.json({ error: "Simulated 503" }, { status: 503 });
+    }
+    return env.MODEL.fetch(request);
   },
 };`,
           },

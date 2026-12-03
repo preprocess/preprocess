@@ -16,7 +16,7 @@ import { runMode } from "@preprocess/runmode";
 import type { Effect, Manifest, ToolResult } from "@preprocess/sdk/protocol";
 import { DEFAULT_MAX_TURNS, PROTOCOL } from "@preprocess/sdk/protocol";
 import { PiHarness, type PiOperationResult } from "agents/harness/pi";
-import { Lifecycle } from "agents/lifecycle";
+import { Lifecycle, type LifecycleJobContext } from "agents/lifecycle";
 
 import {
   CAPTURE_FORMAT,
@@ -1890,16 +1890,20 @@ export class CaseRuntime extends DurableObject<Env> {
     if (!seconds) return;
     meta.deadline = Date.now() + seconds * 1000;
     this.save(meta);
-    await this.ctx.storage.setAlarm(meta.deadline);
+    await this.lifecycle.jobs.push({
+      id: "timeout",
+      fn: "timeout",
+      time: meta.deadline,
+    });
   }
 
-  override async alarm() {
+  // Lifecycle owns the object's one alarm: it drives PiHarness's wake job and
+  // this run deadline from its queue.
+  async onJob({ job }: LifecycleJobContext) {
+    if (job.fn !== "timeout") return;
     const meta = this.meta();
     if (meta?.status !== "running" || meta.deadline === undefined) return;
-    if (Date.now() < meta.deadline) {
-      await this.ctx.storage.setAlarm(meta.deadline);
-      return;
-    }
+    if (Date.now() < meta.deadline) return { rescheduleAt: meta.deadline };
     const seconds = meta.manifest.timeoutSeconds ?? 0;
     const next: Meta = { ...meta, status: "failed", reason: "timeout" };
     delete next.deadline;
