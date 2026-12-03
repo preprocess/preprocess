@@ -15,6 +15,7 @@ import {
   EXPORT_LIMIT_MAX,
   exportable,
   exportPage,
+  captureBody,
   readCaseCapture,
   streamExport,
 } from "../capture.ts";
@@ -119,7 +120,10 @@ export const captureRoutes = new OpenAPIHono<{
     }),
     async (c) => {
       const { id } = c.req.valid("param");
-      return c.json(await readCaseCapture(c.env, c.var, id), 200);
+      const capture = await readCaseCapture(c.env, c.var, id);
+      return c.body(captureBody(capture), 200, {
+        "content-type": "application/json",
+      }) as unknown as ReturnType<typeof c.json<typeof capture, 200>>;
     },
   )
   .openapi(

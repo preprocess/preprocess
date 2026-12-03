@@ -325,7 +325,7 @@ describe("sandbox tools in a case", () => {
       },
     });
     const request = view.capture.find((e) => e.kind === "model.request");
-    const prompt = strings(request?.data.context).find((s) =>
+    const prompt = strings(request?.data.delta).find((s) =>
       s.includes("Files:"),
     );
     expect(prompt).toBe(

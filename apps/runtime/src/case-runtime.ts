@@ -22,7 +22,6 @@ import {
   CAPTURE_FORMAT,
   CAPTURE_VERSION,
   captureKey,
-  expandContexts,
   type CaptureEvent,
   type RunCapture,
   type Usage,
@@ -2211,7 +2210,7 @@ export class CaseRuntime extends DurableObject<Env> {
       ...(meta.answer !== undefined && { answer: meta.answer }),
       ...(meta.reason !== undefined && { reason: meta.reason }),
       usage: this.usage(events),
-      capture: expandContexts(events),
+      capture: events,
       captureKey: captureKey(meta),
     };
   }
