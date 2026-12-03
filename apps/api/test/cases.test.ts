@@ -21,9 +21,12 @@ import { deployments } from "@preprocess/db/schema/deployments";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { createExecutionContext } from "cloudflare:test";
+
 import { recordCaseEvent, startQueuedCase } from "../src/cases.ts";
 import type { Env, Runtime, StartCase, WriteResult } from "../src/env.ts";
 import type { OutboxMessage } from "../src/outbox.ts";
+import { Platform } from "../src/platform.ts";
 import { sweepOutbox } from "../src/outbox.ts";
 import {
   addMember,
@@ -954,6 +957,36 @@ describe("files and OCR", () => {
     ).toBe(404);
   });
 
+  it("hands the runtime a case's own files with their sizes, and no other file (PRE-211)", async () => {
+    const file = await upload("Total: 42", "note.txt", "text/plain");
+    const created = await operator.call<Accepted>(`/v1/orgs/${org}/cases`, {
+      body: { agent: "invoices", text: "Check the total", files: [file.id] },
+    });
+    const caseId = created.body.id;
+    await startQueuedCase(environment, queued.at(-1)!);
+    expect(started.at(-1)?.input.files).toEqual([
+      { id: file.id, name: "note.txt", contentType: "text/plain", size: 9 },
+    ]);
+
+    const platform = new Platform(createExecutionContext(), environment);
+    const read = (organizationId: string, caseId: string, fileId: string) =>
+      platform.caseFile({ organizationId, caseId, fileId });
+    const own = await read(org, caseId, file.id);
+    expect(own?.size).toBe(9);
+    expect(await new Response(own!.body).text()).toBe("Total: 42");
+
+    // Another case's file, a file in no case, and the same ids from another
+    // organization all read as nothing.
+    const other = await operator.call<Accepted>(`/v1/orgs/${org}/cases`, {
+      body: { agent: "invoices", text: "Another case" },
+    });
+    expect(await read(org, other.body.id, file.id)).toBeNull();
+    const loose = await upload("loose", "loose.txt", "text/plain");
+    expect(await read(org, caseId, loose.id)).toBeNull();
+    const elsewhere = await createOrganization(owner, "Files elsewhere");
+    expect(await read(elsewhere, caseId, file.id)).toBeNull();
+  });
+
   it("attaches files to a started case for people who work it, and hands them to the next run", async () => {
     const created = await operator.call<Accepted>(`/v1/orgs/${org}/cases`, {
       body: { agent: "invoices", text: "Invoice 2004" },
@@ -1030,7 +1063,12 @@ describe("files and OCR", () => {
         kind: "file.added",
         path: null,
         before: null,
-        after: { id: file.id, name: "receipt.txt", contentType: "text/plain" },
+        after: {
+          id: file.id,
+          name: "receipt.txt",
+          contentType: "text/plain",
+          size: 7,
+        },
       },
     ]);
   });

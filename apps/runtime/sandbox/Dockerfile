@@ -21,6 +21,8 @@ RUN apt-get update \
 # Custom environments (layer/): build.sh captures one, mount.sh lays it over
 # the preset at start.
 COPY layer/ /opt/preprocess/layer/
+# Case files (files/): copy.sh puts each one in /workspace/files, read-only.
+COPY files/ /opt/preprocess/files/
 WORKDIR /workspace
 CMD ["sleep", "infinity"]
 

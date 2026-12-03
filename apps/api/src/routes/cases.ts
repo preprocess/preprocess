@@ -1357,7 +1357,12 @@ export const caseRoutes = new OpenAPIHono<{
           for (const f of rows)
             await recordReview(tx, c, key.caseId, {
               kind: "file.added",
-              after: { id: f.id, name: f.name, contentType: f.contentType },
+              after: {
+                id: f.id,
+                name: f.name,
+                contentType: f.contentType,
+                size: f.size,
+              },
             });
         return rows;
       });

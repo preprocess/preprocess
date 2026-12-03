@@ -147,7 +147,9 @@ jobs:
 
   # Custom environment layers (apps/runtime/sandbox/layer): builds one in a
   # preset container and checks it mounts back faithfully, on the kernel and
-  # the FUSE path, for the standard and python presets.
+  # the FUSE path, for the standard and python presets. Then case files
+  # (apps/runtime/sandbox/files): copied in byte for byte and read-only to the
+  # sandbox user.
   sandbox-layer:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -158,3 +160,6 @@ jobs:
 
       - name: Test sandbox layers
         run: apps/runtime/sandbox/test/layer.sh
+
+      - name: Test case files in the sandbox
+        run: apps/runtime/sandbox/test/files.sh

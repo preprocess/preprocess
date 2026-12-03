@@ -132,11 +132,24 @@ one cached layer, billed at standard storage GB-month rates while referenced by
 a live deployment. Preset + layer must fit on the chosen size's disk (layers
 over 1 GB deploy with a warning due to startup download time).
 
+## Case files
+
+The case's uploaded files are in `/workspace/files`, read-only, and the prompt
+lists each file's path. A file keeps its name; when two files share a name, the
+later one gets a number (`invoice-2.pdf`).
+
+- The sandbox copies them in before its first command, and again each time it
+  wakes.
+- The agent can read them but can't change, replace or delete them. It writes
+  its own files elsewhere in `/workspace`.
+- Files attached later for a rerun appear on the next sandbox call.
+
 ## Lifecycle, limits, and guardrails
 
 - **Lazy start and idle sleep:** Starts on the first sandbox tool call and
   sleeps after `idleTimeoutMinutes`. **The container filesystem resets when it
-  sleeps**—save durable results to the output schema or external systems.
+  sleeps**—only the case files come back. Save durable results to the output
+  schema or external systems.
 - **Max lifetime:** Up to 2 hours per start; destroyed when the case closes.
 - **Command limits:** `sandbox_exec` defaults to a 120-second timeout (max 600s)
   and returns up to 32,000 trailing characters per stream (`stdout`/`stderr`);
