@@ -161,5 +161,9 @@ jobs:
       - name: Test sandbox layers
         run: apps/runtime/sandbox/test/layer.sh
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
       - name: Test case files in the sandbox
         run: apps/runtime/sandbox/test/files.sh
