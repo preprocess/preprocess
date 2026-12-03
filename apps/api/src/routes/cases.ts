@@ -21,7 +21,7 @@ import {
   reviewEvents,
 } from "@preprocess/db/schema/cases";
 import { deployments } from "@preprocess/db/schema/deployments";
-import { member, user } from "@preprocess/db/schema/auth";
+import { apikey, member, user } from "@preprocess/db/schema/auth";
 import {
   and,
   asc,
@@ -1086,6 +1086,8 @@ export const caseRoutes = new OpenAPIHono<{
       path: "/cases/{id}/messages",
       tags: ["Case room"],
       summary: "Post to the case thread; @group mentions reach the inbox",
+      description:
+        "The agent gets the message under the sender's name. On a running case it joins the current run; on a closed case it starts the next run, which ends with its own status webhook.",
       request: {
         params: CaseParam,
         ...body(z.object({ text: z.string().trim().min(1).max(20_000) })),
@@ -1095,6 +1097,8 @@ export const caseRoutes = new OpenAPIHono<{
           z.object({ id: z.string(), mentioned: z.array(z.string()) }),
           "Posted",
         ),
+        402: error("The organization has reached its spending limit"),
+        409: error("The case is queued or cancelled"),
       },
     }),
     async (c) => {
@@ -1105,9 +1109,33 @@ export const caseRoutes = new OpenAPIHono<{
       );
       if (status === "queued")
         throw new ApiError(409, "case_queued", "The case has not started yet.");
+      if (status === "cancelled")
+        throw new ApiError(409, "case_cancelled", "The case was cancelled.");
+      const { caller } = c.var;
+      // A message on a closed case starts its next run, so it passes the
+      // spend gate first, as a rerun does.
+      const name = await withOrg(c.env, c.var.org, async (tx) => {
+        if (status !== "running") {
+          await refuseOverLimit(tx);
+          await assertCaseModelAllowed(tx, key.caseId);
+        }
+        if (caller.type === "person") {
+          const [person] = await tx
+            .select({ name: user.name })
+            .from(user)
+            .where(eq(user.id, caller.userId));
+          return person?.name ?? "A person";
+        }
+        const [apiKey] = await tx
+          .select({ name: apikey.name })
+          .from(apikey)
+          .where(eq(apikey.id, caller.keyId));
+        return apiKey?.name ? `API key ${apiKey.name}` : "An API key";
+      });
       const posted = await runtime(c).postMessage({
         ...key,
         userId: personId(c),
+        name,
         text: c.req.valid("json").text,
       });
       await withOrg(c.env, c.var.org, (tx) => markOperator(tx, c));

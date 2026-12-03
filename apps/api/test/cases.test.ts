@@ -95,7 +95,10 @@ const runtime: Runtime = {
   confirmAnswer: () => Promise.reject(new Error("unused")),
   acceptSuggestion: () => Promise.reject(new Error("unused")),
   searchOptions: () => Promise.resolve({ items: [] }),
-  postMessage: () => Promise.resolve({ id: "m1", mentioned: [], first: true }),
+  postMessage: (input) => {
+    calls.push({ method: "message", input });
+    return Promise.resolve({ id: "m1", mentioned: [], first: true });
+  },
   decideApproval: (input) => {
     calls.push({ method: "decide", input });
     return Promise.resolve(roomState);
@@ -543,6 +546,23 @@ describe("a started case", () => {
       { groupId: apGroup, message: "Please check the vendor." },
     ]);
 
+    // A reply reaches the agent under the sender's name.
+    const reply = await operator.call(
+      `/v1/orgs/${org}/cases/${caseId}/messages`,
+      { body: { text: "Checked: it is Globex." } },
+    );
+    expect(reply.status).toBe(201);
+    expect(reply.body).toEqual({ id: "m1", mentioned: [] });
+    expect(calls.at(-1)).toMatchObject({
+      method: "message",
+      input: {
+        caseId,
+        userId: operatorId,
+        name: "Omar Tester",
+        text: "Checked: it is Globex.",
+      },
+    });
+
     nextWrite = { result: "conflict", path: "vendor", version: 3 };
     const conflict = await operator.call<{ error: { code: string } }>(
       `/v1/orgs/${org}/cases/${caseId}/answers`,
@@ -653,6 +673,12 @@ describe("a started case", () => {
       `/v1/orgs/${org}/cases/${created.body.id}`,
     );
     expect(status.body.status).toBe("cancelled");
+    const message = await operator.call<{ error: { code: string } }>(
+      `/v1/orgs/${org}/cases/${created.body.id}/messages`,
+      { body: { text: "Still there?" } },
+    );
+    expect(message.status).toBe(409);
+    expect(message.body.error.code).toBe("case_cancelled");
   });
 });
 

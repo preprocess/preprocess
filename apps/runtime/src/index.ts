@@ -115,7 +115,7 @@ export default class Runtime extends WorkerEntrypoint<Env> {
     return runtimeFor(this.env, c).options(c);
   }
 
-  postMessage(c: CaseKey & { userId: string; text: string }) {
+  postMessage(c: CaseKey & { userId: string; name: string; text: string }) {
     return runtimeFor(this.env, c).message(c);
   }
 

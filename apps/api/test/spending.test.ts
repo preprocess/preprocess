@@ -1,6 +1,7 @@
 // The spending-limit guardrail (spec 5, design doc 04): none by default, set
 // only by the Owner, counted per calendar month in UTC, and enforced
-// with 402 spending_limit_reached at case creation, rerun and OCR.
+// with 402 spending_limit_reached at case creation, rerun, a message that
+// starts a closed case's next run, and OCR.
 
 import { orgId, withOrg } from "@preprocess/db/client";
 import { newId } from "@preprocess/db/ids";
@@ -22,7 +23,12 @@ import {
 } from "./helpers.ts";
 
 const reruns: unknown[] = [];
+const messages: unknown[] = [];
 const runtime = {
+  postMessage: (input: unknown) => {
+    messages.push(input);
+    return Promise.resolve({ id: "m1", mentioned: [], first: true });
+  },
   rerun: (input: unknown) => {
     reruns.push(input);
     return Promise.resolve({
@@ -153,7 +159,7 @@ describe("spending limit", () => {
     expect(read.body.limitUsd).toBeNull();
   });
 
-  it("refuses new cases, reruns and OCR with 402 once reached", async () => {
+  it("refuses new cases, reruns, messages that start a run and OCR with 402 once reached", async () => {
     const set = await setLimit(owner, 2.5);
     expect(set.status).toBe(200);
     expect(set.body).toMatchObject({ limitUsd: 2.5, reached: true });
@@ -169,6 +175,14 @@ describe("spending limit", () => {
     expect(rerun.status).toBe(402);
     expect(rerun.body.error.code).toBe("spending_limit_reached");
     expect(reruns).toHaveLength(0);
+
+    const message = await keyed.call<{ error: { code: string } }>(
+      `/v1/orgs/${org}/cases/${pastCase}/messages`,
+      { body: { text: "Run it again with the new totals." } },
+    );
+    expect(message.status).toBe(402);
+    expect(message.body.error.code).toBe("spending_limit_reached");
+    expect(messages).toHaveLength(0);
 
     const ocr = await keyed.call<{ error: { code: string } }>(
       `/v1/orgs/${org}/ocr`,
