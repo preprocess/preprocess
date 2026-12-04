@@ -1,0 +1,49 @@
+{
+  "attempts": 1,
+  "setup": {
+    "projection": "CaseIndex bumped to { version: 2 } (src/Case/CaseIndex.projection.ts)",
+    "cleared": "2,000 D1 rows of org_burst_d_1796360724 deleted with /admin/clear",
+    "reloadAt": "2026-12-04T05:16:49Z (dev log: Platform.DomainBackfillRun updated (local))",
+    "trigger": "one CaseDetail.get as owner (bench/backfill.ts), started 05:16:54Z"
+  },
+  "firstCall": "no answer; bench/backfill.ts exited 1 after 360.8 s with DOMException TimeoutError (raw: caseindex-v2.err)",
+  "rowsBackFromD1File": [
+    {
+      "at": "05:26:09Z",
+      "rows": 0
+    },
+    {
+      "at": "05:26:59Z",
+      "rows": 0
+    },
+    {
+      "at": "05:30:15Z",
+      "rows": 0
+    }
+  ],
+  "domainWorkerd": {
+    "cpuPercent": "100-120 (ps, top)",
+    "io": {
+      "05:27:38Z": {
+        "rchar": 9613307,
+        "wchar": 15201787
+      },
+      "05:30:15Z": {
+        "rchar": 9613307,
+        "wchar": 15201787
+      }
+    },
+    "domainSqliteFilesModifiedInLast10Min": 0,
+    "openSqliteFds": 1734,
+    "rssKB": {
+      "05:25Z": 1381132,
+      "05:30:15Z": 1799028
+    },
+    "requests": "no answer to /admin/count or /admin/row within 10-30 s; baseline workerd answered in 13 ms"
+  },
+  "localStore": {
+    "domainObjectFiles": 10300,
+    "domainBytes": 476819104
+  },
+  "cause": "unknown; no inspector under alchemy dev"
+}

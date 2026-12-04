@@ -1,0 +1,1 @@
+{"n":100,"concurrency":20,"failed":0,"commandsMs":8910,"commandsPerSecond":11,"latency":{"n":100,"p50":2243.19,"p95":2826.82,"max":2964.67},"allRowsMs":13046,"projectionLagAfterLastCommandMs":4136,"rows":100,"workerdCpuMsPerCase":97}

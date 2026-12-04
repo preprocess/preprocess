@@ -1,0 +1,1 @@
+{"caseId":"org_cmp_1796360415_d.2000","events":2000,"latency":{"PostMessage":{"n":1803,"p50":37.95,"p95":57.24,"max":89.3},"ProposeAnswer":{"n":100,"p50":39.18,"p95":56.36,"max":77.4},"EnterAnswer":{"n":40,"p50":42.82,"p95":57.34,"max":86.32},"ChangeStatus":{"n":60,"p50":41.39,"p95":57.19,"max":65.26}},"viewWaitMs":30,"row":{"version":2000,"messages":1803,"status":"waiting"}}

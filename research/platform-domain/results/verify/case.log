@@ -1,0 +1,29 @@
+
+ RUN  v4.1.12 /workspace/preprocess/research/platform-domain
+
+stdout | test/Case.verify.test.ts > a case keeps its rules
+Case: 3 rules, 9 commands
+
+Checked: in every sequence of up to 3 commands on a new instance
+  ✓ AnAgentNeverChangesAPersonsAnswer
+      not proved for OpenCase: CurrentActor.agents was tried with up to 2 items
+  ✓ OnlyAnEditorDecidesAnApproval
+      not proved for OpenCase: CurrentActor.agents was tried with up to 2 items
+  ✓ AClosedCaseStaysClosed
+      not proved for OpenCase: CurrentActor.agents was tried with up to 2 items
+
+Agreed with the real code: inputs picked for each of 2066 paths through the commands did what the prover read
+
+
+stdout | test/Case.verify.test.ts > the prover reads every command, but proves the rules only for short collections
+paths compared with the real code: 2066
+
+ ✓ test/Case.verify.test.ts (2 tests) 100264ms
+   ✓ a case keeps its rules  77083ms
+   ✓ the prover reads every command, but proves the rules only for short collections  23179ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  04:53:58
+   Duration  101.07s (transform 102ms, setup 0ms, import 657ms, tests 100.26s, environment 0ms)
+

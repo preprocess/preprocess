@@ -1,0 +1,1 @@
+{"PostMessage back to back":{"n":60,"p50":4.11,"p95":6.57,"max":7.33,"workerdCpuMsPerCall":6},"PostMessage, 300 ms apart":{"n":60,"p50":5.38,"p95":6.3,"max":6.69,"workerdCpuMsPerCall":6.7},"thread read":{"n":60,"p50":1.96,"p95":3.32,"max":3.45,"workerdCpuMsPerCall":1.8},"Worker route + D1 read":{"n":60,"p50":3.15,"p95":5.72,"max":6.76,"workerdCpuMsPerCall":3.2}}

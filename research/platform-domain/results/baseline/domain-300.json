@@ -1,0 +1,1 @@
+{"caseId":"org_cmp_1796360415_d.300","events":300,"latency":{"PostMessage":{"n":270,"p50":36.57,"p95":69.75,"max":200.9},"ProposeAnswer":{"n":14,"p50":39.23,"p95":75.82,"max":75.82},"EnterAnswer":{"n":6,"p50":43.66,"p95":58.78,"max":58.78},"ChangeStatus":{"n":9,"p50":35.96,"p95":80.37,"max":80.37}},"viewWaitMs":48.5,"row":{"version":300,"messages":270,"status":"running"}}

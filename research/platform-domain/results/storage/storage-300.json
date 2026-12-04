@@ -1,0 +1,1 @@
+{"caseId":"org_store_1796359768.300","events":300,"latency":{"PostMessage":{"n":270,"p50":30.87,"p95":45.48,"max":72.39},"ProposeAnswer":{"n":14,"p50":28.96,"p95":39.2,"max":39.2},"EnterAnswer":{"n":6,"p50":30.59,"p95":47.28,"max":47.28},"ChangeStatus":{"n":9,"p50":29.17,"p95":63.44,"max":63.44}},"viewWaitMs":29.8,"row":{"version":300,"messages":270,"status":"running"}}
