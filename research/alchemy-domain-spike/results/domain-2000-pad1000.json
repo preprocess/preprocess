@@ -1,0 +1,26 @@
+{
+  "org": "org_2000_mx8gx5xp",
+  "cases": 2000,
+  "titlePad": 1000,
+  "seedMs": 239234,
+  "viewCaughtUpAfterSeedMs": 4285,
+  "ownerSnapshot": {
+    "n": 10,
+    "p50": 61.4,
+    "p95": 202.7,
+    "max": 202.7,
+    "MiB": 2.41
+  },
+  "ownerWatchFirstFrame": { "n": 5, "p50": 62.4, "p95": 73.6, "max": 73.6 },
+  "memberRows": 1000,
+  "memberSnapshot": { "n": 5, "p50": 28.6, "p95": 36.7, "max": 36.7 },
+  "commandRoundTrip": { "n": 30, "p50": 13.9, "p95": 43.8, "max": 175.5 },
+  "writeToListEvent": { "n": 30, "p50": 177.7, "p95": 299.7, "max": 312.9 },
+  "writeToWatchFrame": {
+    "n": 20,
+    "p50": 185.9,
+    "p95": 243.5,
+    "max": 243.5,
+    "frameMiB": 2.41
+  }
+}
