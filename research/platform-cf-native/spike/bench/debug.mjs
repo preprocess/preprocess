@@ -1,0 +1,16 @@
+import { MEMBER, OWNER, SyncClient, get, orgDefinition, post, sleep } from "./lib.mjs";
+const org = `org_dbg_${Date.now()}`;
+const def = orgDefinition(org);
+await post(`/debug/orgs/${org}/setup`, def);
+const member = new SyncClient(org, MEMBER);
+await member.connect();
+member.listeners.add((m) => console.log("frame", JSON.stringify(m).slice(0, 300)));
+const created = await post(`/v1/orgs/${org}/cases`, { agentId: "agt_010", title: "Invoice 1" }, { "x-user": MEMBER });
+console.log(created);
+await sleep(300);
+const r = await post(`/v1/orgs/${org}/cases/${created.data.id}/commands`, { kind: "approval.request", id: "apr_1", level: "tool", target: "pay_invoice", group: "grp_10" }, { "x-user": OWNER });
+console.log(r);
+await sleep(500);
+console.log(await get(`/debug/cases/${created.data.id}/stats`));
+console.log(await get(`/debug/orgs/${org}/stats`));
+process.exit(0);

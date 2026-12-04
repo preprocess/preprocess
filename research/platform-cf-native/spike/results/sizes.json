@@ -1,0 +1,61 @@
+{
+  "bench": "sizes",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:11:53.657Z"
+  },
+  "orgSetupBytes": 380928,
+  "orgBytesPerRealCase": 3199,
+  "realCases": {
+    "cases": 1000,
+    "auditEvents": 6001,
+    "approvals": 1000,
+    "bytes": 3579904
+  },
+  "orgBytesPer1000ListRows": 224748,
+  "orgBytesPerAuditEvent": 413,
+  "caseProfiles": {
+    "small": {
+      "events": 50,
+      "eventBytes": 1000,
+      "threadMessages": 5,
+      "answers": 40,
+      "revisions": 20,
+      "revisionBytes": 200,
+      "approvals": 1,
+      "files": 1,
+      "bytesEmptyCase": 65536,
+      "bytes": 151552,
+      "MiB": 0.14
+    },
+    "medium": {
+      "events": 300,
+      "eventBytes": 1000,
+      "threadMessages": 20,
+      "answers": 150,
+      "revisions": 100,
+      "revisionBytes": 200,
+      "approvals": 4,
+      "files": 4,
+      "bytesEmptyCase": 65536,
+      "bytes": 536576,
+      "MiB": 0.51
+    },
+    "large": {
+      "events": 2000,
+      "eventBytes": 1000,
+      "threadMessages": 100,
+      "answers": 600,
+      "revisions": 500,
+      "revisionBytes": 200,
+      "approvals": 20,
+      "files": 20,
+      "bytesEmptyCase": 65536,
+      "bytes": 3067904,
+      "MiB": 2.93
+    }
+  }
+}

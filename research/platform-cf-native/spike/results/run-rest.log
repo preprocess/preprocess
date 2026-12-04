@@ -1,0 +1,61 @@
+== node bench/burst-worker.mjs
+{
+  "bench": "burst-in-worker",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:00:21.406Z"
+  },
+  "creates": 10000,
+  "openTabs": 10,
+  "runs": [
+    {
+      "concurrency": 50,
+      "allCreatedMs": 171163,
+      "createsPerSecond": 58,
+      "createP50": 791,
+      "createP95": 1179,
+      "ownerTabHasAllMs": 171163,
+      "indexed": 10000,
+      "applied": {
+        "calls": 0,
+        "rows": 0,
+        "duplicates": 0,
+        "gaps": 0
+      }
+    },
+    {
+      "concurrency": 200,
+      "allCreatedMs": 286045,
+      "createsPerSecond": 35,
+      "createP50": 4908,
+      "createP95": 6650,
+      "ownerTabHasAllMs": 286045,
+      "indexed": 10000,
+      "applied": {
+        "calls": 0,
+        "rows": 0,
+        "duplicates": 0,
+        "gaps": 0
+      }
+    }
+  ]
+}
+== SIZES=10000,50000,100000,1000000 node --max-old-space-size=12288 bench/sync.mjs
+10000 owner: all rows, row objects (today's SyncCase shape), 500 per frame {"name":"owner: all rows, row objects (today's SyncCase shape), 500 per frame","runs":3,"readyMs":{"n":3,"p50":85.4,"p95":105.1,"max":105.1,"mean":86.2},"rows":10000,"frames":22,"payloadMiB":4.1,"wireMiB":4.1,"deflate":false}
+10000 owner: all rows, column arrays, 2000 per frame {"name":"owner: all rows, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":77.5,"p95":90.3,"max":90.3,"mean":81.3},"rows":10000,"frames":7,"payloadMiB":1.8,"wireMiB":1.8,"deflate":false}
+10000 owner: all rows, column arrays, 2000 per frame, permessage-deflate {"name":"owner: all rows, column arrays, 2000 per frame, permessage-deflate","runs":3,"readyMs":{"n":3,"p50":108.2,"p95":109.6,"max":109.6,"mean":106.9},"rows":10000,"frames":7,"payloadMiB":1.8,"wireMiB":0.3,"deflate":true}
+10000 member (6% of agents): row objects, 500 per frame {"name":"member (6% of agents): row objects, 500 per frame","runs":3,"readyMs":{"n":3,"p50":10.5,"p95":13.5,"max":13.5,"mean":11.1},"rows":581,"frames":4,"payloadMiB":0.2,"wireMiB":0.2,"deflate":false}
+10000 owner: open cases + last 14 days, column arrays, 2000 per frame {"name":"owner: open cases + last 14 days, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":10.3,"p95":10.3,"max":10.3,"mean":10.3},"rows":522,"frames":3,"payloadMiB":0.1,"wireMiB":0.1,"deflate":false}
+file:///workspace/preprocess/research/platform-cf-native/spike/bench/lib.mjs:143
+      const timer = setTimeout(() => { this.listeners.delete(l); reject(new Error("timeout waiting for frame")); }, timeoutMs);
+                                                                        ^
+
+Error: timeout waiting for frame
+    at Timeout._onTimeout (file:///workspace/preprocess/research/platform-cf-native/spike/bench/lib.mjs:143:73)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+
+Node.js v24.22.3

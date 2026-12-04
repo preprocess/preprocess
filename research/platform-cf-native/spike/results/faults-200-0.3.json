@@ -1,0 +1,29 @@
+{
+  "bench": "faults",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:51:18.699Z"
+  },
+  "cases": 200,
+  "dropRate": 0.3,
+  "commandsMs": 7153,
+  "drainAfterFaultsOffMs": 264,
+  "caseDeliveriesFailed": 970,
+  "commandRetriesWhileIndexBehind": 0,
+  "org": {
+    "applyCalls": 776,
+    "rowsApplied": 2600,
+    "duplicatesSkipped": 1064,
+    "gaps": 0
+  },
+  "audit": {
+    "events": 1201,
+    "head": "82fb5eb6ecdbd851842ae96da9f1162ad4808c3113f1014927bb11da2a0d9f7e",
+    "lastSeq": 1201,
+    "cases": 200
+  },
+  "tamperDetected": true
+}

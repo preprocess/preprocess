@@ -1,0 +1,28 @@
+{
+  // Local only: never deployed. Ids are placeholders for local state.
+  "name": "spike-better-auth-d1",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "spike-auth",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [{ "binding": "KV", "id": "spike-auth-kv" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "ORG_AUDIT", "class_name": "OrgAudit" },
+      { "name": "AUTH_STORE", "class_name": "AuthStore" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OrgAudit", "AuthStore"] }],
+  "vars": {
+    // Local-only placeholders, not secrets.
+    "BETTER_AUTH_SECRET": "local-spike-placeholder-0123456789abcdef0123",
+    "SCIM_HASH_SECRET": "local-spike-scim-placeholder-0123456789abcdef"
+  }
+}

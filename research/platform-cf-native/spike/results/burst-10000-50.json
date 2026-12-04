@@ -1,0 +1,48 @@
+{
+  "bench": "burst",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:57:03.866Z"
+  },
+  "creates": 10000,
+  "concurrency": 50,
+  "openTabs": 10,
+  "allCreatedMs": 152611,
+  "createsPerSecond": 66,
+  "allIndexedMs": 152716,
+  "createLatency": {
+    "n": 10000,
+    "p50": 759.7,
+    "p95": 1042.4,
+    "max": 1561.2,
+    "mean": 762.7
+  },
+  "ackToOwnerTab": {
+    "n": 10000,
+    "p50": -220.6,
+    "p95": -109.1,
+    "max": -72.6,
+    "mean": -275
+  },
+  "orgBytesPerCase": 779,
+  "org": {
+    "bytes": 8167424,
+    "version": 10000,
+    "auditSeq": 10001,
+    "auditHash": "d3dffdc2b9402f873b92dc67a872f429b6dd69f29c73064935fb6510672fb18c",
+    "cases": 10000,
+    "tombstones": 0,
+    "approvals": 0,
+    "audit": 10001,
+    "sockets": 10,
+    "applied": {
+      "calls": 10000,
+      "rows": 20000,
+      "duplicates": 0,
+      "gaps": 0
+    }
+  }
+}

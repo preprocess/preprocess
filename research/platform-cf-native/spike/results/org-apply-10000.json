@@ -1,0 +1,67 @@
+{
+  "bench": "org-apply",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:53:58.587Z"
+  },
+  "deliveries": 10000,
+  "runs": [
+    {
+      "openTabs": 0,
+      "run": 0,
+      "ms": 1487,
+      "usPerDelivery": 149,
+      "deliveriesPerSecond": 6726,
+      "untilOwnerTabHasAllMs": null,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 0,
+      "run": 1,
+      "ms": 1495,
+      "usPerDelivery": 149,
+      "deliveriesPerSecond": 6690,
+      "untilOwnerTabHasAllMs": null,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 0,
+      "run": 2,
+      "ms": 1478,
+      "usPerDelivery": 148,
+      "deliveriesPerSecond": 6764,
+      "untilOwnerTabHasAllMs": null,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 20,
+      "run": 0,
+      "ms": 1904,
+      "usPerDelivery": 190,
+      "deliveriesPerSecond": 5253,
+      "untilOwnerTabHasAllMs": 1904,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 20,
+      "run": 1,
+      "ms": 1865,
+      "usPerDelivery": 186,
+      "deliveriesPerSecond": 5363,
+      "untilOwnerTabHasAllMs": 1865,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 20,
+      "run": 2,
+      "ms": 1865,
+      "usPerDelivery": 186,
+      "deliveriesPerSecond": 5363,
+      "untilOwnerTabHasAllMs": 1865,
+      "bytes": 6557696
+    }
+  ]
+}

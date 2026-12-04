@@ -1,0 +1,287 @@
+{
+  "env": {
+    "node": "v24.22.3",
+    "nproc": 4,
+    "cpuModel": "AMD EPYC",
+    "arch": "x64",
+    "miniflare": "4.20260730.0",
+    "wrangler": "4.171.0",
+    "workerd": "workerd 2026-07-30",
+    "ranAt": "2026-12-04T04:40:39.929Z"
+  },
+  "runs": {
+    "2026-07-30": {
+      "alarmSetFor": 1796362840156,
+      "before": {
+        "tables": [
+          {
+            "type": "table",
+            "name": "_cf_KV"
+          },
+          {
+            "type": "table",
+            "name": "_cf_METADATA"
+          },
+          {
+            "type": "table",
+            "name": "events"
+          },
+          {
+            "type": "index",
+            "name": "events_kind"
+          },
+          {
+            "type": "table",
+            "name": "orders"
+          }
+        ],
+        "counts": {
+          "orders": 2000,
+          "events": 2000
+        },
+        "databaseSize": 512000,
+        "alarm": 1796362840156,
+        "kvKeys": 10
+      },
+      "after": {
+        "tables": [],
+        "counts": {
+          "orders": "ERR no such table: orders: SQLITE_ERROR",
+          "events": "ERR no such table: events: SQLITE_ERROR"
+        },
+        "databaseSize": 4096,
+        "alarm": null,
+        "kvKeys": 0
+      },
+      "reuseAfterDeleteAll": {
+        "ok": true,
+        "size": 8192
+      },
+      "filesAfterDeleteAll": [
+        {
+          "path": "/-DeleteAllDO/ac9e05584b734eee491093497d5a6a5326cd29d986978685fe0f6fca8790f610.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-DeleteAllDO/ac9e05584b734eee491093497d5a6a5326cd29d986978685fe0f6fca8790f610.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-DeleteAllDO/ac9e05584b734eee491093497d5a6a5326cd29d986978685fe0f6fca8790f610.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/-DeleteAllDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-DeleteAllDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-DeleteAllDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/-FtsDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-FtsDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-FtsDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/-LimitsDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-LimitsDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-LimitsDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/-PitrDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-PitrDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-PitrDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/-WsDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-WsDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-WsDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/miniflare-D1DatabaseObject/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/miniflare-D1DatabaseObject/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/miniflare-D1DatabaseObject/metadata.sqlite-wal",
+          "bytes": 8272
+        }
+      ]
+    },
+    "2026-02-23": {
+      "alarmSetFor": 1796362840328,
+      "before": {
+        "tables": [
+          {
+            "type": "table",
+            "name": "_cf_KV"
+          },
+          {
+            "type": "table",
+            "name": "_cf_METADATA"
+          },
+          {
+            "type": "table",
+            "name": "events"
+          },
+          {
+            "type": "index",
+            "name": "events_kind"
+          },
+          {
+            "type": "table",
+            "name": "orders"
+          }
+        ],
+        "counts": {
+          "orders": 2000,
+          "events": 2000
+        },
+        "databaseSize": 512000,
+        "alarm": 1796362840328,
+        "kvKeys": 10
+      },
+      "after": {
+        "tables": [
+          {
+            "type": "table",
+            "name": "_cf_METADATA"
+          }
+        ],
+        "counts": {
+          "orders": "ERR no such table: orders: SQLITE_ERROR",
+          "events": "ERR no such table: events: SQLITE_ERROR"
+        },
+        "databaseSize": 8192,
+        "alarm": 1796362840328,
+        "kvKeys": 0
+      },
+      "reuseAfterDeleteAll": {
+        "ok": true,
+        "size": 12288
+      },
+      "filesAfterDeleteAll": [
+        {
+          "path": "/-DeleteAllDO/ac9e05584b734eee491093497d5a6a5326cd29d986978685fe0f6fca8790f610.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-DeleteAllDO/ac9e05584b734eee491093497d5a6a5326cd29d986978685fe0f6fca8790f610.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-DeleteAllDO/ac9e05584b734eee491093497d5a6a5326cd29d986978685fe0f6fca8790f610.sqlite-wal",
+          "bytes": 12392
+        },
+        {
+          "path": "/-DeleteAllDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-DeleteAllDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-DeleteAllDO/metadata.sqlite-wal",
+          "bytes": 12392
+        },
+        {
+          "path": "/-FtsDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-FtsDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-FtsDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/-LimitsDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-LimitsDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-LimitsDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/-PitrDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-PitrDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-PitrDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/-WsDO/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/-WsDO/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/-WsDO/metadata.sqlite-wal",
+          "bytes": 8272
+        },
+        {
+          "path": "/miniflare-D1DatabaseObject/metadata.sqlite",
+          "bytes": 4096
+        },
+        {
+          "path": "/miniflare-D1DatabaseObject/metadata.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "/miniflare-D1DatabaseObject/metadata.sqlite-wal",
+          "bytes": 8272
+        }
+      ]
+    }
+  }
+}

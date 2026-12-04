@@ -1,0 +1,90 @@
+{
+  "bench": "latency",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:52:19.485Z"
+  },
+  "indexRows": 10000,
+  "openTabs": 20,
+  "writes": 300,
+  "concurrency": 10,
+  "memberVisibleRows": 591,
+  "sequential": {
+    "ack": {
+      "n": 300,
+      "p50": 9.5,
+      "p95": 13.8,
+      "max": 28,
+      "mean": 9.9
+    },
+    "writeToOwnerTab": {
+      "n": 300,
+      "p50": 6.3,
+      "p95": 9.2,
+      "max": 24.1,
+      "mean": 6.6
+    },
+    "writeToMemberTab": {
+      "n": 300,
+      "p50": 6.2,
+      "p95": 9.1,
+      "max": 24,
+      "mean": 6.5
+    },
+    "commitToTab": {
+      "n": 300,
+      "p50": 4.4,
+      "p95": 6,
+      "max": 8.7,
+      "mean": 4.5
+    }
+  },
+  "concurrent10": {
+    "ack": {
+      "n": 300,
+      "p50": 60.6,
+      "p95": 82.8,
+      "max": 93.8,
+      "mean": 63
+    },
+    "writeToOwnerTab": {
+      "n": 300,
+      "p50": 34,
+      "p95": 54.9,
+      "max": 72.1,
+      "mean": 35.4
+    },
+    "writeToMemberTab": {
+      "n": 300,
+      "p50": 34,
+      "p95": 54.8,
+      "max": 72.1,
+      "mean": 35.4
+    },
+    "commitToTab": {
+      "n": 300,
+      "p50": 9.9,
+      "p95": 15.7,
+      "max": 32.5,
+      "mean": 10.4
+    }
+  },
+  "runtimeEventCommit": {
+    "n": 300,
+    "p50": 4.1,
+    "p95": 7.3,
+    "max": 14.5,
+    "mean": 4.6
+  },
+  "workerToCaseObjectPing": {
+    "n": 300,
+    "p50": 3.2,
+    "p95": 5.9,
+    "max": 21.5,
+    "mean": 3.6
+  },
+  "orgBytes": 2867200
+}

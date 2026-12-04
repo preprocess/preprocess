@@ -1,0 +1,44 @@
+{
+  "bench": "burst-in-worker",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:09:55.878Z"
+  },
+  "creates": 500,
+  "openTabs": 10,
+  "runs": [
+    {
+      "concurrency": 1,
+      "allCreatedMs": 7226,
+      "createsPerSecond": 69,
+      "createP50": 13,
+      "createP95": 18,
+      "ownerTabHasAllMs": 7226,
+      "indexed": 500,
+      "applied": {
+        "calls": 500,
+        "rows": 1000,
+        "duplicates": 0,
+        "gaps": 0
+      }
+    },
+    {
+      "concurrency": 10,
+      "allCreatedMs": 8566,
+      "createsPerSecond": 58,
+      "createP50": 145,
+      "createP95": 189,
+      "ownerTabHasAllMs": 8566,
+      "indexed": 500,
+      "applied": {
+        "calls": 500,
+        "rows": 1000,
+        "duplicates": 0,
+        "gaps": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "startedAt": "2026-12-04T04:48:24.334Z",
+  "machine": {
+    "nproc": 4,
+    "cpu": "AMD EPYC",
+    "arch": "x64",
+    "lscpuModel": "Model name:                              AMD EPYC",
+    "node": "v24.22.3",
+    "wrangler": "4.171.0"
+  },
+  "calls": 500,
+  "warmup": 100,
+  "method": "Node fetch to wrangler dev (workerd, local D1/KV) on 127.0.0.1; latency = client-observed round trip; sequential then 10 concurrent clients sharing the same N",
+  "variants": {
+    "perreq-novalidate": {
+      "get-session (cookie)": {
+        "sequential": {
+          "n": 500,
+          "p50": 8.919,
+          "p95": 14.728,
+          "p99": 22.183,
+          "mean": 9,
+          "d1QueriesPerCall": {
+            "2": 500
+          },
+          "kvOpsPerCall": {
+            "0": 500
+          },
+          "statuses": {
+            "200": 500
+          }
+        },
+        "concurrency10": {
+          "n": 500,
+          "p50": 36.538,
+          "p95": 56.758,
+          "p99": 62.11,
+          "mean": 37.646,
+          "d1QueriesPerCall": {
+            "2": 500
+          },
+          "kvOpsPerCall": {
+            "0": 500
+          },
+          "statuses": {
+            "200": 500
+          }
+        },
+        "sql": [
+          "select \"primary\".* from (select * from \"session\" where \"session\".\"token\" = ?) as \"primary\"",
+          "select \"primary\".* from (select * from \"user\" where \"user\".\"id\" = ?) as \"primary\""
+        ]
+      },
+      "get-session (bearer)": {
+        "sequential": {
+          "n": 500,
+          "p50": 8.874,
+          "p95": 14.838,
+          "p99": 22.991,
+          "mean": 9.062,
+          "d1QueriesPerCall": {
+            "2": 500
+          },
+          "kvOpsPerCall": {
+            "0": 500
+          },
+          "statuses": {
+            "200": 500
+          }
+        },
+        "concurrency10": {
+          "n": 500,
+          "p50": 37.813,
+          "p95": 50.864,
+          "p99": 62.738,
+          "mean": 38.622,
+          "d1QueriesPerCall": {
+            "2": 500
+          },
+          "kvOpsPerCall": {
+            "0": 500
+          },
+          "statuses": {
+            "200": 500
+          }
+        },
+        "sql": [
+          "select \"primary\".* from (select * from \"session\" where \"session\".\"token\" = ?) as \"primary\"",
+          "select \"primary\".* from (select * from \"user\" where \"user\".\"id\" = ?) as \"primary\""
+        ]
+      },
+      "api key verify": {
+        "sequential": {
+          "n": 500,
+          "p50": 12.423,
+          "p95": 18.855,
+          "p99": 26.177,
+          "mean": 12.136,
+          "d1QueriesPerCall": {
+            "3": 500
+          },
+          "kvOpsPerCall": {
+            "0": 500
+          },
+          "statuses": {
+            "200": 500
+          }
+        },
+        "concurrency10": {
+          "n": 500,
+          "p50": 41.283,
+          "p95": 57.449,
+          "p99": 87.915,
+          "mean": 42.534,
+          "d1QueriesPerCall": {
+            "3": 500
+          },
+          "kvOpsPerCall": {
+            "0": 500
+          },
+          "statuses": {
+            "200": 500
+          }
+        },
+        "sql": [
+          "select \"primary\".* from (select * from \"apikey\" where \"apikey\".\"key\" = ?) as \"primary\"",
+          "update \"apikey\" set \"lastRequest\" = ? where \"apikey\".\"id\" = ? returning *",
+          "update \"apikey\" set \"updatedAt\" = ? where \"apikey\".\"id\" = ? returning *"
+        ]
+      },
+      "noop (HTTP baseline)": {
+        "sequential": {
+          "n": 500,
+          "p50": 3.187,
+          "p95": 6.087,
+          "p99": 10.629,
+          "mean": 3.621,
+          "d1QueriesPerCall": {
+            "0": 500
+          },
+          "kvOpsPerCall": {
+            "0": 500
+          },
+          "statuses": {
+            "200": 500
+          }
+        },
+        "concurrency10": {
+          "n": 500,
+          "p50": 18.546,
+          "p95": 28.432,
+          "p99": 37.862,
+          "mean": 20.021,
+          "d1QueriesPerCall": {
+            "0": 500
+          },
+          "kvOpsPerCall": {
+            "0": 500
+          },
+          "statuses": {
+            "200": 500
+          }
+        },
+        "sql": []
+      }
+    }
+  },
+  "finishedAt": "2026-12-04T04:48:52.014Z"
+}

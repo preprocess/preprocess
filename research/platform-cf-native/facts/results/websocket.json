@@ -1,0 +1,81 @@
+{
+  "env": {
+    "node": "v24.22.3",
+    "nproc": 4,
+    "cpuModel": "AMD EPYC",
+    "arch": "x64",
+    "miniflare": "4.20260730.0",
+    "wrangler": "4.171.0",
+    "workerd": "workerd 2026-07-30",
+    "ranAt": "2026-12-04T04:39:50.042Z"
+  },
+  "compatibilityDate": "2026-07-30",
+  "note": "Local workerd/miniflare only; Node-side client is miniflare's WebSocket bridge",
+  "tags10": "accepted",
+  "tags11": {
+    "status": 400,
+    "body": "{\"acceptError\":\"a Hibernatable WebSocket cannot have more than 10 tags\"}"
+  },
+  "tagLen256": "accepted",
+  "tagLen257": {
+    "status": 400,
+    "body": "{\"acceptError\":\"\\\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\\" is longer than the max tag length (256 characters).\"}"
+  },
+  "attachments": {
+    "2000": {
+      "attach": 2000,
+      "ok": true,
+      "backLen": 2000
+    },
+    "2048": {
+      "attach": 2048,
+      "ok": true,
+      "backLen": 2048
+    },
+    "2049": {
+      "attach": 2049,
+      "ok": true,
+      "backLen": 2049
+    },
+    "16000": {
+      "attach": 16000,
+      "ok": true,
+      "backLen": 16000
+    },
+    "16384": {
+      "attach": 16384,
+      "ok": false,
+      "error": "A WebSocket 'attachment' cannot be larger than 16384 bytes.'attachment' was 16396 bytes."
+    },
+    "16385": {
+      "attach": 16385,
+      "ok": false,
+      "error": "A WebSocket 'attachment' cannot be larger than 16384 bytes.'attachment' was 16397 bytes."
+    },
+    "262144": {
+      "attach": 262144,
+      "ok": false,
+      "error": "A WebSocket 'attachment' cannot be larger than 16384 bytes.'attachment' was 262156 bytes."
+    }
+  },
+  "autoResponsePingReply": "pong",
+  "infoAfterAutoResponse": {
+    "sockets": 1,
+    "tagged": 1,
+    "tags": [
+      "t0"
+    ],
+    "autoTs": "2026-12-04T04:39:50.214Z"
+  },
+  "clientToDO": {
+    "1048576": "{\"received\":1048576}",
+    "1048577": "{\"received\":1048577}",
+    "33554432": "{\"received\":33554432}",
+    "33554433": "__closed 1009 Message is too large"
+  },
+  "doToClient": {
+    "1048577": "string(1048577)",
+    "33554432": "string(33554432)",
+    "33554433": "string(33554433)"
+  }
+}

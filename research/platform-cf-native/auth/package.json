@@ -1,0 +1,23 @@
+{
+  "name": "spike-better-auth-d1",
+  "private": true,
+  "type": "module",
+  "scripts": {},
+  "dependencies": {
+    "@better-auth/api-key": "1.7.29",
+    "@better-auth/scim": "1.7.29",
+    "@better-auth/sso": "1.7.29",
+    "better-auth": "1.7.29",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "auth": "1.7.29",
+    "typescript": "^5.9.3",
+    "wrangler": "4.171.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261201.1": true
+  }
+}

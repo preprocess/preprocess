@@ -1,0 +1,547 @@
+{
+  "startedAt": "2026-12-04T04:45:24.188Z",
+  "steps": [
+    {
+      "name": "magic link sent",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 27,
+      "response": {
+        "status": true
+      }
+    },
+    {
+      "name": "magic link verify -> new user + session (sign-up)",
+      "ok": true,
+      "status": 302,
+      "d1Queries": 9,
+      "note": "set-auth-token header present",
+      "response": ""
+    },
+    {
+      "name": "get-session via cookie",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 2,
+      "response": {
+        "session": {
+          "expiresAt": "2026-12-11T04:45:24.300Z",
+          "token": "<redacted: local-only value>",
+          "createdAt": "2026-12-04T04:45:24.300Z",
+          "updatedAt": "2026-12-04T04:45:24.300Z",
+          "ipAddress": "",
+          "userAgent": "node",
+          "userId": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+          "activeOrganizationId": null,
+          "signInMethod": null,
+          "id": "Ge8pnVqlUK3vYnDcJLdoYx2dvzqvAMPr"
+        },
+        "user": {
+          "name": "",
+          "email": "owner-mx8i2vrw@example.test",
+          "emailVerified": true,
+          "image": null,
+          "createdAt": "2026-12-04T04:45:24.298Z",
+          "updatedAt": "2026-12-04T04:45:24.298Z",
+          "deactivatedAt": null,
+          "firstName": null,
+          "lastName": null,
+          "emailNotifications": true,
+          "id": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d"
+        }
+      }
+    },
+    {
+      "name": "get-session via bearer",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 2,
+      "response": {
+        "session": {
+          "expiresAt": "2026-12-11T04:45:24.300Z",
+          "token": "<redacted: local-only value>",
+          "createdAt": "2026-12-04T04:45:24.300Z",
+          "updatedAt": "2026-12-04T04:45:24.300Z",
+          "ipAddress": "",
+          "userAgent": "node",
+          "userId": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+          "activeOrganizationId": null,
+          "signInMethod": null,
+          "id": "Ge8pnVqlUK3vYnDcJLdoYx2dvzqvAMPr"
+        },
+        "user": {
+          "name": "",
+          "email": "owner-mx8i2vrw@example.test",
+          "emailVerified": true,
+          "image": null,
+          "createdAt": "2026-12-04T04:45:24.298Z",
+          "updatedAt": "2026-12-04T04:45:24.298Z",
+          "deactivatedAt": null,
+          "firstName": null,
+          "lastName": null,
+          "emailNotifications": true,
+          "id": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d"
+        }
+      }
+    },
+    {
+      "name": "organization create",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 7,
+      "response": {
+        "name": "Spike Org mx8i2vrw",
+        "slug": "spike-mx8i2vrw",
+        "logo": null,
+        "createdAt": "2026-12-04T04:45:24.345Z",
+        "createdBy": null,
+        "id": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+        "members": [
+          {
+            "organizationId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+            "userId": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+            "role": "owner",
+            "createdAt": "2026-12-04T04:45:24.346Z",
+            "id": "PuvTBqM58AE8QtM2gM28DgxSvpDR4cPS"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invite member",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 9,
+      "response": {
+        "organizationId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+        "email": "member-mx8i2vrw@example.test",
+        "role": "member",
+        "status": "pending",
+        "expiresAt": "2026-12-11T04:45:24.368Z",
+        "createdAt": "2026-12-04T04:45:24.368Z",
+        "inviterId": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+        "id": "cyqiDR1cWMTjSWVmDIjVshoHh5Lu87gI"
+      }
+    },
+    {
+      "name": "accept invitation",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 8,
+      "response": {
+        "invitation": {
+          "organizationId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+          "email": "member-mx8i2vrw@example.test",
+          "role": "member",
+          "status": "accepted",
+          "expiresAt": "2026-12-11T04:45:24.368Z",
+          "createdAt": "2026-12-04T04:45:24.368Z",
+          "inviterId": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+          "id": "cyqiDR1cWMTjSWVmDIjVshoHh5Lu87gI"
+        },
+        "member": {
+          "organizationId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+          "userId": "XFBqOtESpfYA5IercgyjpcIYIf0CwVlx",
+          "role": "member",
+          "createdAt": "2026-12-04T04:45:24.422Z",
+          "id": "KtDci9OAzx4g2zX1nEoVdSL2KEFM8eo3"
+        }
+      }
+    },
+    {
+      "name": "list members",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 7,
+      "response": {
+        "members": [
+          {
+            "organizationId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+            "userId": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+            "role": "owner",
+            "createdAt": "2026-12-04T04:45:24.346Z",
+            "id": "PuvTBqM58AE8QtM2gM28DgxSvpDR4cPS",
+            "user": {
+              "id": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+              "name": "",
+              "email": "owner-mx8i2vrw@example.test",
+              "image": null
+            }
+          },
+          {
+            "organizationId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+            "userId": "XFBqOtESpfYA5IercgyjpcIYIf0CwVlx",
+            "role": "member",
+            "createdAt": "2026-12-04T04:45:24.422Z",
+            "id": "KtDci9OAzx4g2zX1nEoVdSL2KEFM8eo3",
+            "user": {
+              "id": "XFBqOtESpfYA5IercgyjpcIYIf0CwVlx",
+              "name": "",
+              "email": "member-mx8i2vrw@example.test",
+              "image": null
+            }
+          }
+        ],
+        "total": 2
+      }
+    },
+    {
+      "name": "api key create (organization-referenced)",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 5,
+      "response": {
+        "configId": "default",
+        "name": "ci",
+        "start": "pp_kjR",
+        "referenceId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+        "prefix": "pp_",
+        "key": "<redacted: local-only value>",
+        "refillInterval": null,
+        "refillAmount": null,
+        "lastRefillAt": null,
+        "enabled": true,
+        "rateLimitEnabled": false,
+        "rateLimitTimeWindow": 86400000,
+        "rateLimitMax": 10,
+        "requestCount": 0,
+        "remaining": null,
+        "lastRequest": null,
+        "expiresAt": null,
+        "createdAt": "2026-12-04T04:45:24.458Z",
+        "updatedAt": "2026-12-04T04:45:24.458Z",
+        "permissions": null,
+        "metadata": {
+          "purpose": "spike"
+        },
+        "id": "IbIUyxV7yra4MaAQ2n15NjBnFSymZGYo"
+      }
+    },
+    {
+      "name": "api key verify (auth.api.verifyApiKey)",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 3,
+      "response": {
+        "valid": true,
+        "error": null,
+        "key": {
+          "configId": "default",
+          "name": "ci",
+          "start": "pp_kjR",
+          "referenceId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+          "prefix": "pp_",
+          "refillInterval": null,
+          "refillAmount": null,
+          "lastRefillAt": null,
+          "enabled": true,
+          "rateLimitEnabled": false,
+          "rateLimitTimeWindow": 86400000,
+          "rateLimitMax": 10,
+          "requestCount": 0,
+          "remaining": null,
+          "lastRequest": "2026-12-04T04:45:24.467Z",
+          "expiresAt": null,
+          "createdAt": "2026-12-04T04:45:24.458Z",
+          "updatedAt": "2026-12-04T04:45:24.469Z",
+          "permissions": null,
+          "metadata": {
+            "purpose": "spike"
+          },
+          "id": "IbIUyxV7yra4MaAQ2n15NjBnFSymZGYo"
+        }
+      }
+    },
+    {
+      "name": "sso register (OIDC, skipDiscovery)",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 7,
+      "response": {
+        "issuer": "https://idp.example.test",
+        "oidcConfig": {
+          "issuer": "https://idp.example.test",
+          "clientId": "client",
+          "clientSecret": "<redacted: local-only value>",
+          "authorizationEndpoint": "https://idp.example.test/authorize",
+          "tokenEndpoint": "https://idp.example.test/token",
+          "tokenEndpointAuthentication": "client_secret_basic",
+          "jwksEndpoint": "https://idp.example.test/jwks",
+          "pkce": true,
+          "discoveryEndpoint": "https://idp.example.test/.well-known/openid-configuration",
+          "overrideUserInfo": false
+        },
+        "samlConfig": null,
+        "userId": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+        "providerId": "spike-oidc-mx8i2vrw",
+        "organizationId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl",
+        "domain": "example.test",
+        "domainVerified": false,
+        "enforced": false,
+        "jit": true,
+        "metadataUrl": null,
+        "metadataReadAt": null,
+        "certificateExpiresAt": null,
+        "defaultGroupId": null,
+        "testId": null,
+        "testStartedBy": null,
+        "testStartedAt": null,
+        "lastTest": null,
+        "id": "KT52WPLj0P3SpUrDLRsCXACcsPxXyopa",
+        "redirectURI": "http://localhost:8787/api/auth/sso/callback/spike-oidc-mx8i2vrw",
+        "domainVerificationToken": "<redacted: local-only value>"
+      }
+    },
+    {
+      "name": "device code",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 1,
+      "response": {
+        "device_code": "zw4asgLle41Hiw8VLr9QTpoZ3eTfJtHasNsPbEvf",
+        "user_code": "WLYRK6H7",
+        "verification_uri": "http://localhost:8787/device",
+        "verification_uri_complete": "http://localhost:8787/device?user_code=WLYRK6H7",
+        "expires_in": 900,
+        "interval": 5
+      }
+    },
+    {
+      "name": "device verify page claims the code (GET /device)",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 4,
+      "response": {
+        "user_code": "WLYRK6H7",
+        "status": "pending",
+        "client_id": "preprocess-cli",
+        "scope": null
+      }
+    },
+    {
+      "name": "device approve",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 4,
+      "response": {
+        "success": true
+      }
+    },
+    {
+      "name": "device token",
+      "ok": true,
+      "status": 200,
+      "d1Queries": 5,
+      "response": {
+        "access_token": "<redacted: local-only value>",
+        "token_type": "Bearer",
+        "expires_in": 604799,
+        "scope": ""
+      }
+    },
+    {
+      "name": "SCIM token generate, D1 Kysely adapter",
+      "ok": false,
+      "status": 500,
+      "d1Queries": 0,
+      "response": {
+        "error": "The scim plugin requires a database adapter with native transaction support.",
+        "status": "NOT_IMPLEMENTED",
+        "body": {
+          "code": "SCIM_REQUIRES_NATIVE_TRANSACTIONS",
+          "message": "The scim plugin requires a database adapter with native transaction support."
+        }
+      }
+    },
+    {
+      "name": "SCIM create user, D1 Kysely adapter",
+      "ok": false,
+      "status": 501,
+      "d1Queries": 0,
+      "response": {
+        "schemas": [
+          "urn:ietf:params:scim:api:messages:2.0:Error"
+        ],
+        "status": "501",
+        "detail": "The scim plugin requires a database adapter with native transaction support."
+      }
+    },
+    {
+      "name": "SCIM token generate, drizzle-orm/d1 transaction: true",
+      "ok": false,
+      "status": 500,
+      "d1Queries": 2,
+      "response": {
+        "error": "Failed query: begin\nparams: "
+      }
+    },
+    {
+      "name": "outbox -> org DO hash chain, at-least-once with a crash between append and mark",
+      "ok": true,
+      "status": 200,
+      "response": {
+        "length": 6,
+        "valid": true,
+        "actions": [
+          "organization.created",
+          "member.added",
+          "invitation.created",
+          "invitation.accepted",
+          "member.added",
+          "api_key.created"
+        ]
+      }
+    },
+    {
+      "name": "org create with member outbox insert failing",
+      "ok": true,
+      "status": 500,
+      "d1Queries": 7,
+      "note": "member insert rolled back with its outbox row; the organization insert before it stayed",
+      "response": ""
+    },
+    {
+      "name": "org create with after hook throwing",
+      "ok": true,
+      "status": 500,
+      "d1Queries": 8,
+      "note": "client sees an error, organization and owner membership are committed",
+      "response": ""
+    }
+  ],
+  "storedTypes": {
+    "user": {
+      "emailVerified": 1,
+      "createdAt": "2026-12-04T04:45:24.298Z",
+      "t": "text",
+      "emailNotifications": 1
+    },
+    "organization": {
+      "createdAt": "2026-12-04T04:45:24.345Z",
+      "t": "text",
+      "metadata": null
+    },
+    "apikey": {
+      "enabled": 1,
+      "te": "integer",
+      "metadata": "{\"purpose\":\"spike\"}",
+      "permissions": null,
+      "createdAt": "2026-12-04T04:45:24.458Z",
+      "t": "text"
+    },
+    "ssoProvider": {
+      "domainVerified": 0,
+      "t": "integer",
+      "enforced": 0,
+      "jit": 1,
+      "oidc": "{\"issuer\":\"https://idp.example.test\",\"clientId\":\"client\",\"cl"
+    }
+  },
+  "apiKey": "<redacted: local-only value>",
+  "drizzleTx": {
+    "ok": false,
+    "error": "Error: Failed query: begin\nparams: ",
+    "cause": "Error: D1_ERROR: To execute a transaction, please use the state.storage.transaction() or state.storage.transactionSync() APIs instead of the SQL BEGIN TRANSACTION or SAVEPOINT statements. The JavaScript API is safer because it will automatically roll back on exceptions, and because it interacts correctly with Durable Objects' automatic atomic write coalescing."
+  },
+  "rawBegin": {
+    "begin": "Error: D1_ERROR: To execute a transaction, please use the state.storage.transaction() or state.storage.transactionSync() APIs instead of the SQL BEGIN TRANSACTION or SAVEPOINT statements. The JavaScript API is safer because it will automatically roll back on exceptions, and because it interacts correctly with Durable Objects' automatic atomic write coalescing.",
+    "begin transaction": "Error: D1_ERROR: To execute a transaction, please use the state.storage.transaction() or state.storage.transactionSync() APIs instead of the SQL BEGIN TRANSACTION or SAVEPOINT statements. The JavaScript API is safer because it will automatically roll back on exceptions, and because it interacts correctly with Durable Objects' automatic atomic write coalescing.",
+    "savepoint sp1": "Error: D1_ERROR: To execute a transaction, please use the state.storage.transaction() or state.storage.transactionSync() APIs instead of the SQL BEGIN TRANSACTION or SAVEPOINT statements. The JavaScript API is safer because it will automatically roll back on exceptions, and because it interacts correctly with Durable Objects' automatic atomic write coalescing."
+  },
+  "audit": {
+    "outboxAfterFlows": [
+      {
+        "action": "organization.created",
+        "target_type": "organization",
+        "actor_id": null
+      },
+      {
+        "action": "member.added",
+        "target_type": "member",
+        "actor_id": null
+      },
+      {
+        "action": "invitation.created",
+        "target_type": "invitation",
+        "actor_id": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d"
+      },
+      {
+        "action": "invitation.accepted",
+        "target_type": "invitation",
+        "actor_id": null
+      },
+      {
+        "action": "member.added",
+        "target_type": "member",
+        "actor_id": null
+      },
+      {
+        "action": "api_key.created",
+        "target_type": "api_key",
+        "actor_id": null
+      }
+    ],
+    "drainCrashAfterAppend": {
+      "pending": 20,
+      "appended": {
+        "AvwFNcg7WbvgM2DDSSGjGqGMS3c4kbI9": 1,
+        "6RaEXnQ4utWd8ct77YJope7pPvRbEAn3": 2,
+        "WlZmQk7faL9ifEuE6SUyKYYa5NlVynkI": 3,
+        "jVo2AVZGFbJd7nvEGJucnIP7DUNcNRaX": 3,
+        "BjdjacWO1XifbXJrxp9QpiPuiTXybbDv": 3,
+        "k865Eu0YrigkSaDGnu9VbQ3zLsrvLN04": 2,
+        "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl": 6
+      },
+      "marked": 0
+    },
+    "drainRetry": {
+      "pending": 20,
+      "appended": {
+        "AvwFNcg7WbvgM2DDSSGjGqGMS3c4kbI9": 0,
+        "6RaEXnQ4utWd8ct77YJope7pPvRbEAn3": 0,
+        "WlZmQk7faL9ifEuE6SUyKYYa5NlVynkI": 0,
+        "jVo2AVZGFbJd7nvEGJucnIP7DUNcNRaX": 0,
+        "BjdjacWO1XifbXJrxp9QpiPuiTXybbDv": 0,
+        "k865Eu0YrigkSaDGnu9VbQ3zLsrvLN04": 0,
+        "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl": 0
+      },
+      "marked": 20
+    },
+    "orgChain": {
+      "length": 6,
+      "valid": true,
+      "actions": [
+        "organization.created",
+        "member.added",
+        "invitation.created",
+        "invitation.accepted",
+        "member.added",
+        "api_key.created"
+      ]
+    },
+    "injectedMemberOutboxFailure": {
+      "status": 500,
+      "response": "",
+      "organizationRowLeft": true,
+      "memberRows": 0,
+      "outbox": [
+        {
+          "action": "organization.created"
+        }
+      ]
+    },
+    "afterHookFailure": {
+      "status": 500,
+      "response": "",
+      "rowsLeft": {
+        "id": "h4V4jXR7IV4QoPAFRiHsWlgHpO04l4N3",
+        "members": 1
+      }
+    }
+  },
+  "finishedAt": "2026-12-04T04:45:24.805Z",
+  "ids": {
+    "ownerId": "FfvZckOXvPnu37ErI3LkXpyKTYspbN6d",
+    "orgId": "gFKdUKHZbSQlNt5RfsuluuSeg2Q19vRl"
+  }
+}

@@ -1,0 +1,15 @@
+// Local only: run with `npm run dev`. Never deployed.
+{
+  "name": "platform-cf-native-spike",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "ORG", "class_name": "OrgDO" },
+      { "name": "CASE", "class_name": "CaseDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OrgDO", "CaseDO"] }],
+  "r2_buckets": [{ "binding": "AUDIT", "bucket_name": "audit" }]
+}

@@ -1,0 +1,489 @@
+== N=500 CONC=1,10 node bench/burst-worker.mjs
+{
+  "bench": "burst-in-worker",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:09:55.878Z"
+  },
+  "creates": 500,
+  "openTabs": 10,
+  "runs": [
+    {
+      "concurrency": 1,
+      "allCreatedMs": 7226,
+      "createsPerSecond": 69,
+      "createP50": 13,
+      "createP95": 18,
+      "ownerTabHasAllMs": 7226,
+      "indexed": 500,
+      "applied": {
+        "calls": 500,
+        "rows": 1000,
+        "duplicates": 0,
+        "gaps": 0
+      }
+    },
+    {
+      "concurrency": 10,
+      "allCreatedMs": 8566,
+      "createsPerSecond": 58,
+      "createP50": 145,
+      "createP95": 189,
+      "ownerTabHasAllMs": 8566,
+      "indexed": 500,
+      "applied": {
+        "calls": 500,
+        "rows": 1000,
+        "duplicates": 0,
+        "gaps": 0
+      }
+    }
+  ]
+}
+== SIZES=50000,100000,1000000 node --max-old-space-size=12288 bench/sync.mjs
+50000 owner: all rows, row objects (today's SyncCase shape), 500 per frame {"name":"owner: all rows, row objects (today's SyncCase shape), 500 per frame","runs":3,"readyMs":{"n":3,"p50":1172,"p95":1257.9,"max":1257.9,"mean":1045.2},"rows":50000,"frames":102,"payloadMiB":20.5,"wireMiB":20.5,"deflate":false}
+50000 owner: all rows, column arrays, 2000 per frame {"name":"owner: all rows, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":619.5,"p95":634.4,"max":634.4,"mean":621.2},"rows":50000,"frames":27,"payloadMiB":8.7,"wireMiB":8.7,"deflate":false}
+50000 owner: all rows, column arrays, 2000 per frame, permessage-deflate {"name":"owner: all rows, column arrays, 2000 per frame, permessage-deflate","runs":3,"readyMs":{"n":3,"p50":559.2,"p95":924.8,"max":924.8,"mean":667.4},"rows":50000,"frames":27,"payloadMiB":8.7,"wireMiB":1.7,"deflate":true}
+50000 member (6% of agents): row objects, 500 per frame {"name":"member (6% of agents): row objects, 500 per frame","runs":3,"readyMs":{"n":3,"p50":31.4,"p95":31.6,"max":31.6,"mean":31.4},"rows":2989,"frames":8,"payloadMiB":1.2,"wireMiB":1.2,"deflate":false}
+50000 owner: open cases + last 14 days, column arrays, 2000 per frame {"name":"owner: open cases + last 14 days, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":24.5,"p95":450.5,"max":450.5,"mean":166.4},"rows":2768,"frames":4,"payloadMiB":0.5,"wireMiB":0.5,"deflate":false}
+{
+  "bench": "initial-sync",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:10:15.049Z"
+  },
+  "indexRows": 50000,
+  "seedMs": 1760,
+  "orgBytes": 11509760,
+  "orgBytesPer1000Rows": 222577,
+  "variants": [
+    {
+      "name": "owner: all rows, row objects (today's SyncCase shape), 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 1172,
+        "p95": 1257.9,
+        "max": 1257.9,
+        "mean": 1045.2
+      },
+      "rows": 50000,
+      "frames": 102,
+      "payloadMiB": 20.5,
+      "wireMiB": 20.5,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 619.5,
+        "p95": 634.4,
+        "max": 634.4,
+        "mean": 621.2
+      },
+      "rows": 50000,
+      "frames": 27,
+      "payloadMiB": 8.7,
+      "wireMiB": 8.7,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame, permessage-deflate",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 559.2,
+        "p95": 924.8,
+        "max": 924.8,
+        "mean": 667.4
+      },
+      "rows": 50000,
+      "frames": 27,
+      "payloadMiB": 8.7,
+      "wireMiB": 1.7,
+      "deflate": true
+    },
+    {
+      "name": "member (6% of agents): row objects, 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 31.4,
+        "p95": 31.6,
+        "max": 31.6,
+        "mean": 31.4
+      },
+      "rows": 2989,
+      "frames": 8,
+      "payloadMiB": 1.2,
+      "wireMiB": 1.2,
+      "deflate": false
+    },
+    {
+      "name": "owner: open cases + last 14 days, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 24.5,
+        "p95": 450.5,
+        "max": 450.5,
+        "mean": 166.4
+      },
+      "rows": 2768,
+      "frames": 4,
+      "payloadMiB": 0.5,
+      "wireMiB": 0.5,
+      "deflate": false
+    }
+  ],
+  "pageOf500": {
+    "n": 20,
+    "p50": 12.6,
+    "p95": 35.3,
+    "max": 41.9,
+    "mean": 14.2
+  },
+  "pageOf500OneAgent": {
+    "n": 20,
+    "p50": 2.4,
+    "p95": 7,
+    "max": 12.6,
+    "mean": 3.5
+  }
+}
+100000 owner: all rows, row objects (today's SyncCase shape), 500 per frame {"name":"owner: all rows, row objects (today's SyncCase shape), 500 per frame","runs":3,"readyMs":{"n":3,"p50":756,"p95":782.6,"max":782.6,"mean":741.5},"rows":100000,"frames":202,"payloadMiB":40.9,"wireMiB":40.9,"deflate":false}
+100000 owner: all rows, column arrays, 2000 per frame {"name":"owner: all rows, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":560.9,"p95":640,"max":640,"mean":580.7},"rows":100000,"frames":52,"payloadMiB":17.4,"wireMiB":17.4,"deflate":false}
+100000 owner: all rows, column arrays, 2000 per frame, permessage-deflate {"name":"owner: all rows, column arrays, 2000 per frame, permessage-deflate","runs":3,"readyMs":{"n":3,"p50":1034.9,"p95":1064.1,"max":1064.1,"mean":996.1},"rows":100000,"frames":52,"payloadMiB":17.4,"wireMiB":3.4,"deflate":true}
+100000 member (6% of agents): row objects, 500 per frame {"name":"member (6% of agents): row objects, 500 per frame","runs":3,"readyMs":{"n":3,"p50":79.9,"p95":106.1,"max":106.1,"mean":86.7},"rows":5913,"frames":14,"payloadMiB":2.4,"wireMiB":2.4,"deflate":false}
+100000 owner: open cases + last 14 days, column arrays, 2000 per frame {"name":"owner: open cases + last 14 days, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":67.8,"p95":68.5,"max":68.5,"mean":65.6},"rows":5597,"frames":5,"payloadMiB":1,"wireMiB":1,"deflate":false}
+{
+  "bench": "initial-sync",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:10:25.151Z"
+  },
+  "indexRows": 100000,
+  "seedMs": 1903,
+  "orgBytes": 22855680,
+  "orgBytesPer1000Rows": 224748,
+  "variants": [
+    {
+      "name": "owner: all rows, row objects (today's SyncCase shape), 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 756,
+        "p95": 782.6,
+        "max": 782.6,
+        "mean": 741.5
+      },
+      "rows": 100000,
+      "frames": 202,
+      "payloadMiB": 40.9,
+      "wireMiB": 40.9,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 560.9,
+        "p95": 640,
+        "max": 640,
+        "mean": 580.7
+      },
+      "rows": 100000,
+      "frames": 52,
+      "payloadMiB": 17.4,
+      "wireMiB": 17.4,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame, permessage-deflate",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 1034.9,
+        "p95": 1064.1,
+        "max": 1064.1,
+        "mean": 996.1
+      },
+      "rows": 100000,
+      "frames": 52,
+      "payloadMiB": 17.4,
+      "wireMiB": 3.4,
+      "deflate": true
+    },
+    {
+      "name": "member (6% of agents): row objects, 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 79.9,
+        "p95": 106.1,
+        "max": 106.1,
+        "mean": 86.7
+      },
+      "rows": 5913,
+      "frames": 14,
+      "payloadMiB": 2.4,
+      "wireMiB": 2.4,
+      "deflate": false
+    },
+    {
+      "name": "owner: open cases + last 14 days, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 67.8,
+        "p95": 68.5,
+        "max": 68.5,
+        "mean": 65.6
+      },
+      "rows": 5597,
+      "frames": 5,
+      "payloadMiB": 1,
+      "wireMiB": 1,
+      "deflate": false
+    }
+  ],
+  "pageOf500": {
+    "n": 20,
+    "p50": 14,
+    "p95": 17.9,
+    "max": 18.2,
+    "mean": 13
+  },
+  "pageOf500OneAgent": {
+    "n": 20,
+    "p50": 4.7,
+    "p95": 5.2,
+    "max": 5.2,
+    "mean": 4.7
+  }
+}
+1000000 owner: all rows, row objects (today's SyncCase shape), 500 per frame {"name":"owner: all rows, row objects (today's SyncCase shape), 500 per frame","runs":2,"readyMs":{"n":2,"p50":7165.1,"p95":8924.6,"max":8924.6,"mean":8044.9},"rows":1000000,"frames":2002,"payloadMiB":409.6,"wireMiB":409.6,"deflate":false}
+1000000 owner: all rows, column arrays, 2000 per frame {"name":"owner: all rows, column arrays, 2000 per frame","runs":2,"readyMs":{"n":2,"p50":4954.8,"p95":5141.4,"max":5141.4,"mean":5048.1},"rows":1000000,"frames":502,"payloadMiB":174.3,"wireMiB":174.3,"deflate":false}
+1000000 owner: all rows, column arrays, 2000 per frame, permessage-deflate {"name":"owner: all rows, column arrays, 2000 per frame, permessage-deflate","runs":2,"readyMs":{"n":2,"p50":8283.2,"p95":8372.9,"max":8372.9,"mean":8328},"rows":1000000,"frames":502,"payloadMiB":174.3,"wireMiB":33.7,"deflate":true}
+1000000 member (6% of agents): row objects, 500 per frame {"name":"member (6% of agents): row objects, 500 per frame","runs":2,"readyMs":{"n":2,"p50":665.3,"p95":691.3,"max":691.3,"mean":678.3},"rows":60307,"frames":123,"payloadMiB":24.7,"wireMiB":24.7,"deflate":false}
+1000000 owner: open cases + last 14 days, column arrays, 2000 per frame {"name":"owner: open cases + last 14 days, column arrays, 2000 per frame","runs":2,"readyMs":{"n":2,"p50":430,"p95":468,"max":468,"mean":449},"rows":55765,"frames":30,"payloadMiB":9.7,"wireMiB":9.7,"deflate":false}
+{
+  "bench": "initial-sync",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:11:07.350Z"
+  },
+  "indexRows": 1000000,
+  "seedMs": 34106,
+  "orgBytes": 228753408,
+  "orgBytesPer1000Rows": 228372,
+  "variants": [
+    {
+      "name": "owner: all rows, row objects (today's SyncCase shape), 500 per frame",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 7165.1,
+        "p95": 8924.6,
+        "max": 8924.6,
+        "mean": 8044.9
+      },
+      "rows": 1000000,
+      "frames": 2002,
+      "payloadMiB": 409.6,
+      "wireMiB": 409.6,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 4954.8,
+        "p95": 5141.4,
+        "max": 5141.4,
+        "mean": 5048.1
+      },
+      "rows": 1000000,
+      "frames": 502,
+      "payloadMiB": 174.3,
+      "wireMiB": 174.3,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame, permessage-deflate",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 8283.2,
+        "p95": 8372.9,
+        "max": 8372.9,
+        "mean": 8328
+      },
+      "rows": 1000000,
+      "frames": 502,
+      "payloadMiB": 174.3,
+      "wireMiB": 33.7,
+      "deflate": true
+    },
+    {
+      "name": "member (6% of agents): row objects, 500 per frame",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 665.3,
+        "p95": 691.3,
+        "max": 691.3,
+        "mean": 678.3
+      },
+      "rows": 60307,
+      "frames": 123,
+      "payloadMiB": 24.7,
+      "wireMiB": 24.7,
+      "deflate": false
+    },
+    {
+      "name": "owner: open cases + last 14 days, column arrays, 2000 per frame",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 430,
+        "p95": 468,
+        "max": 468,
+        "mean": 449
+      },
+      "rows": 55765,
+      "frames": 30,
+      "payloadMiB": 9.7,
+      "wireMiB": 9.7,
+      "deflate": false
+    }
+  ],
+  "pageOf500": {
+    "n": 20,
+    "p50": 13.6,
+    "p95": 22.1,
+    "max": 22.9,
+    "mean": 15
+  },
+  "pageOf500OneAgent": {
+    "n": 20,
+    "p50": 5.5,
+    "p95": 6.2,
+    "max": 6.9,
+    "mean": 5.6
+  }
+}
+== node bench/sizes.mjs
+{
+  "bench": "sizes",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:11:53.657Z"
+  },
+  "orgSetupBytes": 380928,
+  "orgBytesPerRealCase": 3199,
+  "realCases": {
+    "cases": 1000,
+    "auditEvents": 6001,
+    "approvals": 1000,
+    "bytes": 3579904
+  },
+  "orgBytesPer1000ListRows": 224748,
+  "orgBytesPerAuditEvent": 413,
+  "caseProfiles": {
+    "small": {
+      "events": 50,
+      "eventBytes": 1000,
+      "threadMessages": 5,
+      "answers": 40,
+      "revisions": 20,
+      "revisionBytes": 200,
+      "approvals": 1,
+      "files": 1,
+      "bytesEmptyCase": 65536,
+      "bytes": 151552,
+      "MiB": 0.14
+    },
+    "medium": {
+      "events": 300,
+      "eventBytes": 1000,
+      "threadMessages": 20,
+      "answers": 150,
+      "revisions": 100,
+      "revisionBytes": 200,
+      "approvals": 4,
+      "files": 4,
+      "bytesEmptyCase": 65536,
+      "bytes": 536576,
+      "MiB": 0.51
+    },
+    "large": {
+      "events": 2000,
+      "eventBytes": 1000,
+      "threadMessages": 100,
+      "answers": 600,
+      "revisions": 500,
+      "revisionBytes": 200,
+      "approvals": 20,
+      "files": 20,
+      "bytesEmptyCase": 65536,
+      "bytes": 3067904,
+      "MiB": 2.93
+    }
+  }
+}
+== node bench/audit.mjs
+{
+  "bench": "audit-batch",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:13:02.733Z"
+  },
+  "cases": 300,
+  "chain": {
+    "events": 1201,
+    "head": "e8dadcffedf5607f1f31cd2c812d96e9723d7c8841bfd63ec73994d787c4dbd7",
+    "lastSeq": 1201,
+    "cases": 300
+  },
+  "batch": {
+    "day": "2026-12-04",
+    "events": 1201,
+    "ndjsonBytes": 703257,
+    "bytesPerEvent": 586,
+    "buildAndWriteMs": 83,
+    "firstSeq": 1,
+    "lastSeq": 1201,
+    "prevHash": "genesis"
+  },
+  "verified": {
+    "signature": true,
+    "fileHash": true,
+    "chainFromPrevHash": true,
+    "headMatches": true,
+    "forgedManifestRejected": true,
+    "secondWriteRefused": "exists"
+  }
+}

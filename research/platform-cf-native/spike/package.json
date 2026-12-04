@@ -1,0 +1,17 @@
+{
+  "name": "platform-cf-native-spike",
+  "private": true,
+  "type": "module",
+  "description": "Scratch spike: case Durable Object + org Durable Object + live sync, no Postgres. Never merge.",
+  "scripts": {
+    "dev": "wrangler dev --port 8799 --persist-to .state",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.3",
+    "wrangler": "4.171.0",
+    "ws": "8.23.1"
+  }
+}

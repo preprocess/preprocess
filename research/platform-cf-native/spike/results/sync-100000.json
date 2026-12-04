@@ -1,0 +1,110 @@
+{
+  "bench": "initial-sync",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:10:25.151Z"
+  },
+  "indexRows": 100000,
+  "seedMs": 1903,
+  "orgBytes": 22855680,
+  "orgBytesPer1000Rows": 224748,
+  "variants": [
+    {
+      "name": "owner: all rows, row objects (today's SyncCase shape), 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 756,
+        "p95": 782.6,
+        "max": 782.6,
+        "mean": 741.5
+      },
+      "rows": 100000,
+      "frames": 202,
+      "payloadMiB": 40.9,
+      "wireMiB": 40.9,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 560.9,
+        "p95": 640,
+        "max": 640,
+        "mean": 580.7
+      },
+      "rows": 100000,
+      "frames": 52,
+      "payloadMiB": 17.4,
+      "wireMiB": 17.4,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame, permessage-deflate",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 1034.9,
+        "p95": 1064.1,
+        "max": 1064.1,
+        "mean": 996.1
+      },
+      "rows": 100000,
+      "frames": 52,
+      "payloadMiB": 17.4,
+      "wireMiB": 3.4,
+      "deflate": true
+    },
+    {
+      "name": "member (6% of agents): row objects, 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 79.9,
+        "p95": 106.1,
+        "max": 106.1,
+        "mean": 86.7
+      },
+      "rows": 5913,
+      "frames": 14,
+      "payloadMiB": 2.4,
+      "wireMiB": 2.4,
+      "deflate": false
+    },
+    {
+      "name": "owner: open cases + last 14 days, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 67.8,
+        "p95": 68.5,
+        "max": 68.5,
+        "mean": 65.6
+      },
+      "rows": 5597,
+      "frames": 5,
+      "payloadMiB": 1,
+      "wireMiB": 1,
+      "deflate": false
+    }
+  ],
+  "pageOf500": {
+    "n": 20,
+    "p50": 14,
+    "p95": 17.9,
+    "max": 18.2,
+    "mean": 13
+  },
+  "pageOf500OneAgent": {
+    "n": 20,
+    "p50": 4.7,
+    "p95": 5.2,
+    "max": 5.2,
+    "mean": 4.7
+  }
+}

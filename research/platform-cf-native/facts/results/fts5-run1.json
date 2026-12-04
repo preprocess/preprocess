@@ -1,0 +1,813 @@
+{
+  "env": {
+    "node": "v24.22.3",
+    "nproc": 4,
+    "cpuModel": "AMD EPYC",
+    "arch": "x64",
+    "miniflare": "4.20260730.0",
+    "wrangler": "4.171.0",
+    "workerd": "workerd 2026-07-30",
+    "ranAt": "2026-12-04T04:46:12.548Z"
+  },
+  "compatibilityDate": "2026-07-30",
+  "method": "Miniflare dispatchFetch -> Worker -> DO RPC per call; wall time measured in Node with process.hrtime; each query is one request; noop baseline reported separately",
+  "scales": {
+    "10000": {
+      "insertNoFts": {
+        "ms": 173.5,
+        "rowsPerSec": 57629,
+        "size": 5877760
+      },
+      "infoNoFts": {
+        "size": 5877760,
+        "version": "ERR Error: not authorized to use function: sqlite_version at offset 7: SQLITE_ERROR",
+        "rows": {
+          "v": 10000
+        },
+        "pageSize": "ERR Error: not authorized: SQLITE_AUTH",
+        "pageCount": "ERR Error: not authorized: SQLITE_AUTH",
+        "tables": [
+          {
+            "type": "table",
+            "name": "cases"
+          }
+        ],
+        "compileOptions": "ERR Error: not authorized: SQLITE_AUTH",
+        "fts5vocab": "ERR Error: no such fts5 table: main.cases_fts: SQLITE_ERROR"
+      },
+      "buildFtsRebuild": {
+        "ms": 90.5,
+        "sizeBefore": 5877760,
+        "sizeAfter": 8683520,
+        "ftsOverheadBytes": 2805760,
+        "ftsOverheadPct": 47.7
+      },
+      "optimize": {
+        "size": 9437184,
+        "ms": 30.8
+      },
+      "infoWithFts": {
+        "size": 9437184,
+        "version": "ERR Error: not authorized to use function: sqlite_version at offset 7: SQLITE_ERROR",
+        "rows": {
+          "v": 10000
+        },
+        "pageSize": "ERR Error: not authorized: SQLITE_AUTH",
+        "pageCount": "ERR Error: not authorized: SQLITE_AUTH",
+        "tables": [
+          {
+            "type": "table",
+            "name": "cases"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts_config"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts_data"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts_docsize"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts_idx"
+          },
+          {
+            "type": "table",
+            "name": "cases_vocab"
+          }
+        ],
+        "vocabTop": [
+          {
+            "term": "agent",
+            "doc": 10000
+          },
+          {
+            "term": "invoice",
+            "doc": 8949
+          },
+          {
+            "term": "refund",
+            "doc": 5088
+          }
+        ]
+      },
+      "termBuckets": {
+        "high": [
+          {
+            "term": "agent",
+            "doc": 10000
+          },
+          {
+            "term": "invoice",
+            "doc": 8949
+          },
+          {
+            "term": "refund",
+            "doc": 5088
+          },
+          {
+            "term": "claim",
+            "doc": 3993
+          },
+          {
+            "term": "policy",
+            "doc": 3500
+          }
+        ],
+        "mid": [
+          {
+            "term": "zeka",
+            "doc": 155
+          },
+          {
+            "term": "elzeripo",
+            "doc": 154
+          },
+          {
+            "term": "elzeze",
+            "doc": 154
+          },
+          {
+            "term": "kaorelve",
+            "doc": 154
+          },
+          {
+            "term": "quororze",
+            "doc": 154
+          }
+        ],
+        "rare": [
+          {
+            "term": "ronemilo",
+            "doc": 35
+          },
+          {
+            "term": "vemiorqu",
+            "doc": 35
+          },
+          {
+            "term": "data",
+            "doc": 37
+          },
+          {
+            "term": "nequta",
+            "doc": 38
+          },
+          {
+            "term": "poquda",
+            "doc": 39
+          }
+        ],
+        "counts": {
+          "high": 50,
+          "mid": 200,
+          "rare": 200
+        }
+      },
+      "queries200": {
+        "overall": {
+          "n": 200,
+          "p50": 2.793,
+          "p95": 8.289,
+          "max": 16.6,
+          "mean": 3.204
+        },
+        "byKind": {
+          "match:single-high": {
+            "n": 25,
+            "p50": 5.05,
+            "p95": 10.816,
+            "max": 15.48,
+            "mean": 5.92
+          },
+          "match:single-mid": {
+            "n": 25,
+            "p50": 2.05,
+            "p95": 2.192,
+            "max": 2.22,
+            "mean": 2.072
+          },
+          "match:single-rare": {
+            "n": 20,
+            "p50": 1.759,
+            "p95": 2.233,
+            "max": 2.233,
+            "mean": 1.817
+          },
+          "match:and-2": {
+            "n": 50,
+            "p50": 1.24,
+            "p95": 3.37,
+            "max": 15.221,
+            "mean": 1.909
+          },
+          "match:prefix": {
+            "n": 30,
+            "p50": 3.638,
+            "p95": 15.071,
+            "max": 16.6,
+            "mean": 5.198
+          },
+          "match:or-2": {
+            "n": 30,
+            "p50": 3.049,
+            "p95": 3.337,
+            "max": 4.409,
+            "mean": 3.053
+          },
+          "match:column-agent": {
+            "n": 20,
+            "p50": 3.006,
+            "p95": 3.699,
+            "max": 3.699,
+            "mean": 3.086
+          }
+        },
+        "meanRowsReturned": 19.7
+      },
+      "countMatches": {
+        "overall": {
+          "n": 70,
+          "p50": 2.257,
+          "p95": 2.843,
+          "max": 13.604,
+          "mean": 2.275
+        },
+        "byKind": {
+          "count:single-high": {
+            "n": 25,
+            "p50": 2.457,
+            "p95": 2.843,
+            "max": 2.917,
+            "mean": 2.5
+          },
+          "count:single-mid": {
+            "n": 25,
+            "p50": 2.199,
+            "p95": 3.704,
+            "max": 13.604,
+            "mean": 2.579
+          },
+          "count:single-rare": {
+            "n": 20,
+            "p50": 1.647,
+            "p95": 2.604,
+            "max": 2.604,
+            "mean": 1.614
+          }
+        },
+        "meanRowsReturned": 884.9
+      },
+      "likeNoIndex50": {
+        "overall": {
+          "n": 50,
+          "p50": 1.609,
+          "p95": 3.174,
+          "max": 4.242,
+          "mean": 1.734
+        },
+        "byKind": {
+          "like": {
+            "n": 50,
+            "p50": 1.609,
+            "p95": 3.174,
+            "max": 4.242,
+            "mean": 1.734
+          }
+        },
+        "meanRowsReturned": 20
+      },
+      "afterDropFtsAndVacuum": {
+        "sizeAfterDrop": 5877760,
+        "vacuum": "ERR cannot VACUUM from within a transaction: SQLITE_ERROR",
+        "incremental": "ERR not authorized: SQLITE_AUTH",
+        "sizeAfterVacuumAttempts": 5877760,
+        "ms": 8.3
+      },
+      "insertWithFtsTriggers": {
+        "ms": 630.8,
+        "rowsPerSec": 15852,
+        "size": 9568256,
+        "slowdownVsNoFts": 3.64
+      },
+      "trigram": {
+        "buildMs": 523.8,
+        "sizeBefore": 5877760,
+        "sizeAfter": 25350144,
+        "overheadPct": 331.3,
+        "substringMatch100": {
+          "overall": {
+            "n": 100,
+            "p50": 2.593,
+            "p95": 7.285,
+            "max": 10.095,
+            "mean": 3.149
+          },
+          "byKind": {
+            "match": {
+              "n": 100,
+              "p50": 2.593,
+              "p95": 7.285,
+              "max": 10.095,
+              "mean": 3.149
+            }
+          },
+          "meanRowsReturned": 20
+        },
+        "likeAccelerated100": {
+          "overall": {
+            "n": 100,
+            "p50": 2.428,
+            "p95": 3.785,
+            "max": 6.462,
+            "mean": 2.62
+          },
+          "byKind": {
+            "like": {
+              "n": 100,
+              "p50": 2.428,
+              "p95": 3.785,
+              "max": 6.462,
+              "mean": 2.62
+            }
+          },
+          "meanRowsReturned": 20
+        }
+      }
+    },
+    "100000": {
+      "insertNoFts": {
+        "ms": 1177.5,
+        "rowsPerSec": 84925,
+        "size": 58658816
+      },
+      "infoNoFts": {
+        "size": 58658816,
+        "version": "ERR Error: not authorized to use function: sqlite_version at offset 7: SQLITE_ERROR",
+        "rows": {
+          "v": 100000
+        },
+        "pageSize": "ERR Error: not authorized: SQLITE_AUTH",
+        "pageCount": "ERR Error: not authorized: SQLITE_AUTH",
+        "tables": [
+          {
+            "type": "table",
+            "name": "cases"
+          }
+        ],
+        "compileOptions": "ERR Error: not authorized: SQLITE_AUTH",
+        "fts5vocab": "ERR Error: no such fts5 table: main.cases_fts: SQLITE_ERROR"
+      },
+      "buildFtsRebuild": {
+        "ms": 1127.8,
+        "sizeBefore": 58658816,
+        "sizeAfter": 93642752,
+        "ftsOverheadBytes": 34983936,
+        "ftsOverheadPct": 59.6
+      },
+      "optimize": {
+        "size": 93773824,
+        "ms": 361.2
+      },
+      "infoWithFts": {
+        "size": 93773824,
+        "version": "ERR Error: not authorized to use function: sqlite_version at offset 7: SQLITE_ERROR",
+        "rows": {
+          "v": 100000
+        },
+        "pageSize": "ERR Error: not authorized: SQLITE_AUTH",
+        "pageCount": "ERR Error: not authorized: SQLITE_AUTH",
+        "tables": [
+          {
+            "type": "table",
+            "name": "cases"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts_config"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts_data"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts_docsize"
+          },
+          {
+            "type": "table",
+            "name": "cases_fts_idx"
+          },
+          {
+            "type": "table",
+            "name": "cases_vocab"
+          }
+        ],
+        "vocabTop": [
+          {
+            "term": "agent",
+            "doc": 100000
+          },
+          {
+            "term": "invoice",
+            "doc": 89041
+          },
+          {
+            "term": "refund",
+            "doc": 51095
+          }
+        ]
+      },
+      "termBuckets": {
+        "high": [
+          {
+            "term": "agent",
+            "doc": 100000
+          },
+          {
+            "term": "invoice",
+            "doc": 89041
+          },
+          {
+            "term": "refund",
+            "doc": 51095
+          },
+          {
+            "term": "claim",
+            "doc": 40121
+          },
+          {
+            "term": "policy",
+            "doc": 34452
+          }
+        ],
+        "mid": [
+          {
+            "term": "nerivepo",
+            "doc": 1534
+          },
+          {
+            "term": "neropo",
+            "doc": 1534
+          },
+          {
+            "term": "posuloum",
+            "doc": 1531
+          },
+          {
+            "term": "ixtaba",
+            "doc": 1528
+          },
+          {
+            "term": "suorqu",
+            "doc": 1527
+          }
+        ],
+        "rare": [
+          {
+            "term": "shipoixda",
+            "doc": 480
+          },
+          {
+            "term": "ixkaporo",
+            "doc": 490
+          },
+          {
+            "term": "nekarium",
+            "doc": 491
+          },
+          {
+            "term": "ixsuquve",
+            "doc": 495
+          },
+          {
+            "term": "tashidari",
+            "doc": 497
+          }
+        ],
+        "counts": {
+          "high": 50,
+          "mid": 200,
+          "rare": 200
+        }
+      },
+      "queries200": {
+        "overall": {
+          "n": 200,
+          "p50": 2.877,
+          "p95": 26.689,
+          "max": 144,
+          "mean": 7.902
+        },
+        "byKind": {
+          "match:single-high": {
+            "n": 25,
+            "p50": 13.845,
+            "p95": 75.869,
+            "max": 79.235,
+            "mean": 21.518
+          },
+          "match:single-mid": {
+            "n": 25,
+            "p50": 2.737,
+            "p95": 2.984,
+            "max": 3.131,
+            "mean": 2.763
+          },
+          "match:single-rare": {
+            "n": 20,
+            "p50": 2.108,
+            "p95": 5.074,
+            "max": 5.074,
+            "mean": 2.239
+          },
+          "match:and-2": {
+            "n": 50,
+            "p50": 2.432,
+            "p95": 3.859,
+            "max": 5.673,
+            "mean": 2.629
+          },
+          "match:prefix": {
+            "n": 30,
+            "p50": 14.806,
+            "p95": 35.998,
+            "max": 144,
+            "mean": 20.88
+          },
+          "match:or-2": {
+            "n": 30,
+            "p50": 3.893,
+            "p95": 4.3,
+            "max": 4.879,
+            "mean": 3.93
+          },
+          "match:column-agent": {
+            "n": 20,
+            "p50": 2.642,
+            "p95": 2.745,
+            "max": 2.745,
+            "mean": 2.647
+          }
+        },
+        "meanRowsReturned": 20
+      },
+      "countMatches": {
+        "overall": {
+          "n": 70,
+          "p50": 1.94,
+          "p95": 5.193,
+          "max": 9.848,
+          "mean": 2.453
+        },
+        "byKind": {
+          "count:single-high": {
+            "n": 25,
+            "p50": 3.038,
+            "p95": 7.429,
+            "max": 9.848,
+            "mean": 3.409
+          },
+          "count:single-mid": {
+            "n": 25,
+            "p50": 1.882,
+            "p95": 1.949,
+            "max": 1.953,
+            "mean": 1.886
+          },
+          "count:single-rare": {
+            "n": 20,
+            "p50": 1.969,
+            "p95": 2.062,
+            "max": 2.062,
+            "mean": 1.966
+          }
+        },
+        "meanRowsReturned": 8865.5
+      },
+      "likeNoIndex50": {
+        "overall": {
+          "n": 50,
+          "p50": 3.115,
+          "p95": 5.705,
+          "max": 5.821,
+          "mean": 3.227
+        },
+        "byKind": {
+          "like": {
+            "n": 50,
+            "p50": 3.115,
+            "p95": 5.705,
+            "max": 5.821,
+            "mean": 3.227
+          }
+        },
+        "meanRowsReturned": 20
+      },
+      "afterDropFtsAndVacuum": {
+        "sizeAfterDrop": 58658816,
+        "vacuum": "ERR cannot VACUUM from within a transaction: SQLITE_ERROR",
+        "incremental": "ERR not authorized: SQLITE_AUTH",
+        "sizeAfterVacuumAttempts": 58658816,
+        "ms": 34.5
+      },
+      "insertWithFtsTriggers": {
+        "ms": 7352.8,
+        "rowsPerSec": 13600,
+        "size": 94015488,
+        "slowdownVsNoFts": 6.24
+      },
+      "trigram": {
+        "buildMs": 6654,
+        "sizeBefore": 58658816,
+        "sizeAfter": 260980736,
+        "overheadPct": 344.9,
+        "substringMatch100": {
+          "overall": {
+            "n": 100,
+            "p50": 11.048,
+            "p95": 51.432,
+            "max": 89.187,
+            "mean": 16.663
+          },
+          "byKind": {
+            "match": {
+              "n": 100,
+              "p50": 11.048,
+              "p95": 51.432,
+              "max": 89.187,
+              "mean": 16.663
+            }
+          },
+          "meanRowsReturned": 20
+        },
+        "likeAccelerated100": {
+          "overall": {
+            "n": 100,
+            "p50": 3.266,
+            "p95": 5.401,
+            "max": 11.789,
+            "mean": 3.383
+          },
+          "byKind": {
+            "like": {
+              "n": 100,
+              "p50": 3.266,
+              "p95": 5.401,
+              "max": 11.789,
+              "mean": 3.383
+            }
+          },
+          "meanRowsReturned": 20
+        }
+      }
+    }
+  },
+  "clockInsideDO": {
+    "dateDelta": 125,
+    "perfDelta": 125,
+    "x": 4095
+  },
+  "noopBaseline": {
+    "n": 200,
+    "p50": 2.329,
+    "p95": 3.368,
+    "max": 4.947,
+    "mean": 2.3
+  },
+  "sqliteVersion": "ERR Error: not authorized to use function: sqlite_version at offset 7: SQLITE_ERROR",
+  "files": [
+    {
+      "path": "/-DeleteAllDO/metadata.sqlite",
+      "bytes": 4096
+    },
+    {
+      "path": "/-DeleteAllDO/metadata.sqlite-shm",
+      "bytes": 32768
+    },
+    {
+      "path": "/-DeleteAllDO/metadata.sqlite-wal",
+      "bytes": 8272
+    },
+    {
+      "path": "/-FtsDO/158cedf8a988e93eb005b4f6857801682f4bba004fb99b24bfb77cf312e915e2.sqlite",
+      "bytes": 9695232
+    },
+    {
+      "path": "/-FtsDO/1d7d68fb010677becbd6ae65a0aae50697e926e58f232d2b3c1376e3ca620ee3.sqlite",
+      "bytes": 265220096
+    },
+    {
+      "path": "/-FtsDO/1d7d68fb010677becbd6ae65a0aae50697e926e58f232d2b3c1376e3ca620ee3.sqlite-shm",
+      "bytes": 425984
+    },
+    {
+      "path": "/-FtsDO/1d7d68fb010677becbd6ae65a0aae50697e926e58f232d2b3c1376e3ca620ee3.sqlite-wal",
+      "bytes": 207779872
+    },
+    {
+      "path": "/-FtsDO/50fa3c1be842d2b4249d54ba6fc535cac14f4bcad499222611567059c76dd95e.sqlite",
+      "bytes": 94617600
+    },
+    {
+      "path": "/-FtsDO/5c80b61993e1a00605ccc6198b63379723b404be4234678a76b3d3bcb19330e7.sqlite",
+      "bytes": 12124160
+    },
+    {
+      "path": "/-FtsDO/5c80b61993e1a00605ccc6198b63379723b404be4234678a76b3d3bcb19330e7.sqlite-shm",
+      "bytes": 32768
+    },
+    {
+      "path": "/-FtsDO/5c80b61993e1a00605ccc6198b63379723b404be4234678a76b3d3bcb19330e7.sqlite-wal",
+      "bytes": 4152
+    },
+    {
+      "path": "/-FtsDO/ca2fef05851efa1d4eee7240f7c46dfd9dbdc65defb4dbfeb919f45e6301f1ff.sqlite",
+      "bytes": 4096
+    },
+    {
+      "path": "/-FtsDO/d9c09ed547bbabac3b5943aedf559ea58199cec60da00f432479acfd69141dc8.sqlite",
+      "bytes": 4096
+    },
+    {
+      "path": "/-FtsDO/f0ef8ef0dbb647762d4ea40d8cff3164d2230f3dadbe799332bf2dc529d1387b.sqlite",
+      "bytes": 29511680
+    },
+    {
+      "path": "/-FtsDO/faf9914b66608b016e141400fceaf0b8fffc0724a4064206c2795d4fdd8fdc53.sqlite",
+      "bytes": 98516992
+    },
+    {
+      "path": "/-FtsDO/metadata.sqlite",
+      "bytes": 4096
+    },
+    {
+      "path": "/-FtsDO/metadata.sqlite-shm",
+      "bytes": 32768
+    },
+    {
+      "path": "/-FtsDO/metadata.sqlite-wal",
+      "bytes": 8272
+    },
+    {
+      "path": "/-LimitsDO/metadata.sqlite",
+      "bytes": 4096
+    },
+    {
+      "path": "/-LimitsDO/metadata.sqlite-shm",
+      "bytes": 32768
+    },
+    {
+      "path": "/-LimitsDO/metadata.sqlite-wal",
+      "bytes": 8272
+    },
+    {
+      "path": "/-PitrDO/metadata.sqlite",
+      "bytes": 4096
+    },
+    {
+      "path": "/-PitrDO/metadata.sqlite-shm",
+      "bytes": 32768
+    },
+    {
+      "path": "/-PitrDO/metadata.sqlite-wal",
+      "bytes": 8272
+    },
+    {
+      "path": "/-WsDO/metadata.sqlite",
+      "bytes": 4096
+    },
+    {
+      "path": "/-WsDO/metadata.sqlite-shm",
+      "bytes": 32768
+    },
+    {
+      "path": "/-WsDO/metadata.sqlite-wal",
+      "bytes": 8272
+    },
+    {
+      "path": "/miniflare-D1DatabaseObject/metadata.sqlite",
+      "bytes": 4096
+    },
+    {
+      "path": "/miniflare-D1DatabaseObject/metadata.sqlite-shm",
+      "bytes": 32768
+    },
+    {
+      "path": "/miniflare-D1DatabaseObject/metadata.sqlite-wal",
+      "bytes": 8272
+    }
+  ]
+}

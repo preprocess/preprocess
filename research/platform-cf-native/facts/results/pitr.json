@@ -1,0 +1,37 @@
+{
+  "env": {
+    "node": "v24.22.3",
+    "nproc": 4,
+    "cpuModel": "AMD EPYC",
+    "arch": "x64",
+    "miniflare": "4.20260730.0",
+    "wrangler": "4.171.0",
+    "workerd": "workerd 2026-07-30",
+    "ranAt": "2026-12-04T04:39:47.837Z"
+  },
+  "compatibilityDate": "2026-07-30",
+  "result": {
+    "typeof": {
+      "ok": true,
+      "value": {
+        "getCurrentBookmark": "function",
+        "getBookmarkForTime": "function",
+        "onNextSessionRestoreBookmark": "function"
+      }
+    },
+    "getCurrentBookmark": {
+      "ok": true,
+      "value": "00000000-00000000-00000000-00000000000000000000000000000000"
+    },
+    "getBookmarkForTime": {
+      "ok": false,
+      "error": "This Durable Object's storage back-end does not implement point-in-time recovery.",
+      "name": "Error"
+    },
+    "onNextSessionRestoreBookmark": {
+      "ok": false,
+      "error": "This Durable Object's storage back-end does not implement point-in-time recovery.",
+      "name": "Error"
+    }
+  }
+}

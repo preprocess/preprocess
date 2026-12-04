@@ -1,0 +1,761 @@
+== node bench/apply-bench.mjs
+{
+  "bench": "org-apply",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:53:58.587Z"
+  },
+  "deliveries": 10000,
+  "runs": [
+    {
+      "openTabs": 0,
+      "run": 0,
+      "ms": 1487,
+      "usPerDelivery": 149,
+      "deliveriesPerSecond": 6726,
+      "untilOwnerTabHasAllMs": null,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 0,
+      "run": 1,
+      "ms": 1495,
+      "usPerDelivery": 149,
+      "deliveriesPerSecond": 6690,
+      "untilOwnerTabHasAllMs": null,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 0,
+      "run": 2,
+      "ms": 1478,
+      "usPerDelivery": 148,
+      "deliveriesPerSecond": 6764,
+      "untilOwnerTabHasAllMs": null,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 20,
+      "run": 0,
+      "ms": 1904,
+      "usPerDelivery": 190,
+      "deliveriesPerSecond": 5253,
+      "untilOwnerTabHasAllMs": 1904,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 20,
+      "run": 1,
+      "ms": 1865,
+      "usPerDelivery": 186,
+      "deliveriesPerSecond": 5363,
+      "untilOwnerTabHasAllMs": 1865,
+      "bytes": 6557696
+    },
+    {
+      "openTabs": 20,
+      "run": 2,
+      "ms": 1865,
+      "usPerDelivery": 186,
+      "deliveriesPerSecond": 5363,
+      "untilOwnerTabHasAllMs": 1865,
+      "bytes": 6557696
+    }
+  ]
+}
+== ROWS=30000 SOCKETS=20 node bench/latency.mjs
+{
+  "bench": "latency",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:54:19.379Z"
+  },
+  "indexRows": 30000,
+  "openTabs": 20,
+  "writes": 300,
+  "concurrency": 10,
+  "memberVisibleRows": 1816,
+  "sequential": {
+    "ack": {
+      "n": 300,
+      "p50": 8.3,
+      "p95": 14.8,
+      "max": 31.4,
+      "mean": 9.2
+    },
+    "writeToOwnerTab": {
+      "n": 300,
+      "p50": 5.5,
+      "p95": 9.4,
+      "max": 17.2,
+      "mean": 5.9
+    },
+    "writeToMemberTab": {
+      "n": 300,
+      "p50": 5.5,
+      "p95": 9.3,
+      "max": 17.1,
+      "mean": 5.9
+    },
+    "commitToTab": {
+      "n": 300,
+      "p50": 3.9,
+      "p95": 6.4,
+      "max": 10.8,
+      "mean": 4.1
+    }
+  },
+  "concurrent10": {
+    "ack": {
+      "n": 300,
+      "p50": 45.4,
+      "p95": 88.7,
+      "max": 101.9,
+      "mean": 50.7
+    },
+    "writeToOwnerTab": {
+      "n": 300,
+      "p50": 25.1,
+      "p95": 47.7,
+      "max": 74.9,
+      "mean": 28.1
+    },
+    "writeToMemberTab": {
+      "n": 300,
+      "p50": 25,
+      "p95": 47.6,
+      "max": 74.8,
+      "mean": 28.1
+    },
+    "commitToTab": {
+      "n": 300,
+      "p50": 7.6,
+      "p95": 12.9,
+      "max": 21.4,
+      "mean": 7.8
+    }
+  },
+  "runtimeEventCommit": {
+    "n": 300,
+    "p50": 4.2,
+    "p95": 7.6,
+    "max": 17.1,
+    "mean": 4.7
+  },
+  "workerToCaseObjectPing": {
+    "n": 300,
+    "p50": 3.1,
+    "p95": 5.7,
+    "max": 14.3,
+    "mean": 3.6
+  },
+  "orgBytes": 7270400
+}
+== ROWS=10000 SOCKETS=200 node bench/latency.mjs
+{
+  "bench": "latency",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:54:30.790Z"
+  },
+  "indexRows": 10000,
+  "openTabs": 200,
+  "writes": 300,
+  "concurrency": 10,
+  "memberVisibleRows": 591,
+  "sequential": {
+    "ack": {
+      "n": 300,
+      "p50": 9.7,
+      "p95": 14.3,
+      "max": 40.3,
+      "mean": 10
+    },
+    "writeToOwnerTab": {
+      "n": 300,
+      "p50": 6.5,
+      "p95": 9.9,
+      "max": 37.7,
+      "mean": 6.9
+    },
+    "writeToMemberTab": {
+      "n": 300,
+      "p50": 6.5,
+      "p95": 9.7,
+      "max": 37.7,
+      "mean": 6.8
+    },
+    "commitToTab": {
+      "n": 300,
+      "p50": 4.8,
+      "p95": 6.8,
+      "max": 26.6,
+      "mean": 5
+    }
+  },
+  "concurrent10": {
+    "ack": {
+      "n": 300,
+      "p50": 55.5,
+      "p95": 95.1,
+      "max": 119.6,
+      "mean": 60.2
+    },
+    "writeToOwnerTab": {
+      "n": 300,
+      "p50": 32.4,
+      "p95": 59,
+      "max": 75.2,
+      "mean": 33.7
+    },
+    "writeToMemberTab": {
+      "n": 300,
+      "p50": 32.4,
+      "p95": 59,
+      "max": 75.1,
+      "mean": 33.7
+    },
+    "commitToTab": {
+      "n": 300,
+      "p50": 10.8,
+      "p95": 17.3,
+      "max": 22,
+      "mean": 10.9
+    }
+  },
+  "runtimeEventCommit": {
+    "n": 300,
+    "p50": 4.8,
+    "p95": 7.5,
+    "max": 19.5,
+    "mean": 5
+  },
+  "workerToCaseObjectPing": {
+    "n": 300,
+    "p50": 3.8,
+    "p95": 6,
+    "max": 11.3,
+    "mean": 3.9
+  },
+  "orgBytes": 2871296
+}
+== N=10000 CONC=50 node bench/burst.mjs
+{
+  "bench": "burst",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:57:03.866Z"
+  },
+  "creates": 10000,
+  "concurrency": 50,
+  "openTabs": 10,
+  "allCreatedMs": 152611,
+  "createsPerSecond": 66,
+  "allIndexedMs": 152716,
+  "createLatency": {
+    "n": 10000,
+    "p50": 759.7,
+    "p95": 1042.4,
+    "max": 1561.2,
+    "mean": 762.7
+  },
+  "ackToOwnerTab": {
+    "n": 10000,
+    "p50": -220.6,
+    "p95": -109.1,
+    "max": -72.6,
+    "mean": -275
+  },
+  "orgBytesPerCase": 779,
+  "org": {
+    "bytes": 8167424,
+    "version": 10000,
+    "auditSeq": 10001,
+    "auditHash": "d3dffdc2b9402f873b92dc67a872f429b6dd69f29c73064935fb6510672fb18c",
+    "cases": 10000,
+    "tombstones": 0,
+    "approvals": 0,
+    "audit": 10001,
+    "sockets": 10,
+    "applied": {
+      "calls": 10000,
+      "rows": 20000,
+      "duplicates": 0,
+      "gaps": 0
+    }
+  }
+}
+== SIZES=10000,50000,100000 node --max-old-space-size=12288 bench/sync.mjs
+10000 owner: all rows, row objects (today's SyncCase shape), 500 per frame {"name":"owner: all rows, row objects (today's SyncCase shape), 500 per frame","runs":3,"readyMs":{"n":3,"p50":174.3,"p95":239.8,"max":239.8,"mean":161.3},"rows":10000,"frames":22,"payloadMiB":4.1,"wireMiB":4.1,"deflate":false}
+10000 owner: all rows, column arrays, 2000 per frame {"name":"owner: all rows, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":142.6,"p95":208.3,"max":208.3,"mean":140.6},"rows":10000,"frames":7,"payloadMiB":1.8,"wireMiB":1.8,"deflate":false}
+10000 owner: all rows, column arrays, 2000 per frame, permessage-deflate {"name":"owner: all rows, column arrays, 2000 per frame, permessage-deflate","runs":3,"readyMs":{"n":3,"p50":237.1,"p95":244.6,"max":244.6,"mean":222.5},"rows":10000,"frames":7,"payloadMiB":1.8,"wireMiB":0.3,"deflate":true}
+10000 member (6% of agents): row objects, 500 per frame {"name":"member (6% of agents): row objects, 500 per frame","runs":3,"readyMs":{"n":3,"p50":18.7,"p95":47.1,"max":47.1,"mean":26.7},"rows":581,"frames":4,"payloadMiB":0.2,"wireMiB":0.2,"deflate":false}
+10000 owner: open cases + last 14 days, column arrays, 2000 per frame {"name":"owner: open cases + last 14 days, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":24.8,"p95":56.4,"max":56.4,"mean":34},"rows":522,"frames":3,"payloadMiB":0.1,"wireMiB":0.1,"deflate":false}
+{
+  "bench": "initial-sync",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:57:04.662Z"
+  },
+  "indexRows": 10000,
+  "seedMs": 391,
+  "orgBytes": 2580480,
+  "orgBytesPer1000Rows": 219955,
+  "variants": [
+    {
+      "name": "owner: all rows, row objects (today's SyncCase shape), 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 174.3,
+        "p95": 239.8,
+        "max": 239.8,
+        "mean": 161.3
+      },
+      "rows": 10000,
+      "frames": 22,
+      "payloadMiB": 4.1,
+      "wireMiB": 4.1,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 142.6,
+        "p95": 208.3,
+        "max": 208.3,
+        "mean": 140.6
+      },
+      "rows": 10000,
+      "frames": 7,
+      "payloadMiB": 1.8,
+      "wireMiB": 1.8,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame, permessage-deflate",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 237.1,
+        "p95": 244.6,
+        "max": 244.6,
+        "mean": 222.5
+      },
+      "rows": 10000,
+      "frames": 7,
+      "payloadMiB": 1.8,
+      "wireMiB": 0.3,
+      "deflate": true
+    },
+    {
+      "name": "member (6% of agents): row objects, 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 18.7,
+        "p95": 47.1,
+        "max": 47.1,
+        "mean": 26.7
+      },
+      "rows": 581,
+      "frames": 4,
+      "payloadMiB": 0.2,
+      "wireMiB": 0.2,
+      "deflate": false
+    },
+    {
+      "name": "owner: open cases + last 14 days, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 24.8,
+        "p95": 56.4,
+        "max": 56.4,
+        "mean": 34
+      },
+      "rows": 522,
+      "frames": 3,
+      "payloadMiB": 0.1,
+      "wireMiB": 0.1,
+      "deflate": false
+    }
+  ],
+  "pageOf500": {
+    "n": 20,
+    "p50": 22.3,
+    "p95": 45.9,
+    "max": 101.9,
+    "mean": 27
+  },
+  "pageOf500OneAgent": {
+    "n": 20,
+    "p50": 1,
+    "p95": 6.1,
+    "max": 13.6,
+    "mean": 2
+  }
+}
+50000 owner: all rows, row objects (today's SyncCase shape), 500 per frame {"name":"owner: all rows, row objects (today's SyncCase shape), 500 per frame","runs":3,"readyMs":{"n":3,"p50":843.2,"p95":847.1,"max":847.1,"mean":790.8},"rows":50000,"frames":102,"payloadMiB":20.5,"wireMiB":20.5,"deflate":false}
+50000 owner: all rows, column arrays, 2000 per frame {"name":"owner: all rows, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":473.9,"p95":1331.4,"max":1331.4,"mean":754.6},"rows":50000,"frames":27,"payloadMiB":8.7,"wireMiB":8.7,"deflate":false}
+50000 owner: all rows, column arrays, 2000 per frame, permessage-deflate {"name":"owner: all rows, column arrays, 2000 per frame, permessage-deflate","runs":3,"readyMs":{"n":3,"p50":567.7,"p95":948.4,"max":948.4,"mean":659.5},"rows":50000,"frames":27,"payloadMiB":8.7,"wireMiB":1.7,"deflate":true}
+50000 member (6% of agents): row objects, 500 per frame {"name":"member (6% of agents): row objects, 500 per frame","runs":3,"readyMs":{"n":3,"p50":49.4,"p95":51.8,"max":51.8,"mean":50.1},"rows":2989,"frames":8,"payloadMiB":1.2,"wireMiB":1.2,"deflate":false}
+50000 owner: open cases + last 14 days, column arrays, 2000 per frame {"name":"owner: open cases + last 14 days, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":60.6,"p95":63.6,"max":63.6,"mean":57.7},"rows":2768,"frames":4,"payloadMiB":0.5,"wireMiB":0.5,"deflate":false}
+{
+  "bench": "initial-sync",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:57:08.501Z"
+  },
+  "indexRows": 50000,
+  "seedMs": 1227,
+  "orgBytes": 11509760,
+  "orgBytesPer1000Rows": 222577,
+  "variants": [
+    {
+      "name": "owner: all rows, row objects (today's SyncCase shape), 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 843.2,
+        "p95": 847.1,
+        "max": 847.1,
+        "mean": 790.8
+      },
+      "rows": 50000,
+      "frames": 102,
+      "payloadMiB": 20.5,
+      "wireMiB": 20.5,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 473.9,
+        "p95": 1331.4,
+        "max": 1331.4,
+        "mean": 754.6
+      },
+      "rows": 50000,
+      "frames": 27,
+      "payloadMiB": 8.7,
+      "wireMiB": 8.7,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame, permessage-deflate",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 567.7,
+        "p95": 948.4,
+        "max": 948.4,
+        "mean": 659.5
+      },
+      "rows": 50000,
+      "frames": 27,
+      "payloadMiB": 8.7,
+      "wireMiB": 1.7,
+      "deflate": true
+    },
+    {
+      "name": "member (6% of agents): row objects, 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 49.4,
+        "p95": 51.8,
+        "max": 51.8,
+        "mean": 50.1
+      },
+      "rows": 2989,
+      "frames": 8,
+      "payloadMiB": 1.2,
+      "wireMiB": 1.2,
+      "deflate": false
+    },
+    {
+      "name": "owner: open cases + last 14 days, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 60.6,
+        "p95": 63.6,
+        "max": 63.6,
+        "mean": 57.7
+      },
+      "rows": 2768,
+      "frames": 4,
+      "payloadMiB": 0.5,
+      "wireMiB": 0.5,
+      "deflate": false
+    }
+  ],
+  "pageOf500": {
+    "n": 20,
+    "p50": 13.4,
+    "p95": 36.7,
+    "max": 40.1,
+    "mean": 15.8
+  },
+  "pageOf500OneAgent": {
+    "n": 20,
+    "p50": 5.4,
+    "p95": 12.5,
+    "max": 14,
+    "mean": 6.5
+  }
+}
+100000 owner: all rows, row objects (today's SyncCase shape), 500 per frame {"name":"owner: all rows, row objects (today's SyncCase shape), 500 per frame","runs":3,"readyMs":{"n":3,"p50":870.2,"p95":921,"max":921,"mean":881.1},"rows":100000,"frames":202,"payloadMiB":40.9,"wireMiB":40.9,"deflate":false}
+100000 owner: all rows, column arrays, 2000 per frame {"name":"owner: all rows, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":603.3,"p95":656.2,"max":656.2,"mean":599},"rows":100000,"frames":52,"payloadMiB":17.4,"wireMiB":17.4,"deflate":false}
+100000 owner: all rows, column arrays, 2000 per frame, permessage-deflate {"name":"owner: all rows, column arrays, 2000 per frame, permessage-deflate","runs":3,"readyMs":{"n":3,"p50":897.2,"p95":927.5,"max":927.5,"mean":883.4},"rows":100000,"frames":52,"payloadMiB":17.4,"wireMiB":3.4,"deflate":true}
+100000 member (6% of agents): row objects, 500 per frame {"name":"member (6% of agents): row objects, 500 per frame","runs":3,"readyMs":{"n":3,"p50":127,"p95":149.3,"max":149.3,"mean":132.5},"rows":5913,"frames":14,"payloadMiB":2.4,"wireMiB":2.4,"deflate":false}
+100000 owner: open cases + last 14 days, column arrays, 2000 per frame {"name":"owner: open cases + last 14 days, column arrays, 2000 per frame","runs":3,"readyMs":{"n":3,"p50":76.2,"p95":77.3,"max":77.3,"mean":69.2},"rows":5597,"frames":5,"payloadMiB":1,"wireMiB":1,"deflate":false}
+{
+  "bench": "initial-sync",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:57:17.996Z"
+  },
+  "indexRows": 100000,
+  "seedMs": 1807,
+  "orgBytes": 22855680,
+  "orgBytesPer1000Rows": 224748,
+  "variants": [
+    {
+      "name": "owner: all rows, row objects (today's SyncCase shape), 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 870.2,
+        "p95": 921,
+        "max": 921,
+        "mean": 881.1
+      },
+      "rows": 100000,
+      "frames": 202,
+      "payloadMiB": 40.9,
+      "wireMiB": 40.9,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 603.3,
+        "p95": 656.2,
+        "max": 656.2,
+        "mean": 599
+      },
+      "rows": 100000,
+      "frames": 52,
+      "payloadMiB": 17.4,
+      "wireMiB": 17.4,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame, permessage-deflate",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 897.2,
+        "p95": 927.5,
+        "max": 927.5,
+        "mean": 883.4
+      },
+      "rows": 100000,
+      "frames": 52,
+      "payloadMiB": 17.4,
+      "wireMiB": 3.4,
+      "deflate": true
+    },
+    {
+      "name": "member (6% of agents): row objects, 500 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 127,
+        "p95": 149.3,
+        "max": 149.3,
+        "mean": 132.5
+      },
+      "rows": 5913,
+      "frames": 14,
+      "payloadMiB": 2.4,
+      "wireMiB": 2.4,
+      "deflate": false
+    },
+    {
+      "name": "owner: open cases + last 14 days, column arrays, 2000 per frame",
+      "runs": 3,
+      "readyMs": {
+        "n": 3,
+        "p50": 76.2,
+        "p95": 77.3,
+        "max": 77.3,
+        "mean": 69.2
+      },
+      "rows": 5597,
+      "frames": 5,
+      "payloadMiB": 1,
+      "wireMiB": 1,
+      "deflate": false
+    }
+  ],
+  "pageOf500": {
+    "n": 20,
+    "p50": 12.4,
+    "p95": 36.4,
+    "max": 40.4,
+    "mean": 14.4
+  },
+  "pageOf500OneAgent": {
+    "n": 20,
+    "p50": 8,
+    "p95": 10.5,
+    "max": 10.8,
+    "mean": 8.5
+  }
+}
+== SIZES=1000000 node --max-old-space-size=12288 bench/sync.mjs
+1000000 owner: all rows, row objects (today's SyncCase shape), 500 per frame {"name":"owner: all rows, row objects (today's SyncCase shape), 500 per frame","runs":2,"readyMs":{"n":2,"p50":6227.6,"p95":6608.7,"max":6608.7,"mean":6418.2},"rows":1000000,"frames":2002,"payloadMiB":409.6,"wireMiB":409.6,"deflate":false}
+1000000 owner: all rows, column arrays, 2000 per frame {"name":"owner: all rows, column arrays, 2000 per frame","runs":2,"readyMs":{"n":2,"p50":4926.1,"p95":5018.3,"max":5018.3,"mean":4972.2},"rows":1000000,"frames":502,"payloadMiB":174.3,"wireMiB":174.3,"deflate":false}
+1000000 owner: all rows, column arrays, 2000 per frame, permessage-deflate {"name":"owner: all rows, column arrays, 2000 per frame, permessage-deflate","runs":2,"readyMs":{"n":2,"p50":8547.6,"p95":8924.8,"max":8924.8,"mean":8736.2},"rows":1000000,"frames":502,"payloadMiB":174.3,"wireMiB":33.7,"deflate":true}
+1000000 member (6% of agents): row objects, 500 per frame {"name":"member (6% of agents): row objects, 500 per frame","runs":2,"readyMs":{"n":2,"p50":8232.6,"p95":8310,"max":8310,"mean":8271.3},"rows":60307,"frames":123,"payloadMiB":24.7,"wireMiB":24.7,"deflate":false}
+1000000 owner: open cases + last 14 days, column arrays, 2000 per frame {"name":"owner: open cases + last 14 days, column arrays, 2000 per frame","runs":2,"readyMs":{"n":2,"p50":413.6,"p95":469.4,"max":469.4,"mean":441.5},"rows":55765,"frames":30,"payloadMiB":9.7,"wireMiB":9.7,"deflate":false}
+{
+  "bench": "initial-sync",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T04:57:52.419Z"
+  },
+  "indexRows": 1000000,
+  "seedMs": 25770,
+  "orgBytes": 228753408,
+  "orgBytesPer1000Rows": 228372,
+  "variants": [
+    {
+      "name": "owner: all rows, row objects (today's SyncCase shape), 500 per frame",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 6227.6,
+        "p95": 6608.7,
+        "max": 6608.7,
+        "mean": 6418.2
+      },
+      "rows": 1000000,
+      "frames": 2002,
+      "payloadMiB": 409.6,
+      "wireMiB": 409.6,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 4926.1,
+        "p95": 5018.3,
+        "max": 5018.3,
+        "mean": 4972.2
+      },
+      "rows": 1000000,
+      "frames": 502,
+      "payloadMiB": 174.3,
+      "wireMiB": 174.3,
+      "deflate": false
+    },
+    {
+      "name": "owner: all rows, column arrays, 2000 per frame, permessage-deflate",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 8547.6,
+        "p95": 8924.8,
+        "max": 8924.8,
+        "mean": 8736.2
+      },
+      "rows": 1000000,
+      "frames": 502,
+      "payloadMiB": 174.3,
+      "wireMiB": 33.7,
+      "deflate": true
+    },
+    {
+      "name": "member (6% of agents): row objects, 500 per frame",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 8232.6,
+        "p95": 8310,
+        "max": 8310,
+        "mean": 8271.3
+      },
+      "rows": 60307,
+      "frames": 123,
+      "payloadMiB": 24.7,
+      "wireMiB": 24.7,
+      "deflate": false
+    },
+    {
+      "name": "owner: open cases + last 14 days, column arrays, 2000 per frame",
+      "runs": 2,
+      "readyMs": {
+        "n": 2,
+        "p50": 413.6,
+        "p95": 469.4,
+        "max": 469.4,
+        "mean": 441.5
+      },
+      "rows": 55765,
+      "frames": 30,
+      "payloadMiB": 9.7,
+      "wireMiB": 9.7,
+      "deflate": false
+    }
+  ],
+  "pageOf500": {
+    "n": 20,
+    "p50": 13.8,
+    "p95": 36.6,
+    "max": 37.5,
+    "mean": 18.5
+  },
+  "pageOf500OneAgent": {
+    "n": 20,
+    "p50": 6,
+    "p95": 12.7,
+    "max": 12.8,
+    "mean": 7.7
+  }
+}

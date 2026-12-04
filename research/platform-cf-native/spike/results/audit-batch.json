@@ -1,0 +1,35 @@
+{
+  "bench": "audit-batch",
+  "machine": {
+    "cpus": 4,
+    "cpu": "AMD EPYC",
+    "memGiB": 16,
+    "node": "v24.22.3",
+    "at": "2026-12-04T05:13:02.733Z"
+  },
+  "cases": 300,
+  "chain": {
+    "events": 1201,
+    "head": "e8dadcffedf5607f1f31cd2c812d96e9723d7c8841bfd63ec73994d787c4dbd7",
+    "lastSeq": 1201,
+    "cases": 300
+  },
+  "batch": {
+    "day": "2026-12-04",
+    "events": 1201,
+    "ndjsonBytes": 703257,
+    "bytesPerEvent": 586,
+    "buildAndWriteMs": 83,
+    "firstSeq": 1,
+    "lastSeq": 1201,
+    "prevHash": "genesis"
+  },
+  "verified": {
+    "signature": true,
+    "fileHash": true,
+    "chainFromPrevHash": true,
+    "headMatches": true,
+    "forgedManifestRejected": true,
+    "secondWriteRefused": "exists"
+  }
+}

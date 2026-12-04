@@ -1,0 +1,13 @@
+{
+  "name": "cf-native-facts-probes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "probe": "node run.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0",
+    "wrangler": "4.171.0"
+    
+  }
+}

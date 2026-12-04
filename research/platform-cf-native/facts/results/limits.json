@@ -1,0 +1,215 @@
+{
+  "env": {
+    "node": "v24.22.3",
+    "nproc": 4,
+    "cpuModel": "AMD EPYC",
+    "arch": "x64",
+    "miniflare": "4.20260730.0",
+    "wrangler": "4.171.0",
+    "workerd": "workerd 2026-07-30",
+    "ranAt": "2026-12-04T04:40:39.201Z"
+  },
+  "compatibilityDate": "2026-07-30",
+  "note": "Local workerd/miniflare enforcement only; production may differ",
+  "doSqlite": {
+    "columns_100": {
+      "ok": true
+    },
+    "columns_101": {
+      "ok": false,
+      "error": "too many columns on c: SQLITE_ERROR"
+    },
+    "columns_2000": {
+      "ok": false,
+      "error": "too many columns on c: SQLITE_ERROR"
+    },
+    "columns_2001": {
+      "ok": false,
+      "error": "too many columns on c: SQLITE_ERROR"
+    },
+    "boundParams_100": {
+      "ok": true,
+      "v": 1
+    },
+    "boundParams_101": {
+      "ok": false,
+      "error": "too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "boundParams_999": {
+      "ok": false,
+      "error": "too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "boundParams_1000": {
+      "ok": false,
+      "error": "too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "boundParams_32766": {
+      "ok": false,
+      "error": "too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "boundParams_32767": {
+      "ok": false,
+      "error": "too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "boundParams_100000": {
+      "ok": false,
+      "error": "statement too long at offset 249: SQLITE_TOOBIG"
+    },
+    "statementBytes_100000": {
+      "ok": true
+    },
+    "statementBytes_100001": {
+      "ok": false,
+      "error": "statement too long: SQLITE_TOOBIG"
+    },
+    "statementBytes_1000000": {
+      "ok": false,
+      "error": "statement too long: SQLITE_TOOBIG"
+    },
+    "stringBytes_1000000": {
+      "ok": true
+    },
+    "stringBytes_2000000": {
+      "ok": true
+    },
+    "stringBytes_2000001": {
+      "ok": true
+    },
+    "stringBytes_2097152": {
+      "ok": true
+    },
+    "stringBytes_2097153": {
+      "ok": true
+    },
+    "blobBytes_2000000": {
+      "ok": true
+    },
+    "blobBytes_2000001": {
+      "ok": true
+    },
+    "kvKeyBytes_2048": {
+      "ok": true
+    },
+    "kvKeyBytes_2049": {
+      "ok": true
+    },
+    "kvValueApproxBytes_131072": {
+      "ok": true
+    },
+    "kvValueApproxBytes_131073": {
+      "ok": true
+    },
+    "kvValueApproxBytes_2097152": {
+      "ok": true
+    },
+    "kvValueApproxBytes_2097153": {
+      "ok": true
+    },
+    "pragmaList": {
+      "ok": true,
+      "v": [
+        [
+          "journal_mode",
+          "ERR not authorized: SQLITE_AUTH"
+        ],
+        [
+          "page_size",
+          "ERR not authorized: SQLITE_AUTH"
+        ],
+        [
+          "max_page_count",
+          "ERR not authorized: SQLITE_AUTH"
+        ],
+        [
+          "foreign_keys",
+          [
+            {
+              "foreign_keys": 1
+            }
+          ]
+        ],
+        [
+          "auto_vacuum",
+          "ERR not authorized: SQLITE_AUTH"
+        ]
+      ]
+    },
+    "attach": {
+      "ok": false,
+      "error": "not authorized: SQLITE_AUTH"
+    },
+    "beginTransaction": {
+      "ok": false,
+      "error": "To execute a transaction, please use the state.storage.transaction() or state.storage.transactionSync() APIs instead of the SQL BEGIN TRANSACTION or SAVEPOINT statements. The JavaScript API is safer because it will automatically roll back on exceptions, and because it interacts correctly with Durabl"
+    },
+    "jsonExt": {
+      "ok": true,
+      "v": 2
+    },
+    "mathExt": {
+      "ok": true,
+      "v": 4
+    },
+    "rtree": {
+      "ok": false,
+      "error": "not authorized: SQLITE_AUTH"
+    },
+    "fts4": {
+      "ok": false,
+      "error": "not authorized: SQLITE_AUTH"
+    },
+    "trigram": {
+      "ok": true,
+      "v": "1/1"
+    },
+    "trigramCaseSensitiveOpt": {
+      "ok": false,
+      "error": "error in tokenizer constructor: SQLITE_ERROR"
+    },
+    "porter": {
+      "ok": true,
+      "v": 1
+    }
+  },
+  "d1": {
+    "fts5": {
+      "ok": true,
+      "v": 1
+    },
+    "trigram": {
+      "ok": true,
+      "v": {
+        "count": 1,
+        "duration": 1
+      }
+    },
+    "boundParams_100": {
+      "ok": true,
+      "v": {
+        "n": 1
+      }
+    },
+    "boundParams_101": {
+      "ok": false,
+      "error": "D1_ERROR: too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "boundParams_1000": {
+      "ok": false,
+      "error": "D1_ERROR: too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "boundParams_32766": {
+      "ok": false,
+      "error": "D1_ERROR: too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "boundParams_32767": {
+      "ok": false,
+      "error": "D1_ERROR: too many SQL variables at offset 249: SQLITE_ERROR"
+    },
+    "withSession": {
+      "ok": true,
+      "v": {
+        "bookmark": "00000000-00000005-00000000-00000000000000000000000000000000"
+      }
+    }
+  }
+}
