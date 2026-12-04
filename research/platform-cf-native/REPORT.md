@@ -11,8 +11,9 @@ secrets. Everything ran locally.
 case and one per org beat Postgres (PlanetScale through Hyperdrive) plus a sync
 pipe on the goals that matter most:
 
-- An open list showed a write 5.5–6.5 ms p50 after the call was made. The
-  baseline took 103–116 ms.
+- An open list showed a write 5.5–6.5 ms p50 after the call was made, at 10k
+  to 30k cases. The baseline took 103–116 ms at 1k–2k cases; its write → tab
+  at 10k and 30k wasn't reported, and its commit → tab grew to 51 ms at 30k.
 - The object boundary is the tenant boundary.
 - A deleted case leaves 4 KB behind.
 - Self-hosted installs no longer need their own Postgres.
