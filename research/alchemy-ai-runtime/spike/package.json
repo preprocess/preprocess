@@ -1,0 +1,25 @@
+{
+  "name": "alchemy-ai-runtime-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "alchemy dev",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@alchemy.run/ai": "2.0.0-beta.88",
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@alchemy.run/e2b": "2.0.0-beta.88",
+    "@alchemy.run/pi": "2.0.0-beta.88",
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "@effect/ai-openai-compat": "4.2.0",
+    "@effect/platform-bun": "~4.2.0",
+    "@effect/platform-node": "~4.2.0",
+    "alchemy": "2.0.0-beta.88",
+    "e2b": "2.67.1",
+    "effect": "~4.2.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
