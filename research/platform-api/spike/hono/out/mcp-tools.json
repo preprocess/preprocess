@@ -1,0 +1,323 @@
+{
+  "all": [
+    {
+      "name": "list_cases",
+      "title": "List cases, newest first",
+      "description": "List cases, newest first",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "needs_review",
+              "needs_group",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        }
+      },
+      "annotations": {
+        "title": "List cases, newest first",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "cases:read",
+        "preprocess/operationId": "listCases"
+      }
+    },
+    {
+      "name": "create_case",
+      "title": "Start a case",
+      "description": "Start a case",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "The agent's slug"
+          },
+          "deployment": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "priority": {
+            "type": "integer",
+            "deprecated": true,
+            "description": "Deprecated: ignored."
+          }
+        },
+        "required": [
+          "agent"
+        ]
+      },
+      "annotations": {
+        "title": "Start a case",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "cases:write",
+        "preprocess/operationId": "createCase"
+      }
+    },
+    {
+      "name": "get_case",
+      "title": "A case with its answers",
+      "description": "A case with its answers",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "annotations": {
+        "title": "A case with its answers",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "cases:read",
+        "preprocess/operationId": "getCase"
+      }
+    },
+    {
+      "name": "delete_case",
+      "title": "Delete a case and everything in it",
+      "description": "Delete a case and everything in it",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "annotations": {
+        "title": "Delete a case and everything in it",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "cases:delete",
+        "preprocess/operationId": "deleteCase"
+      }
+    },
+    {
+      "name": "edit_answers",
+      "title": "Edit answers",
+      "description": "Edit answers",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "value": {}
+              },
+              "required": [
+                "path"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 5000
+          }
+        },
+        "required": [
+          "id",
+          "changes"
+        ]
+      },
+      "annotations": {
+        "title": "Edit answers",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "cases:write",
+        "preprocess/operationId": "editAnswers"
+      }
+    },
+    {
+      "name": "cancel_case",
+      "title": "Cancel a case",
+      "description": "Cancel a case",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "annotations": {
+        "title": "Cancel a case",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "cases:write",
+        "preprocess/operationId": "cancelCase"
+      }
+    },
+    {
+      "name": "run_eval_suite",
+      "title": "Run an eval suite",
+      "description": "Run an eval suite. Returns at once with an id; poll get_eval_run until it settles.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "suite": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "suite"
+        ]
+      },
+      "annotations": {
+        "title": "Run an eval suite",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "evals:run",
+        "preprocess/operationId": "runEvalSuite"
+      }
+    },
+    {
+      "name": "get_eval_run",
+      "title": "An eval run's progress",
+      "description": "An eval run's progress",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "annotations": {
+        "title": "An eval run's progress",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "evals:read",
+        "preprocess/operationId": "getEvalRun"
+      }
+    },
+    {
+      "name": "promote_deployment",
+      "title": "Make a deployment the agent's production deployment",
+      "description": "Make a deployment the agent's production deployment",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "deployment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "deployment"
+        ]
+      },
+      "annotations": {
+        "title": "Make a deployment the agent's production deployment",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "preprocess/scope": "deployments:write",
+        "preprocess/operationId": "promoteDeployment"
+      }
+    }
+  ],
+  "forKey_cases_read_write": [
+    "list_cases",
+    "create_case",
+    "get_case",
+    "edit_answers",
+    "cancel_case"
+  ]
+}
