@@ -30,9 +30,11 @@ locations, and code reads it only through `@preprocess/runmode`. Never hard-code
 a region. Self-hosted installs are `selfhost` stages of the same stack and never
 set `PREPROCESS_REGION`.
 
-Portability (spec 16): product code uses only what the self-hosted installer
-creates in a customer's own Cloudflare account. Nothing may depend on
-preprocess/internal, on our account's resources, or on Cloudflare features a
+Portability (spec 16): a self-hosted install runs in the customer's own
+Cloudflare account. Product code uses only what the self-hosted installer
+creates there, plus E2B's API: agent sandboxes run on E2B Cloud or on a
+self-hosted E2B that the install connects to over that API. Nothing may depend
+on preprocess/internal, on our account's resources, or on Cloudflare features a
 customer's account can't get; our hosted extras stay behind run mode. Review
 enforces this rule. `apps/*/wrangler.jsonc` is generated for local development;
 `pnpm lint` fails if it drifts. Deploys run through `infra/`, never
