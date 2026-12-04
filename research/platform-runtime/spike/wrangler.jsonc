@@ -1,0 +1,10 @@
+{
+  "name": "platform-runtime-spike",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-07-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "CASE", "class_name": "CaseObject" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaseObject"] }]
+}

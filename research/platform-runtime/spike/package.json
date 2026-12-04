@@ -1,0 +1,25 @@
+{
+  "name": "@preprocess/research-platform-runtime-spike",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Research spike, not deployed: a case Durable Object on pi-durable 1.8.0 with a latency-mocked E2B environment.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "bench": "BENCH=1 vitest run test/bench.test.ts"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-durable": "1.8.0",
+    "@earendil-works/pi-schema": "1.8.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.9.0",
+    "@cloudflare/workers-types": "5.20261118.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.114.0"
+  }
+}
