@@ -24,11 +24,11 @@
     "selfhost:deploy": "pnpm --filter @preprocess/app build:production && pnpm --filter @preprocess/docs build && tsx scripts/stage.ts deploy"
   },
   "dependencies": {
-    "@alchemy.run/cloudflare": "2.0.0-beta.87",
-    "@alchemy.run/planetscale": "2.0.0-beta.87",
-    "@effect/platform-node": "^4.1.4",
-    "alchemy": "2.0.0-beta.87",
-    "effect": "^4.1.4",
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@alchemy.run/planetscale": "2.0.0-beta.88",
+    "@effect/platform-node": "~4.2.0",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "~4.2.0",
     "pg": "catalog:",
     "@preprocess/db": "workspace:*"
   },
