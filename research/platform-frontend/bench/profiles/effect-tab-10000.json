@@ -1,0 +1,257 @@
+{
+ "framework": "effect",
+ "action": "tab",
+ "n": 10000,
+ "wallMs": 700,
+ "mainThreadBusyMs": 345,
+ "traceSelfMs": [
+  {
+   "name": "v8.callFunction",
+   "ms": 112.3
+  },
+  {
+   "name": "Document::recalcStyle",
+   "ms": 36.2
+  },
+  {
+   "name": "RunTask",
+   "ms": 35.8
+  },
+  {
+   "name": "PaintArtifactCompositor::Update",
+   "ms": 29.2
+  },
+  {
+   "name": "FunctionCall",
+   "ms": 16.9
+  },
+  {
+   "name": "EvaluateScript",
+   "ms": 13
+  },
+  {
+   "name": "LocalFrameView::performLayout",
+   "ms": 11.4
+  },
+  {
+   "name": "Paint",
+   "ms": 10.9
+  },
+  {
+   "name": "Commit",
+   "ms": 6
+  },
+  {
+   "name": "Blink.PrePaint.UpdateTime",
+   "ms": 5.9
+  },
+  {
+   "name": "Document::UpdateStyleAndLayout",
+   "ms": 5.4
+  },
+  {
+   "name": "Blink.ForcedStyleAndLayout.UpdateTime",
+   "ms": 4.7
+  },
+  {
+   "name": "InlineNode::ShapeTextIncludingFirstLine",
+   "ms": 4.5
+  },
+  {
+   "name": "LocalFrameView::UpdateStyleAndLayout",
+   "ms": 4.1
+  },
+  {
+   "name": "UpdateLayer",
+   "ms": 3.6
+  },
+  {
+   "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+   "ms": 3
+  },
+  {
+   "name": "HitTest",
+   "ms": 2.7
+  },
+  {
+   "name": "Document::rebuildLayoutTree",
+   "ms": 2.7
+  }
+ ],
+ "cpuByPackageMs": [
+  {
+   "name": "(idle)",
+   "ms": 332.2
+  },
+  {
+   "name": "(program)",
+   "ms": 89.3
+  },
+  {
+   "name": "effect/ui/kit",
+   "ms": 37.9
+  },
+  {
+   "name": "shared/list.ts",
+   "ms": 30.5
+  },
+  {
+   "name": "effect/ui/View",
+   "ms": 11.5
+  },
+  {
+   "name": "(native)",
+   "ms": 6.5
+  },
+  {
+   "name": "effect/ui/internal/kernel",
+   "ms": 6.2
+  },
+  {
+   "name": "effect/ui/html/internal/dom",
+   "ms": 6.1
+  },
+  {
+   "name": "(garbage collector)",
+   "ms": 5.9
+  },
+  {
+   "name": "effect-ui/src/CasesPage.ts",
+   "ms": 5.6
+  },
+  {
+   "name": "query",
+   "ms": 3.8
+  },
+  {
+   "name": "shared/case.ts",
+   "ms": 3.7
+  },
+  {
+   "name": "setAttribute",
+   "ms": 2.8
+  },
+  {
+   "name": "effect/ui/Component",
+   "ms": 2.2
+  },
+  {
+   "name": "effect/ui/html/Html",
+   "ms": 2
+  },
+  {
+   "name": "effect/internal/effect",
+   "ms": 1.9
+  },
+  {
+   "name": "elementsFromPoint",
+   "ms": 1.8
+  },
+  {
+   "name": "effect/ui/internal/commandRun",
+   "ms": 1.8
+  }
+ ],
+ "cpuByFunctionMs": [
+  {
+   "name": "(idle) @ (idle)",
+   "ms": 332.2
+  },
+  {
+   "name": "(program) @ (program)",
+   "ms": 89.3
+  },
+  {
+   "name": "cssSize @ effect/dist/ui/kit/Tabs.js",
+   "ms": 31.2
+  },
+  {
+   "name": "orderedCases @ shared/list.ts",
+   "ms": 7.5
+  },
+  {
+   "name": "(anonymous) @ (native)",
+   "ms": 6.5
+  },
+  {
+   "name": "(garbage collector) @ (garbage collector)",
+   "ms": 5.9
+  },
+  {
+   "name": "(anonymous) @ shared/list.ts",
+   "ms": 4.4
+  },
+  {
+   "name": "facetCounts @ shared/list.ts",
+   "ms": 3.9
+  },
+  {
+   "name": "query @ query",
+   "ms": 3.8
+  },
+  {
+   "name": "compareTime @ shared/list.ts",
+   "ms": 3.1
+  },
+  {
+   "name": "caseListPage @ shared/list.ts",
+   "ms": 2.9
+  },
+  {
+   "name": "attrs @ effect/dist/ui/View.js",
+   "ms": 2.8
+  },
+  {
+   "name": "setAttribute @ setAttribute",
+   "ms": 2.8
+  },
+  {
+   "name": "clear @ effect/dist/ui/html/internal/dom.js",
+   "ms": 2.6
+  },
+  {
+   "name": "bump @ shared/list.ts",
+   "ms": 2.5
+  },
+  {
+   "name": "caseGroupKey @ shared/list.ts",
+   "ms": 1.9
+  },
+  {
+   "name": "copier @ effect/dist/ui/View.js",
+   "ms": 1.9
+  },
+  {
+   "name": "elementsFromPoint @ elementsFromPoint",
+   "ms": 1.8
+  },
+  {
+   "name": "unassignedGroups @ shared/case.ts",
+   "ms": 1.8
+  },
+  {
+   "name": "matches @ shared/list.ts",
+   "ms": 1.6
+  },
+  {
+   "name": "view @ effect-ui/src/CasesPage.ts",
+   "ms": 1.6
+  },
+  {
+   "name": "style @ effect/dist/ui/html/Html.js",
+   "ms": 1.5
+  },
+  {
+   "name": "scrollTop @ effect/dist/ui/kit/VirtualList.js",
+   "ms": 1.5
+  },
+  {
+   "name": "getBoundingClientRect @ getBoundingClientRect",
+   "ms": 1.5
+  },
+  {
+   "name": "evaluate @ evaluate",
+   "ms": 1.4
+  }
+ ]
+}

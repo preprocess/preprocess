@@ -1,0 +1,261 @@
+{
+ "framework": "react",
+ "action": "scroll",
+ "n": 10000,
+ "wallMs": 3052,
+ "mainThreadBusyMs": 3024,
+ "traceResult": {
+  "frames": 106,
+  "p50": 33.30000000000018
+ },
+ "traceSelfMs": [
+  {
+   "name": "Document::recalcStyle",
+   "ms": 1255.6
+  },
+  {
+   "name": "FunctionCall",
+   "ms": 406.7
+  },
+  {
+   "name": "Document::UpdateStyleAndLayout",
+   "ms": 255.7
+  },
+  {
+   "name": "Blink.ForcedStyleAndLayout.UpdateTime",
+   "ms": 229.4
+  },
+  {
+   "name": "PaintArtifactCompositor::Update",
+   "ms": 188.3
+  },
+  {
+   "name": "Paint",
+   "ms": 151.3
+  },
+  {
+   "name": "LocalFrameView::UpdateStyleAndLayout",
+   "ms": 140.6
+  },
+  {
+   "name": "Blink.PrePaint.UpdateTime",
+   "ms": 69.1
+  },
+  {
+   "name": "LocalFrameView::performLayout",
+   "ms": 48.3
+  },
+  {
+   "name": "CullRectUpdate",
+   "ms": 28.2
+  },
+  {
+   "name": "v8.callFunction",
+   "ms": 26.6
+  },
+  {
+   "name": "RunTask",
+   "ms": 22.3
+  },
+  {
+   "name": "Blink.CompositingInputs.UpdateTime",
+   "ms": 21.1
+  },
+  {
+   "name": "InlineNode::ShapeTextIncludingFirstLine",
+   "ms": 20.1
+  },
+  {
+   "name": "HitTest",
+   "ms": 17.4
+  },
+  {
+   "name": "Document::rebuildLayoutTree",
+   "ms": 13.5
+  },
+  {
+   "name": "Commit",
+   "ms": 10.4
+  },
+  {
+   "name": "WebFrameWidgetImpl::UpdateLifecycle",
+   "ms": 8.3
+  }
+ ],
+ "cpuByPackageMs": [
+  {
+   "name": "step",
+   "ms": 1801
+  },
+  {
+   "name": "(program)",
+   "ms": 725.5
+  },
+  {
+   "name": "react-dom",
+   "ms": 166.6
+  },
+  {
+   "name": "@preprocess/ui",
+   "ms": 85.3
+  },
+  {
+   "name": "@tanstack/virtual-core",
+   "ms": 57.2
+  },
+  {
+   "name": "(idle)",
+   "ms": 50.4
+  },
+  {
+   "name": "setAttribute",
+   "ms": 23.6
+  },
+  {
+   "name": "removeChild",
+   "ms": 17.9
+  },
+  {
+   "name": "react/src/case-inbox.tsx",
+   "ms": 16.7
+  },
+  {
+   "name": "@base-ui/react",
+   "ms": 12
+  },
+  {
+   "name": "@tanstack/router-core",
+   "ms": 11.8
+  },
+  {
+   "name": "shared/case.ts",
+   "ms": 10.8
+  },
+  {
+   "name": "(garbage collector)",
+   "ms": 9.4
+  },
+  {
+   "name": "react",
+   "ms": 9.2
+  },
+  {
+   "name": "@tanstack/react-router",
+   "ms": 7.3
+  },
+  {
+   "name": "appendChild",
+   "ms": 6.4
+  },
+  {
+   "name": "createElementNS",
+   "ms": 5.7
+  },
+  {
+   "name": "@tanstack/react-virtual",
+   "ms": 5.1
+  }
+ ],
+ "cpuByFunctionMs": [
+  {
+   "name": "step @ step",
+   "ms": 1801
+  },
+  {
+   "name": "(program) @ (program)",
+   "ms": 725.5
+  },
+  {
+   "name": "(anonymous) @ @preprocess/ui/src/hooks/use-fluid-hover.ts",
+   "ms": 79.1
+  },
+  {
+   "name": "(idle) @ (idle)",
+   "ms": 50.4
+  },
+  {
+   "name": "(anonymous) @ @tanstack/virtual-core/dist/esm/index.js",
+   "ms": 43.3
+  },
+  {
+   "name": "setAttribute @ setAttribute",
+   "ms": 23.6
+  },
+  {
+   "name": "removeChild @ removeChild",
+   "ms": 17.9
+  },
+  {
+   "name": "CaseRows @ react/src/case-inbox.tsx",
+   "ms": 9.7
+  },
+  {
+   "name": "(garbage collector) @ (garbage collector)",
+   "ms": 9.4
+  },
+  {
+   "name": "beginWork @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 9.3
+  },
+  {
+   "name": "renderWithHooks @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 8.5
+  },
+  {
+   "name": "completeWork @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 8.2
+  },
+  {
+   "name": "setValueForStyles @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 7.7
+  },
+  {
+   "name": "appendChild @ appendChild",
+   "ms": 6.4
+  },
+  {
+   "name": "setValueForStyle @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 6.3
+  },
+  {
+   "name": "createWorkInProgress @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 5.8
+  },
+  {
+   "name": "setInitialProperties @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 5.8
+  },
+  {
+   "name": "createElementNS @ createElementNS",
+   "ms": 5.7
+  },
+  {
+   "name": "jsxProd @ react/cjs/react-jsx-runtime.production.js",
+   "ms": 5.3
+  },
+  {
+   "name": "detachDeletedInstance @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 4.8
+  },
+  {
+   "name": "(anonymous) @ @base-ui/react/scroll-area/viewport/ScrollAreaViewport.mjs",
+   "ms": 4.6
+  },
+  {
+   "name": "formatDate @ shared/case.ts",
+   "ms": 4.5
+  },
+  {
+   "name": "propagateParentContextChanges @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 4.3
+  },
+  {
+   "name": "setProp @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 4
+  },
+  {
+   "name": "commitHostUpdate @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 3.8
+  }
+ ]
+}

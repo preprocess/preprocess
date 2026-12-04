@@ -1,0 +1,30 @@
+{
+ "framework": "effect",
+ "n": 50000,
+ "rate": 50,
+ "before": {
+  "key": "production|all|status||||||updatedAt|desc|",
+  "computes": 10,
+  "lastComputeMs": 47,
+  "feed": {
+   "frames": 10,
+   "ops": 50,
+   "applyMs": 0.7999999998137355
+  }
+ },
+ "committedAt": 372,
+ "afterStopMs": null,
+ "samples": [
+  {
+   "t": 372,
+   "key": "production|waiting|status||||||updatedAt|desc|",
+   "computes": 15,
+   "lastComputeMs": 21,
+   "feed": {
+    "frames": 13,
+    "ops": 65,
+    "applyMs": 0.9999999990686774
+   }
+  }
+ ]
+}

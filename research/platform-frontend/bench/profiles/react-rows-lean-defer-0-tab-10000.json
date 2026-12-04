@@ -1,0 +1,257 @@
+{
+ "framework": "react",
+ "action": "tab",
+ "n": 10000,
+ "wallMs": 846,
+ "mainThreadBusyMs": 503,
+ "traceSelfMs": [
+  {
+   "name": "FunctionCall",
+   "ms": 187.8
+  },
+  {
+   "name": "RunTask",
+   "ms": 40.5
+  },
+  {
+   "name": "Document::recalcStyle",
+   "ms": 39.6
+  },
+  {
+   "name": "PaintArtifactCompositor::Update",
+   "ms": 36.1
+  },
+  {
+   "name": "v8.callFunction",
+   "ms": 21.2
+  },
+  {
+   "name": "LocalFrameView::performLayout",
+   "ms": 19.9
+  },
+  {
+   "name": "Paint",
+   "ms": 17.6
+  },
+  {
+   "name": "Document::UpdateStyleAndLayout",
+   "ms": 13.1
+  },
+  {
+   "name": "EvaluateScript",
+   "ms": 12.9
+  },
+  {
+   "name": "Blink.ForcedStyleAndLayout.UpdateTime",
+   "ms": 11.4
+  },
+  {
+   "name": "InlineNode::ShapeTextIncludingFirstLine",
+   "ms": 9.5
+  },
+  {
+   "name": "LocalFrameView::UpdateStyleAndLayout",
+   "ms": 8.4
+  },
+  {
+   "name": "Blink.PrePaint.UpdateTime",
+   "ms": 7
+  },
+  {
+   "name": "Commit",
+   "ms": 6.7
+  },
+  {
+   "name": "V8.GC_MC_INCREMENTAL",
+   "ms": 5.1
+  },
+  {
+   "name": "UpdateLayer",
+   "ms": 3.6
+  },
+  {
+   "name": "LocalFrameView::RunPaintLifecyclePhase",
+   "ms": 3.1
+  },
+  {
+   "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+   "ms": 3.1
+  }
+ ],
+ "cpuByPackageMs": [
+  {
+   "name": "(idle)",
+   "ms": 292.1
+  },
+  {
+   "name": "(program)",
+   "ms": 169
+  },
+  {
+   "name": "react-dom",
+   "ms": 43.6
+  },
+  {
+   "name": "shared/list.ts",
+   "ms": 29.8
+  },
+  {
+   "name": "motion-dom",
+   "ms": 18.3
+  },
+  {
+   "name": "@preprocess/ui",
+   "ms": 15.8
+  },
+  {
+   "name": "@base-ui/react",
+   "ms": 14.8
+  },
+  {
+   "name": "(garbage collector)",
+   "ms": 13.2
+  },
+  {
+   "name": "setAttribute",
+   "ms": 6.5
+  },
+  {
+   "name": "react/src/case-inbox.tsx",
+   "ms": 6.1
+  },
+  {
+   "name": "@tanstack/router-core",
+   "ms": 6.1
+  },
+  {
+   "name": "(native)",
+   "ms": 5.4
+  },
+  {
+   "name": "query",
+   "ms": 5.2
+  },
+  {
+   "name": "react",
+   "ms": 4.8
+  },
+  {
+   "name": "@base-ui/utils",
+   "ms": 4.1
+  },
+  {
+   "name": "removeChild",
+   "ms": 4.1
+  },
+  {
+   "name": "getBoundingClientRect",
+   "ms": 3.4
+  },
+  {
+   "name": "@tanstack/react-router",
+   "ms": 3.1
+  }
+ ],
+ "cpuByFunctionMs": [
+  {
+   "name": "(idle) @ (idle)",
+   "ms": 292.1
+  },
+  {
+   "name": "(program) @ (program)",
+   "ms": 169
+  },
+  {
+   "name": "(garbage collector) @ (garbage collector)",
+   "ms": 13.2
+  },
+  {
+   "name": "(anonymous) @ @preprocess/ui/src/hooks/use-fluid-hover.ts",
+   "ms": 11.6
+  },
+  {
+   "name": "orderedCases @ shared/list.ts",
+   "ms": 6.7
+  },
+  {
+   "name": "setAttribute @ setAttribute",
+   "ms": 6.5
+  },
+  {
+   "name": "(anonymous) @ (native)",
+   "ms": 5.4
+  },
+  {
+   "name": "query @ query",
+   "ms": 5.2
+  },
+  {
+   "name": "(anonymous) @ shared/list.ts",
+   "ms": 4.5
+  },
+  {
+   "name": "removeChild @ removeChild",
+   "ms": 4.1
+  },
+  {
+   "name": "facetCounts @ shared/list.ts",
+   "ms": 3.5
+  },
+  {
+   "name": "getBoundingClientRect @ getBoundingClientRect",
+   "ms": 3.4
+  },
+  {
+   "name": "renderWithHooks @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 3.2
+  },
+  {
+   "name": "compareTime @ shared/list.ts",
+   "ms": 2.9
+  },
+  {
+   "name": "matchesView @ shared/list.ts",
+   "ms": 2.8
+  },
+  {
+   "name": "caseListPage @ shared/list.ts",
+   "ms": 2.6
+  },
+  {
+   "name": "completeWork @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 2.5
+  },
+  {
+   "name": "useRenderElementProps @ @base-ui/react/internals/useRenderElement.mjs",
+   "ms": 2.4
+  },
+  {
+   "name": "elementsFromPoint @ elementsFromPoint",
+   "ms": 2.3
+  },
+  {
+   "name": "(anonymous) @ react/src/case-inbox.tsx",
+   "ms": 2.2
+  },
+  {
+   "name": "caseGroupKey @ shared/list.ts",
+   "ms": 2.1
+  },
+  {
+   "name": "commitHookEffectListUnmount @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 2
+  },
+  {
+   "name": "bump @ shared/list.ts",
+   "ms": 2
+  },
+  {
+   "name": "__defProp.get @ \\0rolldown/runtime.js",
+   "ms": 1.9
+  },
+  {
+   "name": "matches @ shared/list.ts",
+   "ms": 1.9
+  }
+ ]
+}

@@ -1,0 +1,261 @@
+{
+ "framework": "react",
+ "action": "scroll",
+ "n": 10000,
+ "wallMs": 3108,
+ "mainThreadBusyMs": 3060,
+ "traceResult": {
+  "frames": 42,
+  "p50": 83.29999999999973
+ },
+ "traceSelfMs": [
+  {
+   "name": "FunctionCall",
+   "ms": 1967
+  },
+  {
+   "name": "Document::recalcStyle",
+   "ms": 448.4
+  },
+  {
+   "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+   "ms": 130.2
+  },
+  {
+   "name": "Document::UpdateStyleAndLayout",
+   "ms": 96
+  },
+  {
+   "name": "Blink.ForcedStyleAndLayout.UpdateTime",
+   "ms": 86.5
+  },
+  {
+   "name": "PaintArtifactCompositor::Update",
+   "ms": 73.3
+  },
+  {
+   "name": "Paint",
+   "ms": 58.2
+  },
+  {
+   "name": "LocalFrameView::UpdateStyleAndLayout",
+   "ms": 53.1
+  },
+  {
+   "name": "Blink.PrePaint.UpdateTime",
+   "ms": 24.3
+  },
+  {
+   "name": "v8.callFunction",
+   "ms": 18.8
+  },
+  {
+   "name": "LocalFrameView::performLayout",
+   "ms": 18.4
+  },
+  {
+   "name": "HitTest",
+   "ms": 13.3
+  },
+  {
+   "name": "CullRectUpdate",
+   "ms": 10.2
+  },
+  {
+   "name": "InlineNode::ShapeTextIncludingFirstLine",
+   "ms": 7.7
+  },
+  {
+   "name": "Blink.CompositingInputs.UpdateTime",
+   "ms": 6.6
+  },
+  {
+   "name": "RunTask",
+   "ms": 6.4
+  },
+  {
+   "name": "Document::rebuildLayoutTree",
+   "ms": 5.4
+  },
+  {
+   "name": "Commit",
+   "ms": 4.3
+  }
+ ],
+ "cpuByPackageMs": [
+  {
+   "name": "react-dom",
+   "ms": 1151.9
+  },
+  {
+   "name": "step",
+   "ms": 502
+  },
+  {
+   "name": "@base-ui/react",
+   "ms": 284.6
+  },
+  {
+   "name": "@base-ui/utils",
+   "ms": 275.6
+  },
+  {
+   "name": "(program)",
+   "ms": 240.9
+  },
+  {
+   "name": "(garbage collector)",
+   "ms": 161.9
+  },
+  {
+   "name": "react",
+   "ms": 89.5
+  },
+  {
+   "name": "@preprocess/ui",
+   "ms": 76.4
+  },
+  {
+   "name": "shared/case.ts",
+   "ms": 73.1
+  },
+  {
+   "name": "@tanstack/router-core",
+   "ms": 56.6
+  },
+  {
+   "name": "@tanstack/react-router",
+   "ms": 47.2
+  },
+  {
+   "name": "boring-avatars",
+   "ms": 26.4
+  },
+  {
+   "name": "@tanstack/virtual-core",
+   "ms": 23.8
+  },
+  {
+   "name": "@hugeicons/react",
+   "ms": 19.2
+  },
+  {
+   "name": "(idle)",
+   "ms": 16.8
+  },
+  {
+   "name": "tailwind-merge",
+   "ms": 15.1
+  },
+  {
+   "name": "react/src/components/assignee-stack.tsx",
+   "ms": 11.5
+  },
+  {
+   "name": "clsx",
+   "ms": 8.6
+  }
+ ],
+ "cpuByFunctionMs": [
+  {
+   "name": "step @ step",
+   "ms": 502
+  },
+  {
+   "name": "(program) @ (program)",
+   "ms": 240.9
+  },
+  {
+   "name": "(garbage collector) @ (garbage collector)",
+   "ms": 161.9
+  },
+  {
+   "name": "updateProperties @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 98.2
+  },
+  {
+   "name": "areHookInputsEqual @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 94.6
+  },
+  {
+   "name": "commitHookEffectListUnmount @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 85.7
+  },
+  {
+   "name": "updateRef @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 72.1
+  },
+  {
+   "name": "commitHostUpdate @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 66.5
+  },
+  {
+   "name": "updateWorkInProgressHook @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 58
+  },
+  {
+   "name": "createWorkInProgress @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 50
+  },
+  {
+   "name": "useState @ @base-ui/utils/store/ReactStore.mjs",
+   "ms": 49.5
+  },
+  {
+   "name": "useRefWithInit @ @base-ui/utils/useRefWithInit.mjs",
+   "ms": 49
+  },
+  {
+   "name": "pushSimpleEffect @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 42.3
+  },
+  {
+   "name": "updateMemo @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 41.9
+  },
+  {
+   "name": "workLoopSync @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 41
+  },
+  {
+   "name": "effect @ @base-ui/utils/useStableCallback.mjs",
+   "ms": 38.5
+  },
+  {
+   "name": "formatDate @ shared/case.ts",
+   "ms": 37.8
+  },
+  {
+   "name": "(anonymous) @ @preprocess/ui/src/hooks/use-fluid-hover.ts",
+   "ms": 34.5
+  },
+  {
+   "name": "commitBeforeMutationEffects @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 30.5
+  },
+  {
+   "name": "commitHookEffectListMount @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 28.7
+  },
+  {
+   "name": "useLinkProps @ @tanstack/react-router/dist/esm/link.js",
+   "ms": 27.9
+  },
+  {
+   "name": "TooltipTrigger @ @base-ui/react/tooltip/trigger/TooltipTrigger.mjs",
+   "ms": 27.5
+  },
+  {
+   "name": "reconcileChildFibersImpl @ react-dom/cjs/react-dom-client.production.js",
+   "ms": 27.2
+  },
+  {
+   "name": "exports.cloneElement @ react/cjs/react.production.js",
+   "ms": 26.6
+  },
+  {
+   "name": "jsxProd @ react/cjs/react-jsx-runtime.production.js",
+   "ms": 26.4
+  }
+ ]
+}

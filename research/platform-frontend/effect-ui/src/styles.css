@@ -1,0 +1,77 @@
+@import "@preprocess/ui/styles.css";
+
+@source "./";
+
+/*
+ * Fluid's springs (@preprocess/ui/lib/springs: fast 80ms, moderate 160ms,
+ * both critically damped, bounce 0) as CSS easing. motion/react runs them in
+ * JS; here x(t) = 1 - (1 + wt)e^(-wt) with wT = 6.64 (settled to 1%),
+ * sampled into linear(). Hand-built for the spike; see NOTES.md.
+ */
+:root {
+  --spring-critical: linear(
+    0,
+    0.0443,
+    0.1434,
+    0.2628,
+    0.3831,
+    0.4942,
+    0.5918,
+    0.6746,
+    0.7432,
+    0.7991,
+    0.8438,
+    0.8793,
+    0.9072,
+    0.929,
+    0.9459,
+    0.9589,
+    0.9689,
+    0.9765,
+    0.9823,
+    0.9867,
+    1
+  );
+  --spring-fast: 80ms;
+  --spring-moderate: 160ms;
+}
+
+/* The row hover highlight: one element that glides between rows. */
+.fluid-highlight {
+  transition:
+    transform var(--spring-fast) var(--spring-critical),
+    height var(--spring-fast) var(--spring-critical),
+    opacity 80ms linear;
+}
+.fluid-highlight[data-snap] {
+  transition: opacity 80ms linear;
+}
+
+/* The status tabs' selected fill, placed by the kit's --active-tab-* vars. */
+.tab-indicator {
+  transform: translateX(var(--active-tab-left));
+  width: var(--active-tab-width);
+  transition:
+    transform var(--spring-moderate) var(--spring-critical),
+    width var(--spring-moderate) var(--spring-critical);
+}
+
+/* Kit popups render as manual popovers: reset the UA popover box. */
+.popover-reset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.popup-enter {
+  transition:
+    opacity 80ms linear,
+    transform var(--spring-moderate) var(--spring-critical);
+}
+.popup-enter[data-starting-style],
+.popup-enter[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.97);
+}

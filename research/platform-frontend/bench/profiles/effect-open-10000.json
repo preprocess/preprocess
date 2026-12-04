@@ -1,0 +1,257 @@
+{
+ "framework": "effect",
+ "action": "open",
+ "n": 10000,
+ "wallMs": 438,
+ "mainThreadBusyMs": 327,
+ "traceSelfMs": [
+  {
+   "name": "FunctionCall",
+   "ms": 127.8
+  },
+  {
+   "name": "FrameLoader::updateForSameDocumentNavigation",
+   "ms": 63.3
+  },
+  {
+   "name": "SerializedScriptValueFactory::create",
+   "ms": 25.4
+  },
+  {
+   "name": "v8.callFunction",
+   "ms": 22.4
+  },
+  {
+   "name": "RunTask",
+   "ms": 21.9
+  },
+  {
+   "name": "EvaluateScript",
+   "ms": 13
+  },
+  {
+   "name": "Document::recalcStyle",
+   "ms": 12.3
+  },
+  {
+   "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+   "ms": 10.7
+  },
+  {
+   "name": "V8.GC_MC_INCREMENTAL",
+   "ms": 9.4
+  },
+  {
+   "name": "V8.GC_MC_EVACUATE_COPY_PARALLEL",
+   "ms": 2
+  },
+  {
+   "name": "V8.GC_MC_INCREMENTAL_EMBEDDER_TRACING",
+   "ms": 1.6
+  },
+  {
+   "name": "HitTest",
+   "ms": 1.1
+  },
+  {
+   "name": "LocalFrameView::performLayout",
+   "ms": 1
+  },
+  {
+   "name": "EventDispatch",
+   "ms": 0.8
+  },
+  {
+   "name": "Document::UpdateStyleAndLayout",
+   "ms": 0.7
+  },
+  {
+   "name": "Blink.ForcedStyleAndLayout.UpdateTime",
+   "ms": 0.6
+  },
+  {
+   "name": "LocalFrameView::UpdateStyleAndLayout",
+   "ms": 0.5
+  },
+  {
+   "name": "EventHandler::handleMouseMoveEvent",
+   "ms": 0.5
+  }
+ ],
+ "cpuByPackageMs": [
+  {
+   "name": "(idle)",
+   "ms": 101
+  },
+  {
+   "name": "effect/SchemaAST",
+   "ms": 64.4
+  },
+  {
+   "name": "(program)",
+   "ms": 31.1
+  },
+  {
+   "name": "pushState",
+   "ms": 29.6
+  },
+  {
+   "name": "replaceState",
+   "ms": 27.7
+  },
+  {
+   "name": "effect/ui/html/BrowserRouter",
+   "ms": 25.7
+  },
+  {
+   "name": "(garbage collector)",
+   "ms": 25.5
+  },
+  {
+   "name": "effect/internal/record",
+   "ms": 14.3
+  },
+  {
+   "name": "effect/internal/effect",
+   "ms": 11.6
+  },
+  {
+   "name": "removeChild",
+   "ms": 10.7
+  },
+  {
+   "name": "effect/internal/core",
+   "ms": 4.7
+  },
+  {
+   "name": "effect/ui/View",
+   "ms": 4.3
+  },
+  {
+   "name": "effect/Schema",
+   "ms": 4.3
+  },
+  {
+   "name": "(native)",
+   "ms": 3.3
+  },
+  {
+   "name": "effect/ui/internal/kernel",
+   "ms": 3.2
+  },
+  {
+   "name": "effect/ui/kit",
+   "ms": 3.1
+  },
+  {
+   "name": "effect/internal/schema",
+   "ms": 3
+  },
+  {
+   "name": "query",
+   "ms": 1.8
+  }
+ ],
+ "cpuByFunctionMs": [
+  {
+   "name": "(idle) @ (idle)",
+   "ms": 101
+  },
+  {
+   "name": "(anonymous) @ effect/dist/SchemaAST.js",
+   "ms": 31.9
+  },
+  {
+   "name": "(program) @ (program)",
+   "ms": 31.1
+  },
+  {
+   "name": "pushState @ pushState",
+   "ms": 29.6
+  },
+  {
+   "name": "replaceState @ replaceState",
+   "ms": 27.7
+  },
+  {
+   "name": "(garbage collector) @ (garbage collector)",
+   "ms": 25.5
+  },
+  {
+   "name": "replace @ effect/dist/ui/html/BrowserRouter.js",
+   "ms": 24.1
+  },
+  {
+   "name": "assignProperty @ effect/dist/internal/record.js",
+   "ms": 14.3
+  },
+  {
+   "name": "parse @ effect/dist/SchemaAST.js",
+   "ms": 12.4
+  },
+  {
+   "name": "removeChild @ removeChild",
+   "ms": 10.7
+  },
+  {
+   "name": "onItem @ effect/dist/SchemaAST.js",
+   "ms": 7.8
+  },
+  {
+   "name": "effectIsExit @ effect/dist/internal/effect.js",
+   "ms": 4.7
+  },
+  {
+   "name": "(anonymous) @ effect/dist/internal/core.js",
+   "ms": 3.8
+  },
+  {
+   "name": "runSequential @ effect/dist/internal/effect.js",
+   "ms": 3.8
+  },
+  {
+   "name": "parser @ effect/dist/SchemaAST.js",
+   "ms": 3.6
+  },
+  {
+   "name": "(anonymous) @ (native)",
+   "ms": 3.3
+  },
+  {
+   "name": "onSuccess @ effect/dist/Schema.js",
+   "ms": 2.5
+  },
+  {
+   "name": "patchList @ effect/dist/ui/internal/kernel.js",
+   "ms": 2
+  },
+  {
+   "name": "query @ query",
+   "ms": 1.8
+  },
+  {
+   "name": "lazy @ effect/dist/ui/View.js",
+   "ms": 1.8
+  },
+  {
+   "name": "finish @ effect/dist/SchemaAST.js",
+   "ms": 1.7
+  },
+  {
+   "name": "focus @ focus",
+   "ms": 1.6
+  },
+  {
+   "name": "InjectedScript @ InjectedScript",
+   "ms": 1.5
+  },
+  {
+   "name": "index @ effect/dist/SchemaAST.js",
+   "ms": 1.2
+  },
+  {
+   "name": "getParser @ effect/dist/SchemaAST.js",
+   "ms": 1.1
+  }
+ ]
+}

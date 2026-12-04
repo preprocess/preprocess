@@ -1,0 +1,85 @@
+{
+ "framework": "react",
+ "n": 50000,
+ "rate": 50,
+ "before": {
+  "key": "production|all|status||||||updatedAt|desc|",
+  "computes": 9,
+  "lastComputeMs": 50,
+  "feed": {
+   "frames": 7,
+   "ops": 35,
+   "applyMs": 105.19999999925494
+  }
+ },
+ "committedAt": null,
+ "afterStopMs": 44,
+ "samples": [
+  {
+   "t": 3887,
+   "key": "production|all|status||||||updatedAt|desc|",
+   "computes": 46,
+   "lastComputeMs": 22,
+   "feed": {
+    "frames": 39,
+    "ops": 195,
+    "applyMs": 486.0000000009313
+   }
+  },
+  {
+   "t": 6179,
+   "key": "production|all|status||||||updatedAt|desc|",
+   "computes": 67,
+   "lastComputeMs": 50,
+   "feed": {
+    "frames": 58,
+    "ops": 290,
+    "applyMs": 764.2000000011176
+   }
+  },
+  {
+   "t": 8461,
+   "key": "production|all|status||||||updatedAt|desc|",
+   "computes": 91,
+   "lastComputeMs": 49,
+   "feed": {
+    "frames": 78,
+    "ops": 390,
+    "applyMs": 985.1000000033528
+   }
+  },
+  {
+   "t": 10707,
+   "key": "production|all|status||||||updatedAt|desc|",
+   "computes": 114,
+   "lastComputeMs": 50,
+   "feed": {
+    "frames": 99,
+    "ops": 495,
+    "applyMs": 1250.600000004284
+   }
+  },
+  {
+   "t": 13020,
+   "key": "production|all|status||||||updatedAt|desc|",
+   "computes": 140,
+   "lastComputeMs": 66,
+   "feed": {
+    "frames": 119,
+    "ops": 595,
+    "applyMs": 1519.4000000022352
+   }
+  },
+  {
+   "t": 14672,
+   "key": "production|all|status||||||updatedAt|desc|",
+   "computes": 155,
+   "lastComputeMs": 49,
+   "feed": {
+    "frames": 134,
+    "ops": 670,
+    "applyMs": 1712.2000000039116
+   }
+  }
+ ]
+}

@@ -1,0 +1,3 @@
+{"n":10000,"snapshotMb":3.8,"jsonParseMs":24.4,"schemaDecodeSnapshotMs":21.7,"zodParseSnapshotMs":3.4,"optimisticPatch":{"isSuccessMs":20.2,"encodeMs":73.2,"equalMs":86.2,"equal":true,"totalMs":252.8}}
+{"n":50000,"snapshotMb":19.1,"jsonParseMs":100.6,"schemaDecodeSnapshotMs":123.3,"zodParseSnapshotMs":58.9,"optimisticPatch":{"isSuccessMs":113.1,"encodeMs":383.9,"equalMs":361.2,"equal":true,"totalMs":1242.1}}
+{"n":100000,"snapshotMb":38.2,"jsonParseMs":204.6,"schemaDecodeSnapshotMs":253.9,"zodParseSnapshotMs":87.1,"optimisticPatch":{"isSuccessMs":261.5,"encodeMs":773.5,"equalMs":727,"equal":true,"totalMs":2535.5}}
